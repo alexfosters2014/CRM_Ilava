@@ -28,5 +28,5 @@ export const GET: RequestHandler = async ({ locals }) => {
 	}
 
 	const state = crearEstadoDrive(usuario.id);
-	throw redirect(303, urlConsentimientoDrive(state));
+	throw redirect(303, urlConsentimientoDrive(state), { external: true });
 };
