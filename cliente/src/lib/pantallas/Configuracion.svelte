@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { CopiaGlobal, PanelDocumentosDrive, PanelUsuarios } from '#lib/componentes/index.ts';
+	import {
+		CopiaGlobal,
+		PanelDocumentosDrive,
+		PanelIdentidadesGmail,
+		PanelUsuarios
+	} from '#lib/componentes/index.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import {
@@ -204,7 +209,7 @@
 	}
 
 	function conectarGmail() {
-		window.location.href = urlConectarGmail();
+		window.location.href = urlConectarGmail('/configuracion?seccion=correo');
 	}
 
 	async function verificarGmail(cuenta: GmailCuentaVista) {
@@ -1375,6 +1380,8 @@
 				{/each}
 			</div>
 		{/if}
+
+		<PanelIdentidadesGmail cuentas={gmailCuentas} />
 
 		<div class="copia-global">
 			<CopiaGlobal />
