@@ -1674,6 +1674,14 @@
 			{ etiqueta: 'Cobranza', valor: modalFactura?.modalidadCobranza ?? '' },
 			{ etiqueta: 'Facturación', valor: modalFactura?.tipoGestionFacturacion ?? '' }
 		]}
+		documentosEntidad={modalFactura
+			? {
+					modulo: 'FACTURACION',
+					entidadTipo: 'FACTURA',
+					entidadId: modalFactura.id,
+					periodo: modalFactura.periodo
+				}
+			: undefined}
 		onCerrar={cerrarModales}
 		onCabecera={guardarCabeceraDocumento}
 		onLinea={guardarLineaDocumento}

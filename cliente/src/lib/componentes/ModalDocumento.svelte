@@ -11,6 +11,7 @@
 	 * contra la API (POST/DELETE).
 	 */
 	import CampoArticulo from './CampoArticulo.svelte';
+	import DocumentosEntidad from './DocumentosEntidad.svelte';
 	import { iconos } from './iconos.ts';
 	import { confirmar } from './confirmacion.svelte.ts';
 	import type {
@@ -45,6 +46,13 @@
 		onEliminar: (lineaId: number) => void;
 		/** Datos de contexto de solo lectura (gestión, cliente, cobranza, etc.). */
 		etiquetas?: { etiqueta: string; valor: string }[];
+		/** Si se pasa, muestra la sección de documentos de esa entidad. */
+		documentosEntidad?: {
+			modulo: 'FACTURACION' | 'COBRANZA' | 'ORDENES_COMPRA' | 'REPORTES';
+			entidadTipo: 'FACTURA' | 'COMPROBANTE' | 'ORDEN_COMPRA' | 'SERVICIO';
+			entidadId: number;
+			periodo?: string | null;
+		};
 		/** La plantilla no maneja fecha: la define el envío al Facturador. */
 		mostrarFecha?: boolean;
 		/** Acciones extra del pie (solo en el Facturador). */
@@ -69,7 +77,8 @@
 		etiquetas = [],
 		mostrarFecha = true,
 		onMarcarPendiente,
-		onEliminarDocumento
+		onEliminarDocumento,
+		documentosEntidad
 	}: Props = $props();
 
 	// Alta de línea: borrador local hasta que se agrega.
@@ -521,6 +530,13 @@
 					</label>
 				</div>
 			</section>
+
+			{#if documentosEntidad}
+				<section class="bloque">
+					<h3>Documentos</h3>
+					<DocumentosEntidad {...documentosEntidad} {soloLectura} />
+				</section>
+			{/if}
 		</div>
 
 		<footer class="modal-pie">
