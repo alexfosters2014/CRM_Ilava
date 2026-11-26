@@ -63,6 +63,26 @@ export type {
 } from './correo.ts';
 
 export {
+	actualizarConexionDrive,
+	crearConexionDrive,
+	eliminarDocumento,
+	listarConexionesDrive,
+	listarDocumentos,
+	subirDocumento,
+	urlDescargarDocumento,
+	urlVerDocumento,
+	verificarConexionDrive
+} from './documentos.ts';
+export type {
+	DocumentoVista,
+	DriveConexionVista,
+	EntidadDocumento,
+	ModuloDocumento,
+	ResultadoConexionDrive,
+	VerificacionDrive
+} from './documentos.ts';
+
+export {
 	actualizarGrupo,
 	actualizarGrupoCobranza,
 	crearGrupoCobranza,

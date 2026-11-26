@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { CopiaGlobal, PanelUsuarios } from '#lib/componentes/index.ts';
+	import { CopiaGlobal, PanelDocumentosDrive, PanelUsuarios } from '#lib/componentes/index.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import {
@@ -60,6 +60,7 @@
 		| 'grupos'
 		| 'apariencia'
 		| 'facturacion'
+		| 'documentos'
 		| 'correo'
 		| 'whatsapp'
 		| 'usuarios';
@@ -74,6 +75,7 @@
 		{ id: 'grupos', texto: 'Grupos' },
 		{ id: 'apariencia', texto: 'Apariencia' },
 		{ id: 'facturacion', texto: 'Facturación' },
+		{ id: 'documentos', texto: 'Documentos' },
 		{ id: 'correo', texto: 'Correo' },
 		{ id: 'whatsapp', texto: 'WhatsApp' },
 		{ id: 'usuarios', texto: 'Usuarios' }
@@ -1196,6 +1198,8 @@
 			</div>
 		</div>
 
+	{:else if seccion === 'documentos'}
+		<PanelDocumentosDrive />
 	{:else if seccion === 'correo'}
 		<section class="gmail-panel">
 			<div class="gmail-cab">

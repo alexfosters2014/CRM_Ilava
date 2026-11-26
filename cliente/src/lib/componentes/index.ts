@@ -27,6 +27,7 @@ export { default as CompositorTicket } from './CompositorTicket.svelte';
 export { default as ModalConfirmar } from './ModalConfirmar.svelte';
 export { default as Toast } from './Toast.svelte';
 export { default as PanelUsuarios } from './PanelUsuarios.svelte';
+export { default as PanelDocumentosDrive } from './PanelDocumentosDrive.svelte';
 export type {
 	Articulo,
 	CambiosLineaDocumento,
