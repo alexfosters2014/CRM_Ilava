@@ -1,0 +1,37 @@
+import { json } from '@sveltejs/kit';
+import type { ZodError } from 'zod';
+import { ErrorDrive } from '../drive/cliente.ts';
+import { ErrorConexionDrive } from '../repositorios/drive.ts';
+import { ErrorDocumento } from '../servicios/documentos-archivos.ts';
+
+/** Respuestas HTTP comunes del módulo de documentos. */
+export function respuestaErrorDocumentos(error: unknown): Response {
+	if (error instanceof ErrorDocumento) {
+		const status = error.codigo === 'PDF_GRANDE' ? 413 : 400;
+		return json({ error: error.message, codigo: error.codigo }, { status });
+	}
+	if (error instanceof ErrorDrive) {
+		const status =
+			error.estadoHttp === 404 ? 404 : error.estadoHttp === 503 ? 503 : 502;
+		return json({ error: error.message, codigo: error.codigo ?? 'DRIVE' }, { status });
+	}
+	if (error instanceof ErrorConexionDrive) {
+		console.error('[documentos] error de conexión:', error.message);
+		return json({ error: error.message, codigo: 'CONEXION' }, { status: 500 });
+	}
+	console.error('[documentos] error no controlado:', error);
+	return json({ error: 'Error interno al procesar el documento' }, { status: 500 });
+}
+
+export function respuestaValidacionDocumentos(error: ZodError): Response {
+	return json(
+		{
+			error: 'Datos inválidos',
+			detalles: error.issues.map((issue) => ({
+				campo: issue.path.join('.'),
+				mensaje: issue.message
+			}))
+		},
+		{ status: 400 }
+	);
+}

@@ -49,7 +49,14 @@ export const PERMISOS: readonly PantallaDef[] = [
 		icono: 'capas',
 		// Facturas y plantillas son la misma pantalla. Los catálogos y los
 		// parámetros de facturación también los consume el Facturador.
-		api: ['/api/facturas', '/api/plantillas', '/api/variables', '/api/catalogos', '/api/configuracion/facturacion'],
+		api: [
+			'/api/facturas',
+			'/api/plantillas',
+			'/api/variables',
+			'/api/catalogos',
+			'/api/configuracion/facturacion',
+			'/api/documentos'
+		],
 		orden: 20
 	},
 	{
@@ -63,7 +70,8 @@ export const PERMISOS: readonly PantallaDef[] = [
 			'/api/configuracion/grupos-cobranza',
 			'/api/emails',
 			// Catálogos de referencia para la planilla de servicios faltantes.
-			'/api/catalogos'
+			'/api/catalogos',
+			'/api/documentos'
 		],
 		orden: 30
 	},
@@ -138,6 +146,16 @@ export const PERMISOS: readonly PantallaDef[] = [
 		padre: 'configuracion',
 		api: ['/api/configuracion/facturacion'],
 		orden: 40
+	},
+	{
+		clave: 'configuracion.documentos',
+		etiqueta: 'Documentos',
+		padre: 'configuracion',
+		// La conexión guarda la clave privada de un service account: solo un
+		// ADMIN puede cargarla o rotarla.
+		api: ['/api/configuracion/drive'],
+		orden: 52,
+		soloAdmin: true
 	},
 	{
 		clave: 'configuracion.correo',

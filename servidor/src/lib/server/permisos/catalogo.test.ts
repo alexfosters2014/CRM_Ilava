@@ -47,12 +47,13 @@ describe('catálogo de permisos', () => {
 		}
 	});
 
-	it('Configuración agrupa sus siete opciones', () => {
+	it('Configuración agrupa sus ocho opciones', () => {
 		expect(hojasDe('configuracion').sort()).toEqual(
 			[
 				'configuracion.apariencia',
 				'configuracion.catalogos',
 				'configuracion.correo',
+				'configuracion.documentos',
 				'configuracion.facturacion',
 				'configuracion.grupos',
 				'configuracion.usuarios',

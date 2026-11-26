@@ -99,6 +99,15 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/configuracion/cobranza": [
     "cobranza",
   ],
+  "/api/configuracion/drive": [
+    "configuracion.documentos",
+  ],
+  "/api/configuracion/drive/[id]": [
+    "configuracion.documentos",
+  ],
+  "/api/configuracion/drive/[id]/verificar": [
+    "configuracion.documentos",
+  ],
   "/api/configuracion/facturacion": [
     "configuracion.facturacion",
     "multifacturador",
@@ -131,6 +140,18 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   ],
   "/api/docs": [
     "<sin llave>",
+  ],
+  "/api/documentos": [
+    "cobranza",
+    "multifacturador",
+  ],
+  "/api/documentos/[id]": [
+    "cobranza",
+    "multifacturador",
+  ],
+  "/api/documentos/[id]/archivo": [
+    "cobranza",
+    "multifacturador",
   ],
   "/api/emails": [
     "cobranza",
