@@ -671,9 +671,9 @@ Pantalla `/configuracion` (ítem **Configuración** del menú), con cuatro píld
 - **Correo**: cuentas SMTP para los envíos de Cobranza y cuentas de Gmail
   conectadas por OAuth para seguimientos y tickets (envío con hilo y lectura de
   respuestas). La configuración de Google Cloud está en `GMAIL-API.md`.
-- Los PDFs de facturas y comprobantes se guardan en una unidad compartida de
-  Google Drive y se ven/descargan solo a través del CRM. La configuración del
-  service account y de la unidad está en `GOOGLE-DRIVE.md`.
+- Los PDFs de facturas y comprobantes se guardan en la carpeta `CRM` del Google
+  Drive de la cuenta autorizada y se ven/descargan solo a través del CRM. La
+  configuración OAuth está en `GOOGLE-DRIVE.md`.
 
 Los colores globales viven en `configuracion_visual` (una fila) y se inyectan
 como variables CSS (`--fila-par-fondo`, `--fila-par-texto`,

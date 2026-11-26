@@ -1,58 +1,60 @@
 # Documentos en Google Drive
 
-**Estado:** backend y UI implementados. Falta la prueba real contra una unidad
-compartida de Workspace.
+**Estado:** backend y UI implementados con OAuth. Falta la prueba real contra una
+cuenta de Google.
 
-Los PDFs de facturas y comprobantes se guardan en una **unidad compartida** de
-Google Drive. El CRM es la única puerta: el service account es el único miembro
-operativo y todas las subidas, vistas y descargas pasan por la API del CRM. Los
-archivos nunca se exponen con links públicos de Drive.
+Los PDFs de facturas y comprobantes se guardan en la carpeta **`CRM`** del My
+Drive de la cuenta de Google que autoriza el CRM. Si la carpeta no existe, la
+app la crea. Todas las subidas, vistas y descargas pasan por la API del CRM: los
+usuarios nunca entran directo a Drive.
 
-## Por qué una unidad compartida
+## Cómo funciona
 
-Los service accounts **no tienen cuota de almacenamiento y no pueden ser dueños
-de archivos**. Google exige que suban los archivos a una unidad compartida (o
-que actúen con OAuth en nombre de una persona). Por eso el diseño usa una unidad
-compartida de la organización: los archivos pertenecen a la empresa, sobreviven
-a la baja de un usuario y no dependen de una cuenta personal.
+1. Un ADMIN entra a **Configuración → Documentos** y toca **Conectar Google
+   Drive**.
+2. Google pide elegir una cuenta y aceptar los permisos (`drive`, `openid`,
+   `email`).
+3. El CRM busca la carpeta `CRM` en la raíz del My Drive de esa cuenta.
+4. Si no existe, la crea con `appProperties: { crm_root: true }`.
+5. Guarda la conexión y usa esa carpeta como raíz para `Facturacion`,
+   `Cobranza`, `OrdenesCompra` y `Reportes`.
 
-No hace falta domain-wide delegation ni OAuth por casilla.
+No hay service account, no se pega ningún JSON y no hace falta una unidad
+compartida. La cuenta que autoriza es la dueña del espacio.
 
-## Configuración en Google Cloud y Workspace
+## Configuración en Google Cloud
 
-1. Usar un proyecto de Google Cloud **dentro de la organización** del Workspace.
-2. Habilitar **Google Drive API**.
-3. Crear un **service account** y descargar su clave JSON. El JSON tiene
-   `client_email`, `private_key` y `private_key_id`.
-4. Crear una **unidad compartida** (por ejemplo `CRM Documentos`) y agregar el
-   `client_email` del service account como miembro con permiso para administrar
-   contenido.
-5. Dentro de la unidad, crear una carpeta raíz (por ejemplo `CRM`) y copiar:
-   - el **ID de la unidad compartida**;
-   - el **ID de la carpeta raíz**. Se ve en la URL de Drive:
-     `https://drive.google.com/drive/folders/<id>`.
+Se puede reutilizar el mismo proyecto y el mismo cliente OAuth de Gmail.
 
-El service account usa el scope `https://www.googleapis.com/auth/drive`, acotado
-por su membresía a esa unidad. No se le comparte ninguna otra carpeta.
+1. Habilitar **Google Drive API** en el proyecto.
+2. En la pantalla de consentimiento OAuth (tipo **Interno** para Workspace),
+   agregar los scopes:
+   - `https://www.googleapis.com/auth/drive`
+   - `openid`
+   - `email`
+3. En el cliente OAuth de tipo **Aplicación web**, agregar los redirect URI:
+   - `http://localhost:5173/api/drive/oauth/callback`
+   - `https://<dominio>/api/drive/oauth/callback`
+4. Si el proyecto es de otra organización o la app es externa, el scope `drive`
+   es restringido y puede requerir verificación de Google. Para el caso interno
+   del Workspace no hace falta.
 
-## Configuración en el CRM
+Variables opcionales (si no se definen, se reutilizan las de Gmail):
 
-1. Entrar como **ADMIN** a **Configuración → Documentos**.
-2. Pegar el JSON completo del service account.
-3. Completar el ID de la unidad y el ID de la carpeta raíz.
-4. **Guardar y verificar**. El panel muestra el nombre de la unidad y de la
-   carpeta si Google responde bien; si falla, muestra el error de Google.
+```env
+# GOOGLE_OAUTH_CLIENT_ID=tu-client-id.apps.googleusercontent.com
+# GOOGLE_OAUTH_CLIENT_SECRET=tu-client-secret
+# GOOGLE_DRIVE_REDIRECT_URI=http://localhost:5173/api/drive/oauth/callback
+```
 
-La clave privada se guarda cifrada con AES-256-GCM usando `CORREO_CLAVE`, igual
-que los tokens de Gmail y las claves SMTP. Nunca se devuelve al navegador ni se
-escribe en logs.
+## Qué cuenta usar
 
-### Rotar la clave
-
-1. Crear una conexión nueva con el JSON nuevo.
-2. Verificarla.
-3. **Desactivar la conexión vieja**. La app usa la primera conexión activa por
-   ID; si la vieja sigue activa, se sigue usando esa.
+- Ideal: una cuenta de Workspace **dedicada** al CRM, con cuota suficiente.
+- Los archivos quedan en el My Drive de esa cuenta, no en una unidad compartida.
+- Si la cuenta se desactiva o se le revoca el acceso, el CRM pierde los tokens y
+  hay que reconectar o transferir los archivos.
+- Se puede usar una cuenta distinta de la de Gmail. El panel pide elegir cuenta
+  cada vez (`prompt=select_account consent`).
 
 ## Estructura de carpetas
 
@@ -61,7 +63,7 @@ La app crea la estructura sola y cachea cada `drive_folder_id` en
 carpeta por nombre.
 
 ```text
-CRM/                              <- carpeta raíz configurada
+CRM/                              <- carpeta creada en el My Drive
 ├── Facturacion/
 │   └── 2026/11/
 ├── Cobranza/
@@ -72,9 +74,9 @@ CRM/                              <- carpeta raíz configurada
     └── <codigo-servicio>/2026/11/
 ```
 
-Cada archivo se sube con nombre seguro derivado del original, se calcula su
-SHA-256 y se guarda la metadata en `documentos`. Repetir la misma subida
-devuelve el documento existente en vez de duplicarlo.
+Cada archivo se sube con nombre seguro, se calcula su SHA-256 y se guarda la
+metadata en `documentos`. Repetir la misma subida devuelve el documento
+existente.
 
 ## Flujos
 
@@ -90,12 +92,12 @@ devuelve el documento existente en vez de duplicarlo.
 
 - **Ver** abre un visor con `GET /api/documentos/:id/archivo` (inline).
 - **Descargar** usa el mismo endpoint con `?descargar=1` (attachment).
-- El backend pide el PDF a Drive con el service account y lo devuelve con la
-  sesión del CRM. No se usa `webViewLink`.
+- El backend pide el PDF a Drive con el access token de la conexión y lo
+  devuelve con la sesión del CRM.
 
 ### Eliminar
 
-- Es una baja lógica: el documento deja de mostrarse en el CRM.
+- Baja lógica: deja de mostrarse en el CRM.
 - El archivo sigue en Drive para conservar el historial.
 - Solo el autor o un ADMIN pueden eliminarlo.
 
@@ -103,42 +105,50 @@ devuelve el documento existente en vez de duplicarlo.
 
 | Método | Ruta | Uso |
 |---|---|---|
+| `GET` | `/api/drive/oauth/iniciar` | Inicia el consentimiento (ADMIN) |
+| `GET` | `/api/drive/oauth/callback` | Vuelve Google, crea `CRM` y guarda la conexión |
+| `GET` | `/api/configuracion/drive` | Lista conexiones sin tokens |
+| `PATCH` | `/api/configuracion/drive/:id` | Nombre o activo |
+| `POST` | `/api/configuracion/drive/:id/verificar` | Verifica la carpeta raíz |
 | `POST` | `/api/documentos` | Subir PDF multipart |
 | `GET` | `/api/documentos?modulo=&entidadTipo=&entidadId=` | Listar documentos activos |
 | `GET` | `/api/documentos/:id/archivo` | Ver inline o descargar con `?descargar=1` |
 | `DELETE` | `/api/documentos/:id` | Baja lógica |
-| `GET` | `/api/configuracion/drive` | Listar conexiones (sin secretos) |
-| `POST` | `/api/configuracion/drive` | Crear conexión y verificar |
-| `PATCH` | `/api/configuracion/drive/:id` | Nombre, credenciales o activo |
-| `POST` | `/api/configuracion/drive/:id/verificar` | Verificar unidad y raíz |
 
 Los permisos se validan por módulo: Facturación exige `multifacturador`,
-Cobranza exige `cobranza`. La configuración de Drive es solo para ADMIN.
+Cobranza exige `cobranza`. La conexión de Drive es solo para ADMIN.
 
 ## Tablas
 
-- `drive_conexiones`: service account, unidad, carpeta raíz y estado. La clave
-  privada vive cifrada en `private_key_cifrada`.
+- `drive_conexiones`: email de la cuenta, tokens cifrados, carpeta raíz y estado.
+  `shared_drive_id` queda nullable para una futura unidad compartida.
 - `drive_carpetas`: caché de carpetas por conexión y clave lógica.
-- `documentos`: metadata, entidad, hash, versión y estado del archivo.
+- `documentos`: metadata, entidad, hash, versión y estado.
+
+Los tokens se cifran con AES-256-GCM usando `CORREO_CLAVE`, igual que los tokens
+de Gmail y las claves SMTP. Nunca se devuelven al navegador.
 
 ## Operación
 
-- **Cuota:** los archivos consumen el almacenamiento pooled de la organización.
-  Una unidad compartida soporta hasta 500.000 elementos y 100 niveles de
-  carpetas.
+- **Una sola conexión activa:** conectar una cuenta nueva desactiva las demás.
+- **Reconectar:** si Google revoca el acceso o la cuenta se desactiva, el panel
+  muestra el error y el botón **Reconectar** vuelve a pedir consentimiento.
+- **Cuota:** los archivos consumen la cuota del My Drive de la cuenta, no el
+  almacenamiento pooled de la organización.
 - **Backup:** Drive no es un backup. Si las facturas son registro legal, hay que
   exportarlas o copiarlas a otro destino según la retención.
-- **Clave comprometida:** rotar la clave, quitar el service account de la
-  unidad y crear una conexión nueva.
-- **Sin conexión activa:** las rutas de documentos responden `503`.
+- **Revocación:** se puede quitar el acceso desde la cuenta de Google
+  (`Seguridad → Acceso de terceros`) o desactivando la conexión en el CRM.
 
 ## Verificación manual
 
-1. Configurar la conexión y verificar.
-2. Abrir una factura existente y subir un PDF.
-3. Verlo en el visor y descargarlo.
-4. Subir el mismo PDF de nuevo: debe devolver el mismo documento.
-5. Subir un archivo que no sea PDF: `400 PDF_INVALIDO`.
-6. Subir uno de más de 20 MB: `413`.
-7. Eliminar el documento: desaparece del CRM y sigue en Drive.
+1. Configurar el cliente OAuth y el redirect en Google Cloud.
+2. En el CRM, **Configuración → Documentos → Conectar Google Drive**.
+3. Aceptar los permisos con la cuenta elegida.
+4. Verificar que exista `CRM` en la raíz del My Drive.
+5. Abrir una factura existente y subir un PDF.
+6. Verlo en el visor y descargarlo.
+7. Subir el mismo PDF de nuevo: debe devolver el mismo documento.
+8. Subir un archivo que no sea PDF: `400 PDF_INVALIDO`.
+9. Subir uno de más de 20 MB: `413`.
+10. Eliminar el documento: desaparece del CRM y sigue en Drive.
