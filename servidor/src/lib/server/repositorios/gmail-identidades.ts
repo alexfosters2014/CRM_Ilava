@@ -458,6 +458,9 @@ export async function actualizarIdentidad(
 		}
 		valores.cuentaEnvioId = buzon.id;
 		valores.cuentaRecepcionId = buzon.id;
+		valores.verificacion = 'DESCONOCIDA';
+		valores.verificadoEn = null;
+		valores.ultimoError = null;
 	}
 
 	const [fila] = await db
