@@ -169,3 +169,26 @@ export type {
 	TipoMensajeWhatsApp,
 	DireccionMensajeWhatsApp
 } from './whatsapp.ts';
+
+// Documentos en Google Drive: conexiones, caché de carpetas y archivos.
+export {
+	driveConexiones,
+	driveCarpetas,
+	documentos,
+	TIPOS_CONEXION_DRIVE,
+	MODULOS_DOCUMENTO,
+	ENTIDADES_DOCUMENTO,
+	ESTADOS_DOCUMENTO
+} from './documentos.ts';
+export type {
+	DriveConexion,
+	DriveConexionNueva,
+	DriveCarpeta,
+	DriveCarpetaNueva,
+	Documento,
+	DocumentoNuevo,
+	TipoConexionDrive,
+	ModuloDocumento,
+	EntidadDocumento,
+	EstadoDocumento
+} from './documentos.ts';
