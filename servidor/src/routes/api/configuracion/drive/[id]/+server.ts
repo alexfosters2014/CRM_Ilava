@@ -1,13 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { respuestaErrorDocumentos } from '#lib/server/http/documentos.ts';
-import {
-	actualizarConexionDrive,
-	ErrorConexionDrive
-} from '#lib/server/repositorios/drive.ts';
+import { actualizarConexionDrive, ErrorConexionDrive } from '#lib/server/repositorios/drive.ts';
 import { actualizarConexionDriveSchema } from '#lib/server/validaciones/drive.ts';
 import type { RequestHandler } from './$types';
 
-/** PATCH /api/configuracion/drive/:id — edita nombre, credenciales o estado. */
+/** PATCH /api/configuracion/drive/:id — edita el nombre o el estado activo. */
 export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	if (locals.usuario?.rol !== 'ADMIN') {
 		return json({ error: 'Solo un administrador puede configurar Drive' }, { status: 403 });
@@ -47,6 +43,6 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		if (error instanceof ErrorConexionDrive) {
 			return json({ error: error.message }, { status: 400 });
 		}
-		return respuestaErrorDocumentos(error);
+		throw error;
 	}
 };

@@ -103,6 +103,22 @@ export const variables = defineEnvVars({
 			'Secreto en la URL del push de Pub/Sub (/api/gmail/pubsub/<secreto>). Sin secreto, el endpoint queda cerrado.',
 		schema: (value) => value
 	},
+	// Google OAuth para Drive. Si no se definen, se reutilizan las credenciales
+	// de Gmail (mismo proyecto de Google Cloud). El redirect debe estar dado de
+	// alta en el cliente OAuth.
+	GOOGLE_OAUTH_CLIENT_ID: {
+		description: 'Client ID de Google OAuth para Drive. Default: GMAIL_CLIENT_ID.',
+		schema: (value) => value
+	},
+	GOOGLE_OAUTH_CLIENT_SECRET: {
+		description: 'Client secret de Google OAuth para Drive. Default: GMAIL_CLIENT_SECRET.',
+		schema: (value) => value
+	},
+	GOOGLE_DRIVE_REDIRECT_URI: {
+		description:
+			'URI de redirección de Drive. Default: <BETTER_AUTH_URL>/api/drive/oauth/callback.',
+		schema: (value) => value
+	},
 	// Carpeta donde Baileys guarda las credenciales de la sesión de WhatsApp.
 	// Default: .whatsapp-auth dentro del cwd del proceso. En el contenedor debe
 	// ser un volumen persistente: sin ella hay que escanear el QR en cada deploy.

@@ -151,9 +151,9 @@ export const PERMISOS: readonly PantallaDef[] = [
 		clave: 'configuracion.documentos',
 		etiqueta: 'Documentos',
 		padre: 'configuracion',
-		// La conexión guarda la clave privada de un service account: solo un
-		// ADMIN puede cargarla o rotarla.
-		api: ['/api/configuracion/drive'],
+		// La conexión contiene tokens OAuth de la cuenta de Drive: solo un
+		// ADMIN puede autorizarla o revocarla.
+		api: ['/api/configuracion/drive', '/api/drive'],
 		orden: 52,
 		soloAdmin: true
 	},

@@ -1,17 +1,14 @@
-import { createSign, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import type { TokensDrive } from './oauth.ts';
 
 /**
- * Capa: Drive — cliente mínimo de Google Drive API.
+ * Capa: Drive — cliente mínimo de Google Drive API con OAuth 2.0.
  *
- * Se autentica con un service account (JWT RS256 + token OAuth) y expone solo
- * las operaciones que el CRM necesita: verificar la unidad compartida, resolver
- * carpetas, subir PDFs, descargarlos y eliminarlos.
- *
- * No se usa `googleapis`: son pocas llamadas y así el contenedor no carga una
- * dependencia enorme. El token se cachea en memoria y se renueva solo.
+ * El access token se cachea en memoria y se renueva con el refresh token. El
+ * callback de persistencia permite guardar el token nuevo cifrado en la base.
+ * La app opera sobre el My Drive de la cuenta que autorizó.
  */
 
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const TIPO_CARPETA = 'application/vnd.google-apps.folder';
@@ -20,20 +17,18 @@ export class ErrorDrive extends Error {
 	constructor(
 		message: string,
 		readonly estadoHttp?: number,
-		readonly codigo?: string
+		readonly codigo?: 'NO_CONFIGURADO' | 'REAUTENTICAR' | 'SIN_CARPETA' | 'API'
 	) {
 		super(message);
 		this.name = 'ErrorDrive';
 	}
 }
 
-export interface CredencialDrive {
-	clientEmail: string;
-	privateKey: string;
-	privateKeyId?: string | null;
-	scope: string;
-	sharedDriveId: string;
-	rootFolderId: string;
+export interface CredencialDriveOAuth {
+	refreshToken: string;
+	accessToken?: string | null;
+	accessTokenExpiraEn?: Date | null;
+	rootFolderId?: string | null;
 }
 
 export interface ArchivoDrive {
@@ -51,7 +46,11 @@ export interface CarpetaDrive {
 export interface ClienteDrive {
 	verificar(): Promise<{ unidad: string; carpetaRaiz: string }>;
 	buscarCarpeta(nombre: string, padreId: string): Promise<CarpetaDrive | null>;
-	crearCarpeta(nombre: string, padreId: string): Promise<CarpetaDrive>;
+	crearCarpeta(
+		nombre: string,
+		padreId: string,
+		appProperties?: Record<string, string>
+	): Promise<CarpetaDrive>;
 	subirPdf(datos: {
 		nombre: string;
 		padreId: string;
@@ -63,39 +62,13 @@ export interface ClienteDrive {
 }
 
 type FetchLike = typeof fetch;
+type RefrescarToken = (refreshToken: string) => Promise<TokensDrive>;
 
-function normalizarClave(clave: string): string {
-	// Un JSON de service account trae la clave con \n escapados. Si ya tiene
-	// saltos reales, se usa tal cual.
-	return clave.includes('\\n') && !clave.includes('\n') ? clave.replace(/\\n/g, '\n') : clave;
-}
-
-function base64url(valor: string | Buffer): string {
-	return Buffer.from(valor).toString('base64url');
-}
-
-/** Firma el JWT que Google exige para el grant `jwt-bearer`. Exportado para tests. */
-export function firmarJwt(
-	credencial: Pick<CredencialDrive, 'clientEmail' | 'privateKey' | 'privateKeyId' | 'scope'>,
-	ahoraSegundos = Math.floor(Date.now() / 1000)
-): string {
-	const header = {
-		alg: 'RS256',
-		typ: 'JWT',
-		...(credencial.privateKeyId ? { kid: credencial.privateKeyId } : {})
-	};
-	const payload = {
-		iss: credencial.clientEmail,
-		scope: credencial.scope,
-		aud: TOKEN_URL,
-		iat: ahoraSegundos,
-		exp: ahoraSegundos + 3600
-	};
-	const base = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(payload))}`;
-	const firma = createSign('RSA-SHA256')
-		.update(base)
-		.sign(normalizarClave(credencial.privateKey));
-	return `${base}.${base64url(firma)}`;
+export interface OpcionesClienteDrive {
+	fetch?: FetchLike;
+	ahora?: () => number;
+	refrescarToken?: RefrescarToken;
+	alRefrescarToken?: (tokens: TokensDrive) => Promise<void>;
 }
 
 function escaparQ(valor: string): string {
@@ -135,54 +108,66 @@ async function errorDeRespuesta(respuesta: Response, contexto: string): Promise<
 	return new ErrorDrive(
 		`${contexto}: ${detalle.mensaje || `HTTP ${respuesta.status}`}`,
 		respuesta.status,
-		detalle.codigo
+		'API'
 	);
 }
 
 /**
- * Crea un cliente para una conexión concreta.
+ * Crea un cliente para una conexión OAuth concreta.
  *
- * `fetch` y `ahora` se inyectan en tests; en producción usan los globales.
+ * `fetch`, `ahora`, `refrescarToken` y `alRefrescarToken` se inyectan en tests;
+ * en producción usan los globales y el refresco real contra Google.
  */
 export function crearClienteDrive(
-	credencial: CredencialDrive,
-	opciones: { fetch?: FetchLike; ahora?: () => number } = {}
+	credencial: CredencialDriveOAuth,
+	opciones: OpcionesClienteDrive = {}
 ): ClienteDrive {
 	const fetchImpl = opciones.fetch ?? fetch;
 	const ahora = opciones.ahora ?? (() => Date.now());
-	let token: { valor: string; expiraEn: number } | null = null;
-
-	async function accessToken(forzar = false): Promise<string> {
-		if (!forzar && token && token.expiraEn > ahora() + 60_000) return token.valor;
-
-		const assertion = firmarJwt(credencial, Math.floor(ahora() / 1000));
-		const respuesta = await fetchImpl(TOKEN_URL, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-			body: new URLSearchParams({
-				grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-				assertion
-			})
+	const refrescar =
+		opciones.refrescarToken ??
+		(async () => {
+			throw new Error('No hay refresco de token configurado para Drive');
 		});
-		if (!respuesta.ok) throw await errorDeRespuesta(respuesta, 'No se pudo autenticar con Google Drive');
+	let accessToken =
+		credencial.accessToken &&
+		credencial.accessTokenExpiraEn &&
+		credencial.accessTokenExpiraEn.getTime() > ahora() + 60_000
+			? credencial.accessToken
+			: null;
 
-		const datos = (await respuesta.json()) as { access_token?: string; expires_in?: number };
-		if (!datos.access_token) throw new ErrorDrive('Google no devolvió un access_token');
-		token = {
-			valor: datos.access_token,
-			expiraEn: ahora() + (datos.expires_in ?? 3600) * 1000
-		};
-		return token.valor;
+	async function obtenerToken(forzar = false): Promise<string> {
+		if (!forzar && accessToken) return accessToken;
+		try {
+			const tokens = await refrescar(credencial.refreshToken);
+			accessToken = tokens.accessToken;
+			try {
+				await opciones.alRefrescarToken?.(tokens);
+			} catch (error) {
+				// El token sirve aunque no se haya podido persistir; el próximo
+				// request volverá a refrescar.
+				console.error('[drive] no se pudo guardar el token renovado:', error);
+			}
+			return accessToken;
+		} catch (error) {
+			throw new ErrorDrive(
+				`La autorización de Google Drive ya no es válida. Reconectá la cuenta. ${
+					error instanceof Error ? error.message : ''
+				}`.trim(),
+				401,
+				'REAUTENTICAR'
+			);
+		}
 	}
 
 	async function pedir(url: string, init: RequestInit = {}, reintentar = true): Promise<Response> {
-		const valor = await accessToken();
+		const valor = await obtenerToken();
 		const headers = new Headers(init.headers);
 		headers.set('Authorization', `Bearer ${valor}`);
 		const respuesta = await fetchImpl(url, { ...init, headers });
 
 		if (respuesta.status === 401 && reintentar) {
-			token = null;
+			accessToken = null;
 			return pedir(url, init, false);
 		}
 		if (!respuesta.ok) throw await errorDeRespuesta(respuesta, `Drive respondió ${respuesta.status}`);
@@ -195,25 +180,20 @@ export function crearClienteDrive(
 
 	return {
 		async verificar() {
-			const unidad = await pedir(
-				urlDrive(`/drives/${encodeURIComponent(credencial.sharedDriveId)}`, {
-					fields: 'id,name'
-				})
-			);
-			const datosUnidad = await json<{ id: string; name: string }>(unidad);
-
-			const carpeta = await pedir(
+			if (!credencial.rootFolderId) {
+				throw new ErrorDrive('La conexión no tiene una carpeta CRM', 400, 'SIN_CARPETA');
+			}
+			const respuesta = await pedir(
 				urlDrive(`/files/${encodeURIComponent(credencial.rootFolderId)}`, {
 					supportsAllDrives: 'true',
 					fields: 'id,name,mimeType'
 				})
 			);
-			const datosCarpeta = await json<{ id: string; name: string; mimeType?: string }>(carpeta);
-			if (datosCarpeta.mimeType !== TIPO_CARPETA) {
-				throw new ErrorDrive('rootFolderId no apunta a una carpeta de Drive');
+			const carpeta = await json<{ id: string; name: string; mimeType?: string }>(respuesta);
+			if (carpeta.mimeType !== TIPO_CARPETA) {
+				throw new ErrorDrive('La carpeta CRM ya no es una carpeta de Drive', 400, 'SIN_CARPETA');
 			}
-
-			return { unidad: datosUnidad.name, carpetaRaiz: datosCarpeta.name };
+			return { unidad: 'Mi unidad', carpetaRaiz: carpeta.name };
 		},
 
 		async buscarCarpeta(nombre, padreId) {
@@ -227,9 +207,7 @@ export function crearClienteDrive(
 			const respuesta = await pedir(
 				urlDrive('/files', {
 					q,
-					corpora: 'drive',
-					driveId: credencial.sharedDriveId,
-					includeItemsFromAllDrives: 'true',
+					spaces: 'drive',
 					supportsAllDrives: 'true',
 					fields: 'files(id,name)',
 					pageSize: '10'
@@ -239,7 +217,7 @@ export function crearClienteDrive(
 			return datos.files?.[0] ?? null;
 		},
 
-		async crearCarpeta(nombre, padreId) {
+		async crearCarpeta(nombre, padreId, appProperties) {
 			const respuesta = await pedir(
 				urlDrive('/files', { supportsAllDrives: 'true', fields: 'id,name' }),
 				{
@@ -248,7 +226,8 @@ export function crearClienteDrive(
 					body: JSON.stringify({
 						name: nombre,
 						mimeType: TIPO_CARPETA,
-						parents: [padreId]
+						parents: [padreId],
+						...(appProperties ? { appProperties } : {})
 					})
 				}
 			);

@@ -18,15 +18,15 @@ import { user } from './auth.ts';
 /**
  * Documentos almacenados en Google Drive.
  *
- * El CRM es la única puerta: el service account es el único miembro operativo
- * de la unidad compartida y todas las subidas, vistas y descargas pasan por la
- * API del CRM. Los archivos nunca se exponen con links de Drive.
+ * El CRM es la única puerta: todas las subidas, vistas y descargas pasan por
+ * la API del CRM. Los archivos nunca se exponen con links de Drive.
  *
- * La clave privada del service account se guarda cifrada con la misma capa que
- * los tokens de Gmail y las claves SMTP (`autenticacion/cifrado.ts`).
+ * La conexión es OAuth: se guardan los tokens cifrados de la cuenta que
+ * autorizó, con la misma capa que Gmail y las claves SMTP
+ * (`autenticacion/cifrado.ts`).
  */
 
-export const TIPOS_CONEXION_DRIVE = ['SERVICE_ACCOUNT'] as const;
+export const TIPOS_CONEXION_DRIVE = ['OAUTH'] as const;
 export type TipoConexionDrive = (typeof TIPOS_CONEXION_DRIVE)[number];
 
 export const MODULOS_DOCUMENTO = [
@@ -49,23 +49,26 @@ export const ESTADOS_DOCUMENTO = ['ACTIVO', 'ELIMINADO'] as const;
 export type EstadoDocumento = (typeof ESTADOS_DOCUMENTO)[number];
 
 /**
- * Conexión con una unidad compartida de Google Workspace.
+ * Conexión con Google Drive mediante OAuth 2.0.
  *
- * Se guardan solo los campos necesarios para firmar el JWT: el email del
- * service account, su key id y la clave privada cifrada. El JSON completo
- * nunca se persiste ni se devuelve por la API.
+ * Se guardan el email de la cuenta que autorizó, los tokens cifrados y la
+ * carpeta raíz `CRM` creada (o encontrada) en su My Drive. La app nunca
+ * persiste el client secret del proyecto: vive en el entorno.
+ *
+ * `shared_drive_id` queda nullable para una futura conexión a una unidad
+ * compartida; el flujo actual usa el My Drive de la cuenta.
  */
 export const driveConexiones = pgTable(
 	'drive_conexiones',
 	{
 		id: serial('id').primaryKey(),
 		nombre: varchar('nombre', { length: 120 }).notNull(),
-		tipo: varchar('tipo', { length: 30 }).notNull().default('SERVICE_ACCOUNT'),
-		clientEmail: varchar('client_email', { length: 320 }).notNull(),
-		privateKeyId: varchar('private_key_id', { length: 120 }),
-		privateKeyCifrada: text('private_key_cifrada').notNull(),
-		projectId: varchar('project_id', { length: 120 }),
-		sharedDriveId: varchar('shared_drive_id', { length: 120 }).notNull(),
+		tipo: varchar('tipo', { length: 30 }).notNull().default('OAUTH'),
+		email: varchar('email', { length: 320 }),
+		refreshTokenCifrado: text('refresh_token_cifrado'),
+		accessTokenCifrado: text('access_token_cifrado'),
+		accessTokenExpiraEn: timestamp('access_token_expira_en', { withTimezone: true }),
+		sharedDriveId: varchar('shared_drive_id', { length: 120 }),
 		rootFolderId: varchar('root_folder_id', { length: 120 }).notNull(),
 		scope: text('scope')
 			.notNull()
@@ -79,6 +82,7 @@ export const driveConexiones = pgTable(
 	},
 	(t) => [
 		uniqueIndex('drive_conexiones_nombre_uq').on(t.nombre),
+		uniqueIndex('drive_conexiones_email_uq').on(t.email),
 		index('drive_conexiones_activo_idx').on(t.activo)
 	]
 );

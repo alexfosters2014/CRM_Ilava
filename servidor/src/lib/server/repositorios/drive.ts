@@ -1,21 +1,18 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { db } from '../base-datos/conexion.ts';
 import {
 	driveConexiones,
 	type DriveConexion
 } from '../base-datos/esquemas/documentos.ts';
 import { cifrarCredencial, descifrarCredencial } from '../autenticacion/cifrado.ts';
-import { serviceAccountJsonSchema } from '../validaciones/drive.ts';
-import type { CredencialDrive } from '../drive/cliente.ts';
+import { SCOPE_DRIVE, type TokensDrive } from '../drive/oauth.ts';
 
 /**
- * Capa: Repositorios — conexiones con Google Drive.
+ * Capa: Repositorios — conexiones con Google Drive por OAuth.
  *
- * Nunca devuelve la clave privada. La capa HTTP expone solo la vista sin
- * secretos; el cliente de Drive la descifra al momento de usarla.
+ * Nunca devuelve tokens. La vista pública solo expone la cuenta, la carpeta y
+ * el estado; el cliente de Drive descifra los tokens al momento de usarlos.
  */
-
-export const SCOPE_DRIVE = 'https://www.googleapis.com/auth/drive';
 
 export class ErrorConexionDrive extends Error {
 	constructor(message: string) {
@@ -27,9 +24,8 @@ export class ErrorConexionDrive extends Error {
 export interface DriveConexionVista {
 	id: number;
 	nombre: string;
-	clientEmail: string;
-	projectId: string | null;
-	sharedDriveId: string;
+	email: string | null;
+	sharedDriveId: string | null;
 	rootFolderId: string;
 	activo: boolean;
 	verificadoEn: Date | null;
@@ -42,8 +38,7 @@ function vista(fila: DriveConexion): DriveConexionVista {
 	return {
 		id: fila.id,
 		nombre: fila.nombre,
-		clientEmail: fila.clientEmail,
-		projectId: fila.projectId,
+		email: fila.email,
 		sharedDriveId: fila.sharedDriveId,
 		rootFolderId: fila.rootFolderId,
 		activo: fila.activo,
@@ -52,32 +47,6 @@ function vista(fila: DriveConexion): DriveConexionVista {
 		creadoEn: fila.creadoEn,
 		actualizadoEn: fila.actualizadoEn
 	};
-}
-
-function leerServiceAccount(json: string) {
-	let datos: unknown;
-	try {
-		datos = JSON.parse(json);
-	} catch {
-		throw new ErrorConexionDrive('El JSON del service account no es válido');
-	}
-
-	const validacion = serviceAccountJsonSchema.safeParse(datos);
-	if (!validacion.success) {
-		throw new ErrorConexionDrive(
-			`El service account no es válido: ${validacion.error.issues.map((issue) => issue.message).join('; ')}`
-		);
-	}
-	return validacion.data;
-}
-
-function esClaveDuplicada(error: unknown): boolean {
-	return (
-		typeof error === 'object' &&
-		error !== null &&
-		'code' in error &&
-		(error as { code?: string }).code === '23505'
-	);
 }
 
 export async function listarConexionesDrive(): Promise<DriveConexionVista[]> {
@@ -104,91 +73,112 @@ export async function obtenerConexionDriveActiva(): Promise<DriveConexion | unde
 	return fila;
 }
 
-export async function crearConexionDrive(datos: {
-	nombre: string;
-	serviceAccountJson: string;
-	sharedDriveId: string;
+/**
+ * Guarda o actualiza la conexión de la cuenta que autorizó.
+ *
+ * La carpeta raíz ya se creó o encontró en el callback. Deja una sola conexión
+ * activa: las demás se desactivan para que no haya ambigüedad.
+ */
+export async function guardarConexionDriveOAuth(datos: {
+	email: string;
+	refreshToken: string;
+	accessToken: string;
+	accessTokenExpiraEn: Date;
 	rootFolderId: string;
+	scope?: string | null;
+	nombre: string;
 	usuarioId: string;
 }): Promise<DriveConexionVista> {
-	const cuenta = leerServiceAccount(datos.serviceAccountJson);
+	const [existente] = await db
+		.select()
+		.from(driveConexiones)
+		.where(eq(driveConexiones.email, datos.email))
+		.limit(1);
 
-	try {
-		const [fila] = await db
-			.insert(driveConexiones)
-			.values({
-				nombre: datos.nombre,
-				tipo: 'SERVICE_ACCOUNT',
-				clientEmail: cuenta.client_email,
-				privateKeyId: cuenta.private_key_id ?? null,
-				privateKeyCifrada: cifrarCredencial(cuenta.private_key),
-				projectId: cuenta.project_id ?? null,
-				sharedDriveId: datos.sharedDriveId,
-				rootFolderId: datos.rootFolderId,
-				scope: SCOPE_DRIVE,
-				creadoPor: datos.usuarioId
-			})
-			.returning();
-		return vista(fila);
-	} catch (error) {
-		if (esClaveDuplicada(error)) {
-			throw new ErrorConexionDrive('Ya existe una conexión con ese nombre');
-		}
-		throw error;
-	}
+	const valores = {
+		nombre: existente?.nombre ?? datos.nombre,
+		tipo: 'OAUTH' as const,
+		email: datos.email,
+		refreshTokenCifrado: cifrarCredencial(datos.refreshToken),
+		accessTokenCifrado: cifrarCredencial(datos.accessToken),
+		accessTokenExpiraEn: datos.accessTokenExpiraEn,
+		sharedDriveId: null,
+		rootFolderId: datos.rootFolderId,
+		scope: datos.scope ?? SCOPE_DRIVE,
+		activo: true,
+		ultimoError: null,
+		verificadoEn: new Date(),
+		actualizadoEn: new Date()
+	};
+
+	const [fila] = existente
+		? await db
+				.update(driveConexiones)
+				.set(valores)
+				.where(eq(driveConexiones.id, existente.id))
+				.returning()
+		: await db
+				.insert(driveConexiones)
+				.values({ ...valores, creadoPor: datos.usuarioId })
+				.returning();
+
+	await db
+		.update(driveConexiones)
+		.set({ activo: false, actualizadoEn: new Date() })
+		.where(and(ne(driveConexiones.id, fila.id), eq(driveConexiones.activo, true)));
+
+	return vista(fila);
+}
+
+export async function actualizarTokensConexionDrive(
+	id: number,
+	tokens: TokensDrive
+): Promise<void> {
+	await db
+		.update(driveConexiones)
+		.set({
+			accessTokenCifrado: cifrarCredencial(tokens.accessToken),
+			accessTokenExpiraEn: tokens.expiraEn,
+			...(tokens.refreshToken
+				? { refreshTokenCifrado: cifrarCredencial(tokens.refreshToken) }
+				: {}),
+			...(tokens.scope ? { scope: tokens.scope } : {}),
+			ultimoError: null,
+			actualizadoEn: new Date()
+		})
+		.where(eq(driveConexiones.id, id));
+}
+
+export async function marcarErrorConexionDrive(id: number, error: string): Promise<void> {
+	await db
+		.update(driveConexiones)
+		.set({ ultimoError: error.slice(0, 1000), actualizadoEn: new Date() })
+		.where(eq(driveConexiones.id, id));
 }
 
 export async function actualizarConexionDrive(
 	id: number,
-	cambios: {
-		nombre?: string;
-		serviceAccountJson?: string;
-		sharedDriveId?: string;
-		rootFolderId?: string;
-		activo?: boolean;
-	}
+	cambios: { nombre?: string; activo?: boolean }
 ): Promise<DriveConexionVista | undefined> {
 	const valores: Partial<typeof driveConexiones.$inferInsert> = {
 		actualizadoEn: new Date()
 	};
-	let reiniciarVerificacion = false;
-
 	if (cambios.nombre !== undefined) valores.nombre = cambios.nombre;
-	if (cambios.sharedDriveId !== undefined) {
-		valores.sharedDriveId = cambios.sharedDriveId;
-		reiniciarVerificacion = true;
-	}
-	if (cambios.rootFolderId !== undefined) {
-		valores.rootFolderId = cambios.rootFolderId;
-		reiniciarVerificacion = true;
-	}
 	if (cambios.activo !== undefined) valores.activo = cambios.activo;
-	if (cambios.serviceAccountJson !== undefined) {
-		const cuenta = leerServiceAccount(cambios.serviceAccountJson);
-		valores.clientEmail = cuenta.client_email;
-		valores.privateKeyId = cuenta.private_key_id ?? null;
-		valores.privateKeyCifrada = cifrarCredencial(cuenta.private_key);
-		valores.projectId = cuenta.project_id ?? null;
-		reiniciarVerificacion = true;
-	}
-	if (reiniciarVerificacion) {
-		valores.verificadoEn = null;
-		valores.ultimoError = null;
+
+	if (cambios.activo === true) {
+		await db
+			.update(driveConexiones)
+			.set({ activo: false, actualizadoEn: new Date() })
+			.where(and(ne(driveConexiones.id, id), eq(driveConexiones.activo, true)));
 	}
 
-	try {
-		const [fila] = await db
-			.update(driveConexiones)
-			.set(valores)
-			.where(eq(driveConexiones.id, id))
-			.returning();
-		return fila ? vista(fila) : undefined;
-	} catch (error) {
-		if (esClaveDuplicada(error)) {
-			throw new ErrorConexionDrive('Ya existe una conexión con ese nombre');
-		}
-		throw error;
-	}
+	const [fila] = await db
+		.update(driveConexiones)
+		.set(valores)
+		.where(eq(driveConexiones.id, id))
+		.returning();
+	return fila ? vista(fila) : undefined;
 }
 
 export async function marcarVerificacionDrive(
@@ -205,24 +195,36 @@ export async function marcarVerificacionDrive(
 		.where(eq(driveConexiones.id, id));
 }
 
-/** Descifra la credencial para usarla con el cliente. */
-export function credencialDeConexion(conexion: DriveConexion): CredencialDrive {
-	let privateKey: string;
-	try {
-		privateKey = descifrarCredencial(conexion.privateKeyCifrada);
-	} catch {
+export interface CredencialDriveOAuth {
+	refreshToken: string;
+	accessToken: string | null;
+	accessTokenExpiraEn: Date | null;
+	scope: string;
+	rootFolderId: string;
+}
+
+/** Descifra los tokens para usarlos con el cliente. */
+export function credencialDeConexion(conexion: DriveConexion): CredencialDriveOAuth {
+	if (!conexion.refreshTokenCifrado) {
 		throw new ErrorConexionDrive(
-			'No se pudo descifrar la clave privada del service account. Revisá CORREO_CLAVE.'
+			'La conexión de Drive no tiene refresh token. Volvé a conectar la cuenta.'
 		);
 	}
-	return {
-		clientEmail: conexion.clientEmail,
-		privateKey,
-		privateKeyId: conexion.privateKeyId,
-		scope: conexion.scope,
-		sharedDriveId: conexion.sharedDriveId,
-		rootFolderId: conexion.rootFolderId
-	};
+	try {
+		return {
+			refreshToken: descifrarCredencial(conexion.refreshTokenCifrado),
+			accessToken: conexion.accessTokenCifrado
+				? descifrarCredencial(conexion.accessTokenCifrado)
+				: null,
+			accessTokenExpiraEn: conexion.accessTokenExpiraEn,
+			scope: conexion.scope,
+			rootFolderId: conexion.rootFolderId
+		};
+	} catch {
+		throw new ErrorConexionDrive(
+			'No se pudieron descifrar los tokens de Drive. Revisá CORREO_CLAVE o volvé a conectar.'
+		);
+	}
 }
 
 export type { DriveConexion };

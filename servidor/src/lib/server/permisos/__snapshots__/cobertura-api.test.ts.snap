@@ -153,6 +153,12 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
     "cobranza",
     "multifacturador",
   ],
+  "/api/drive/oauth/callback": [
+    "configuracion.documentos",
+  ],
+  "/api/drive/oauth/iniciar": [
+    "configuracion.documentos",
+  ],
   "/api/emails": [
     "cobranza",
     "servicios",
