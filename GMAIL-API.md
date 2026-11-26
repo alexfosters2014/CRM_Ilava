@@ -63,57 +63,77 @@ Después de cambiar variables, reiniciar la API.
 
 ## 4. Modelo y seguridad
 
-Tabla `gmail_cuentas` (migración `0038_gmail_api.sql`):
+Tablas (migraciones `0048_gmail_identidades.sql` y anteriores):
 
-- `email`, `nombre`, `activo`.
-- `refresh_token_cifrado`, `access_token_cifrado`, `access_token_expira_en`.
-- `scope`, `history_id`, `watch_expira_en`, `ultima_sincronizacion`, `ultimo_error`.
-- `creado_por`, `creado_en`, `actualizado_en`.
+- `gmail_cuentas`: buzones conectados por OAuth. Guarda `email`, `nombre`,
+  `propietario_usuario_id`, tokens cifrados, `scope`, `history_id`, estado y
+  errores.
+- `gmail_identidades`: direcciones que aparecen en el `From`. Guarda `email`,
+  `nombre`, `tipo` (`PERSONAL`/`ALIAS`), `cuenta_envio_id`
+  (buzón cuyo token envía), `cuenta_recepcion_id` (buzón donde caen las
+  respuestas), `verificacion` (`ACEPTADA`/`PENDIENTE`/`DESCONOCIDA`) y estado.
+- `usuarios_identidades`: qué identidades puede usar cada usuario del CRM y
+  cuál es su predeterminada.
+- `seguimientos_correos.identidad_id` y `ticket_correos.identidad_id`: qué
+  identidad se usó en cada envío.
 
 Reglas:
 
-- Ningún token se devuelve al cliente: la API solo expone id, email, nombre,
-  estado, cursor y último error.
-- Cada casilla queda asignada al **área** de quien la conecta: las cuentas de
-  envío y la bandeja de "sin vincular" solo se muestran a esa área (ADMIN y el
-  área TODOS ven todas).
-- El refresh token se pide siempre con `access_type=offline` y
-  `prompt=consent`.
-- El `state` de OAuth va firmado con HMAC-SHA256 y el usuario de la sesión;
-  vence a los 10 minutos y se compara con `timingSafeEqual`.
+- Un alias pertenece a **una sola casilla** (la que recibe sus respuestas),
+  pero varios usuarios pueden usarlo para enviar. Google no permite que dos
+  usuarios reciban el mismo alias.
+- El CRM envía con el token del buzón dueño y pone el alias en el `From`.
+- El `Reply-To` apunta al buzón de recepción con el código del seguimiento, no
+  necesariamente al `From`. Así las respuestas vuelven a una casilla que el CRM
+  sincroniza.
+- Ningún token se devuelve al cliente.
+- El `state` de OAuth va firmado con HMAC-SHA256, el usuario y la ruta de
+  vuelta; vence a los 10 minutos y se compara con `timingSafeEqual`.
 - Al desconectar se borran los access tokens y se marca `activo=false`. El
   histórico de correos queda.
 - Deduplicación: índice único `(cuenta_id, gmail_message_id)` en
   `seguimientos_correos`; los mensajes de ticket también se controlan por
   `ticket_correos.message_id`.
 
-## 5. Flujo OAuth
+## 5. Flujo OAuth e identidades
 
-1. En **Configuración → Correo → Conectar Gmail** el navegador va a
-   `GET /api/gmail/oauth/iniciar`.
+1. Cualquier usuario autenticado puede conectar su casilla desde
+   `GET /api/gmail/oauth/iniciar?volver=/ruta`.
 2. El backend firma el `state` y redirige a Google con los scopes.
 3. Google vuelve a `GET /api/gmail/oauth/callback?code=...&state=...`.
-4. Se valida la firma y que el usuario del `state` sea el de la sesión.
-5. Se intercambia el código, se lee `users.getProfile` (email y `historyId`
-   inicial) y se guarda/actualiza la cuenta.
-6. Se redirige a `/configuracion?seccion=correo&gmail=ok|error|cancelado`.
+4. Se valida la firma, el usuario y la ruta de vuelta.
+5. Se intercambia el código, se lee `users.getProfile` y se guarda la casilla.
+6. Se sincronizan los alias con `users.settings.sendAs.list`: el email
+   principal queda como identidad `PERSONAL` del dueño y los alias como
+   `ALIAS`.
+7. Se redirige a la ruta de vuelta con `gmail=ok|error|cancelado`.
+
+Los alias se configuran una vez en Gmail como **Enviar como** en la casilla
+dueña. El CRM solo los detecta (`sendAs.list` funciona con `gmail.readonly`).
+En **Configuración → Correo → Alias y remitentes** el admin sincroniza cada
+buzón, corrige el buzón dueño de un alias y asigna qué usuarios pueden usarlo.
 
 ## 6. Envío
 
 `POST /api/seguimientos/[id]/correo` y
-`POST /api/tickets/[id]/correo` con `cuentaGmailId`:
+`POST /api/tickets/[id]/correo` con `identidadId`:
 
-- Se arma MIME con Nodemailer `MailComposer`.
+- Se valida que el usuario tenga asignada la identidad (o sea ADMIN).
+- Se usa el token del buzón de envío de la identidad.
+- `From`: el email y nombre de la identidad (puede ser un alias).
+- `Reply-To`: `<buzón de recepción>+SEG-...@dominio` o
+  `+TCK-...@dominio`. El cliente responde al buzón que el CRM sincroniza.
 - `Message-ID` lo genera el CRM (`<uuid@dominio>`) para poder hilar respuestas.
 - Asunto: incluye `[SEG-AAAA-NNNNNN]` o `[TCK-NNNNNN]`.
-- `Reply-To`: `<cuenta>+SEG-...@dominio` (plus-addressing de la casilla que envía).
-  En Gmail, `facturacion+TCK-000002@gmail.com` vuelve al mismo buzón;
-  `seguimiento+...@gmail.com` sería otra cuenta inexistente.
 - `In-Reply-To` y `References` se toman del último correo saliente del caso.
-- `messages.send` recibe `threadId` cuando existe, así Gmail conserva el hilo
-  aunque el cliente cambie el asunto.
-- Se guardan `gmailMessageId`, `threadId`, `Message-ID` y fecha; el evento queda
-  como `ENVIADO` con usuario y destinatarios.
+- `messages.send` recibe `threadId` solo si el envío sale por el mismo buzón
+  que el correo anterior; si cambia de casilla, se usa `Message-ID`.
+- Se guardan `identidadId`, `gmailMessageId`, `threadId`, `Message-ID` y fecha;
+  el evento queda como `ENVIADO` con usuario y destinatarios.
+
+El usuario elige la identidad en el modal de seguimiento. La última usada o la
+marcada como predeterminada se preselecciona. En Tickets se usa la
+predeterminada del usuario.
 
 ## 7. Recepción
 
