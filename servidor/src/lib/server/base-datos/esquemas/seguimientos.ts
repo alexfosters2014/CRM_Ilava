@@ -15,6 +15,7 @@ import {
 import { areas } from './areas.ts';
 import { user } from './auth.ts';
 import { comprobantesCobranza } from './cobranzas.ts';
+import { gmailIdentidades } from './gmail.ts';
 import { servicios } from './servicios.ts';
 import { tickets } from './tickets.ts';
 
@@ -285,6 +286,9 @@ export const seguimientosCorreos = pgTable(
 		servicioId: integer('servicio_id').references(() => servicios.id, { onDelete: 'set null' }),
 		cuentaId: integer('cuenta_id'),
 		aliasId: integer('alias_id'),
+		identidadId: integer('identidad_id').references(() => gmailIdentidades.id, {
+			onDelete: 'set null'
+		}),
 		/** SMTP | GMAIL */
 		proveedor: varchar('proveedor', { length: 20 }).notNull().default('SMTP'),
 		/** ENTRANTE | SALIENTE */

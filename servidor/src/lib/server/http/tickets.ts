@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { ZodError } from 'zod';
 import { ErrorTickets, estadoHttpTickets } from '../repositorios/tickets.ts';
+import { ErrorIdentidadGmail } from '../repositorios/gmail-identidades.ts';
 
 /**
  * Respuestas HTTP comunes del módulo de tickets.
@@ -18,6 +19,12 @@ export function respuestaErrorTickets(error: unknown): Response {
 			},
 			{ status: estadoHttpTickets(error.codigo) }
 		);
+	}
+
+	if (error instanceof ErrorIdentidadGmail) {
+		const status =
+			error.codigo === 'NO_ENCONTRADO' ? 404 : error.codigo === 'SIN_CUENTA' ? 503 : 403;
+		return json({ error: error.message, codigo: error.codigo }, { status });
 	}
 
 	console.error('[tickets] error no controlado:', error);

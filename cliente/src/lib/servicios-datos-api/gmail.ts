@@ -19,10 +19,27 @@ export interface GmailCuentaVista {
 	creadoEn: string;
 }
 
-export interface GmailCuentaEnvio {
+export interface IdentidadGmail {
 	id: number;
 	email: string;
 	nombre: string | null;
+	tipo: string;
+	activo: boolean;
+	verificacion: string;
+	verificadoEn: string | null;
+	ultimoError: string | null;
+	cuentaEnvioId: number;
+	cuentaEnvioEmail: string;
+	cuentaRecepcionId: number;
+	cuentaRecepcionEmail: string;
+	predeterminada?: boolean;
+	usuariosIds?: string[];
+}
+
+export interface UsuarioIdentidadAdmin {
+	id: string;
+	nombre: string;
+	email: string;
 }
 
 export interface ResultadoSyncGmail {
@@ -53,8 +70,59 @@ export async function listarCuentasGmail(): Promise<{
 	return await pedir('/api/gmail/cuentas');
 }
 
-export function urlConectarGmail(): string {
-	return '/api/gmail/oauth/iniciar';
+export function urlConectarGmail(volver?: string): string {
+	const parametros = new URLSearchParams();
+	if (volver) parametros.set('volver', volver);
+	const query = parametros.toString();
+	return `/api/gmail/oauth/iniciar${query ? `?${query}` : ''}`;
+}
+
+export async function listarMisIdentidades(): Promise<IdentidadGmail[]> {
+	const datos = await pedir<{ identidades: IdentidadGmail[] }>('/api/gmail/identidades');
+	return datos.identidades;
+}
+
+export async function establecerIdentidadPredeterminada(identidadId: number): Promise<void> {
+	await pedir('/api/gmail/identidades/predeterminada', {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ identidadId })
+	});
+}
+
+export async function listarIdentidadesAdmin(cuentaId?: number): Promise<{
+	identidades: IdentidadGmail[];
+	usuarios: UsuarioIdentidadAdmin[];
+}> {
+	const query = cuentaId ? `?cuentaId=${cuentaId}` : '';
+	return await pedir(`/api/gmail/admin/identidades${query}`);
+}
+
+export async function sincronizarIdentidades(cuentaId: number): Promise<IdentidadGmail[]> {
+	const datos = await pedir<{ identidades: IdentidadGmail[] }>(
+		'/api/gmail/admin/identidades/sincronizar',
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ cuentaId })
+		}
+	);
+	return datos.identidades;
+}
+
+export async function actualizarIdentidadAdmin(
+	id: number,
+	cambios: { nombre?: string; activo?: boolean; buzonId?: number; usuarioIds?: string[] }
+): Promise<IdentidadGmail> {
+	const datos = await pedir<{ identidad: IdentidadGmail }>(
+		`/api/gmail/admin/identidades/${id}`,
+		{
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(cambios)
+		}
+	);
+	return datos.identidad;
 }
 
 export async function verificarCuentaGmail(
@@ -83,20 +151,10 @@ export async function desconectarCuentaGmail(id: number): Promise<boolean> {
 	return datos.ok;
 }
 
-export async function listarCuentasGmailSeguimiento(): Promise<GmailCuentaEnvio[]> {
-	const datos = await pedir<{ cuentas: GmailCuentaEnvio[] }>('/api/seguimientos/cuentas-gmail');
-	return datos.cuentas;
-}
-
-export async function listarCuentasGmailTickets(): Promise<GmailCuentaEnvio[]> {
-	const datos = await pedir<{ cuentas: GmailCuentaEnvio[] }>('/api/tickets/cuentas-gmail');
-	return datos.cuentas;
-}
-
 export async function enviarCorreoSeguimiento(
 	id: number,
 	datos: {
-		cuentaGmailId: number;
+		identidadId: number;
 		para: string[];
 		cc?: string[];
 		asunto: string;

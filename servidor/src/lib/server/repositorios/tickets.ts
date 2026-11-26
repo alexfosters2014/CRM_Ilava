@@ -34,6 +34,7 @@ import {
 	type MensajeAEnviar
 } from '../servicios/gmail.ts';
 import { limpiarRespuestaCorreo } from '../servicios/gmail-texto.ts';
+import { ErrorIdentidadGmail, obtenerIdentidadParaEnvio } from './gmail-identidades.ts';
 import type {
 	DatosCorreoEntrante,
 	DatosCorreoTicket,
@@ -1890,7 +1891,7 @@ export async function agregarMensaje(
 					cuerpo: datos.contenido,
 					cuentaId: datos.cuentaId,
 					aliasId: datos.aliasId,
-					cuentaGmailId: datos.cuentaGmailId
+					identidadId: datos.identidadId
 				});
 			} catch (error) {
 				correoError =
@@ -2345,11 +2346,15 @@ async function enviarCorreoBase(
 		cuerpo: string;
 		cuentaId?: number;
 		aliasId?: number | null;
-		cuentaGmailId?: number;
+		identidadId?: number;
 	}
 ): Promise<{ correoId: number; messageId: string; threadId: string }> {
 	const [ultimo] = await db
-		.select({ threadId: ticketCorreos.threadId, messageId: ticketCorreos.messageId })
+		.select({
+			threadId: ticketCorreos.threadId,
+			messageId: ticketCorreos.messageId,
+			identidadId: ticketCorreos.identidadId
+		})
 		.from(ticketCorreos)
 		.where(and(eq(ticketCorreos.ticketId, base.id), eq(ticketCorreos.direccion, 'SALIENTE')))
 		.orderBy(desc(ticketCorreos.id))
@@ -2395,21 +2400,17 @@ async function enviarCorreoBase(
 	let messageId = '';
 	let threadId = '';
 	let remitenteEmail = '';
+	let identidadUsada: number | null = null;
 
-	if (datos.cuentaGmailId) {
-		const [cuentaGmail] = await db
-			.select()
-			.from(gmailCuentas)
-			.where(eq(gmailCuentas.id, datos.cuentaGmailId))
-			.limit(1);
-		if (!cuentaGmail || !cuentaGmail.activo) {
-			throw new ErrorTickets(
-				'SIN_CUENTA_CORREO',
-				'La cuenta Gmail no existe o está desconectada. Revisá Configuración › Correo.'
-			);
-		}
-		const accessToken = await tokenGmailCuenta(cuentaGmail);
-		let hilo: string | null = ultimo?.threadId ?? null;
+	if (datos.identidadId) {
+		const { identidad, cuentaEnvio, cuentaRecepcion } = await obtenerIdentidadParaEnvio(
+			usuario,
+			datos.identidadId
+		);
+		const accessToken = await tokenGmailCuenta(cuentaEnvio);
+		identidadUsada = identidad.id;
+		let hilo: string | null =
+			ultimo?.identidadId === identidad.id ? (ultimo?.threadId ?? null) : null;
 		try {
 			for (const destinatario of destinatarios) {
 				let urlPortal = '';
@@ -2420,13 +2421,13 @@ async function enviarCorreoBase(
 				}
 				const cuerpos = cuerpoPara(urlPortal);
 				const envio = await enviarMensaje(accessToken, {
-					de: { nombre: cuentaGmail.nombre || cuentaGmail.email, email: cuentaGmail.email },
+					de: { nombre: identidad.nombre || identidad.email, email: identidad.email },
 					para: [destinatario],
 					cc: [],
 					asunto,
 					...cuerpos,
 					codigo: base.codigoVisible,
-					replyTo: construirReplyTo(cuentaGmail.email, base.codigoVisible),
+					replyTo: construirReplyTo(cuentaRecepcion.email, base.codigoVisible),
 					inReplyTo: ultimo?.messageId ?? null,
 					references: ultimo?.messageId ?? null,
 					threadId: hilo
@@ -2435,7 +2436,7 @@ async function enviarCorreoBase(
 				if (!messageId) {
 					messageId = envio.messageId;
 					threadId = envio.threadId;
-					remitenteEmail = cuentaGmail.email;
+					remitenteEmail = identidad.email;
 				}
 				envios.push({
 					destinatario,
@@ -2445,6 +2446,12 @@ async function enviarCorreoBase(
 				});
 			}
 		} catch (error) {
+			if (error instanceof ErrorIdentidadGmail) {
+				throw new ErrorTickets(
+					error.codigo === 'SIN_PERMISO' ? 'SIN_PERMISO' : 'SIN_CUENTA_CORREO',
+					error.message
+				);
+			}
 			throw new ErrorTickets(
 				'CORREO_FALLIDO',
 				error instanceof Error ? error.message : 'No se pudo enviar el correo por Gmail'
@@ -2502,6 +2509,7 @@ async function enviarCorreoBase(
 			.insert(ticketCorreos)
 			.values({
 				ticketId: base.id,
+				identidadId: identidadUsada,
 				direccion: 'SALIENTE',
 				threadId,
 				messageId,
@@ -2515,7 +2523,7 @@ async function enviarCorreoBase(
 				metadata: {
 					threadId,
 					messageId,
-					proveedor: datos.cuentaGmailId ? 'GMAIL' : 'SMTP',
+					proveedor: datos.identidadId ? 'GMAIL' : 'SMTP',
 					envios: envios.length
 				}
 			})
@@ -2561,7 +2569,7 @@ export async function enviarCorreoTicket(
 		cuerpo: datos.cuerpo,
 		cuentaId: datos.cuentaId,
 		aliasId: datos.aliasId,
-		cuentaGmailId: datos.cuentaGmailId
+		identidadId: datos.identidadId
 	});
 
 	await db.transaction(async (tx) => {

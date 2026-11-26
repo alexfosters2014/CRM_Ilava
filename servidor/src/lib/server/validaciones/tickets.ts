@@ -110,7 +110,7 @@ export const mensajeTicketSchema = z.object({
 	asunto: z.string().trim().max(250).optional(),
 	cuentaId: idPositivo.optional(),
 	aliasId: idPositivo.nullable().optional(),
-	cuentaGmailId: idPositivo.optional()
+	identidadId: idPositivo.optional()
 });
 
 export const participanteTicketSchema = z.discriminatedUnion('tipo', [
@@ -125,8 +125,8 @@ export const correoTicketSchema = z.object({
 	cuerpo: z.string().trim().min(3).max(50000),
 	cuentaId: idPositivo.optional(),
 	aliasId: idPositivo.nullable().optional(),
-	/** Si viene, el envío usa Gmail API en vez de SMTP. */
-	cuentaGmailId: idPositivo.optional(),
+	/** Identidad Gmail elegida; si viene, el envío usa Gmail API. */
+	identidadId: idPositivo.optional(),
 	guardarEnHistorial: z.boolean().default(true)
 });
 

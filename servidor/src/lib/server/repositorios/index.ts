@@ -20,6 +20,7 @@ export * as correoRepositorio from './correo.ts';
 export * as enviosCobranzaRepositorio from './envios-cobranza.ts';
 export * as colaEnviosRepositorio from './cola-envios.ts';
 export * as usuariosRepositorio from './usuarios.ts';
+export * as gmailIdentidadesRepositorio from './gmail-identidades.ts';
 export * as driveRepositorio from './drive.ts';
 export * as driveCarpetasRepositorio from './drive-carpetas.ts';
 export * as documentosRepositorio from './documentos.ts';

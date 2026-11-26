@@ -266,20 +266,24 @@ export type {
 } from './seguimientos.ts';
 
 export {
+	actualizarIdentidadAdmin,
 	desconectarCuentaGmail,
 	enviarCorreoSeguimiento,
+	establecerIdentidadPredeterminada,
 	listarCuentasGmail,
-	listarCuentasGmailSeguimiento,
-	listarCuentasGmailTickets,
+	listarIdentidadesAdmin,
+	listarMisIdentidades,
 	sincronizarCuentaGmail,
+	sincronizarIdentidades,
 	sincronizarTodasGmail,
 	urlConectarGmail,
 	verificarCuentaGmail
 } from './gmail.ts';
 export type {
-	GmailCuentaEnvio,
 	GmailCuentaVista,
-	ResultadoSyncGmail
+	IdentidadGmail,
+	ResultadoSyncGmail,
+	UsuarioIdentidadAdmin
 } from './gmail.ts';
 
 export {

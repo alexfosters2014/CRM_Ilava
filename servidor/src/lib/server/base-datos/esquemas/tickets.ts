@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { areas } from './areas.ts';
 import { user } from './auth.ts';
+import { gmailIdentidades } from './gmail.ts';
 import { servicios } from './servicios.ts';
 
 /**
@@ -119,6 +120,9 @@ export const ticketCorreos = pgTable(
 		ticketId: integer('ticket_id')
 			.notNull()
 			.references(() => tickets.id, { onDelete: 'cascade' }),
+		identidadId: integer('identidad_id').references(() => gmailIdentidades.id, {
+			onDelete: 'set null'
+		}),
 		direccion: varchar('direccion', { length: 10 }).notNull(),
 		threadId: varchar('thread_id', { length: 200 }),
 		messageId: varchar('message_id', { length: 300 }),

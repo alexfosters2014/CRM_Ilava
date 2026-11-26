@@ -41,6 +41,7 @@ import {
 } from '../servicios/gmail.ts';
 import { registrarCorreoEntrante } from './tickets.ts';
 import { sincronizarTicketEnSeguimientos } from './tickets-seguimiento.ts';
+import { obtenerIdentidadParaEnvio } from './gmail-identidades.ts';
 /**
  * Repositorio: conector Gmail API.
  *
@@ -108,21 +109,6 @@ export async function listarCuentasGmail(): Promise<GmailCuentaVista[]> {
 	return filas.map(vista);
 }
 
-export async function listarCuentasGmailParaEnvio(
-	usuario: UsuarioSesion
-): Promise<{ id: number; email: string; nombre: string | null }[]> {
-	const condicion =
-		usuario.admin || usuario.areaNombre === 'TODOS'
-			? undefined
-			: eq(gmailCuentas.areaId, usuario.areaId ?? -1);
-	const filas = await db
-		.select({ id: gmailCuentas.id, email: gmailCuentas.email, nombre: gmailCuentas.nombre })
-		.from(gmailCuentas)
-		.where(and(eq(gmailCuentas.activo, true), condicion))
-		.orderBy(gmailCuentas.email);
-	return filas;
-}
-
 // --------------------------------------------------------------- OAuth state
 
 const ESTADO_VALIDEZ_MS = 10 * 60 * 1000;
@@ -131,14 +117,32 @@ function firmaEstado(payload: string): string {
 	return createHmac('sha256', BETTER_AUTH_SECRET ?? '').update(payload).digest('base64url');
 }
 
-export function crearEstadoOAuth(usuarioId: string): string {
+function volverSeguro(valor?: string | null): string {
+	const limpio = (valor ?? '').trim();
+	if (!limpio.startsWith('/') || limpio.startsWith('//') || limpio.length > 300) {
+		return '/configuracion?seccion=correo';
+	}
+	return limpio;
+}
+
+export interface EstadoOAuthGmail {
+	usuarioId: string;
+	volver: string;
+}
+
+export function crearEstadoOAuth(usuarioId: string, volver?: string): string {
 	const payload = Buffer.from(
-		JSON.stringify({ u: usuarioId, ts: Date.now(), n: randomBytes(8).toString('hex') })
+		JSON.stringify({
+			u: usuarioId,
+			v: volverSeguro(volver),
+			ts: Date.now(),
+			n: randomBytes(8).toString('hex')
+		})
 	).toString('base64url');
 	return `${payload}.${firmaEstado(payload)}`;
 }
 
-export function validarEstadoOAuth(estado: string): string {
+export function validarEstadoOAuth(estado: string): EstadoOAuthGmail {
 	const [payload, firma] = estado.split('.');
 	if (!payload || !firma) throw new ErrorGmailRepo('ESTADO_INVALIDO', 'Estado OAuth inválido');
 	const esperada = Buffer.from(firmaEstado(payload));
@@ -148,22 +152,23 @@ export function validarEstadoOAuth(estado: string): string {
 	}
 	const datos = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
 		u?: string;
+		v?: string;
 		ts?: number;
 	};
 	if (!datos.u || !datos.ts || Date.now() - datos.ts > ESTADO_VALIDEZ_MS) {
 		throw new ErrorGmailRepo('ESTADO_INVALIDO', 'El estado OAuth expiró');
 	}
-	return datos.u;
+	return { usuarioId: datos.u, volver: volverSeguro(datos.v) };
 }
 
-export function urlInicioOAuth(usuarioId: string): string {
+export function urlInicioOAuth(usuarioId: string, volver?: string): string {
 	if (!gmailConfigurado()) {
 		throw new ErrorGmailRepo(
 			'NO_CONFIGURADO',
 			'Gmail API no está configurada: faltan GMAIL_CLIENT_ID y GMAIL_CLIENT_SECRET'
 		);
 	}
-	return urlConsentimiento(crearEstadoOAuth(usuarioId));
+	return urlConsentimiento(crearEstadoOAuth(usuarioId, volver));
 }
 
 /** Intercambia el código, lee el perfil y guarda/actualiza la cuenta. */
@@ -198,6 +203,7 @@ export async function conectarCuentaGmail(
 		email: perfil.email,
 		nombre: existente?.nombre ?? perfil.email.split('@')[0],
 		areaId: existente?.areaId ?? autor?.areaId ?? null,
+		propietarioUsuarioId: existente?.propietarioUsuarioId ?? usuarioId,
 		refreshTokenCifrado: refreshCifrado,
 		accessTokenCifrado: cifrarCredencial(tokens.accessToken),
 		accessTokenExpiraEn: tokens.expiraEn,
@@ -274,6 +280,17 @@ async function tokenDeCuenta(cuenta: typeof gmailCuentas.$inferSelect): Promise<
 		})
 		.where(eq(gmailCuentas.id, cuenta.id));
 	return tokens.accessToken;
+}
+
+/** Token de acceso vigente de una casilla, para operaciones internas. */
+export async function accessTokenDeCuenta(id: number): Promise<string> {
+	const [cuenta] = await db
+		.select()
+		.from(gmailCuentas)
+		.where(eq(gmailCuentas.id, id))
+		.limit(1);
+	if (!cuenta) throw new ErrorGmailRepo('NO_ENCONTRADO', 'La cuenta de Gmail no existe');
+	return tokenDeCuenta(cuenta);
 }
 
 export async function verificarCuentaGmail(
@@ -977,30 +994,8 @@ function escaparHtml(texto: string): string {
 		.replace(/"/g, '&quot;');
 }
 
-async function exigirCuenta(
-	usuario: UsuarioSesion,
-	id: number
-): Promise<typeof gmailCuentas.$inferSelect> {
-	const [cuenta] = await db.select().from(gmailCuentas).where(eq(gmailCuentas.id, id)).limit(1);
-	if (!cuenta || !cuenta.activo) {
-		throw new ErrorGmailRepo(
-			'SIN_CUENTA',
-			'La cuenta Gmail no existe o está desconectada. Revisá Configuración › Correo.'
-		);
-	}
-	if (
-		!usuario.admin &&
-		usuario.areaNombre !== 'TODOS' &&
-		cuenta.areaId !== null &&
-		cuenta.areaId !== usuario.areaId
-	) {
-		throw new ErrorGmailRepo('SIN_PERMISO', 'Esa casilla de Gmail pertenece a otra área');
-	}
-	return cuenta;
-}
-
 export interface DatosCorreoSeguimiento {
-	cuentaGmailId: number;
+	identidadId: number;
 	para: string[];
 	cc?: string[];
 	asunto: string;
@@ -1040,11 +1035,15 @@ export async function enviarCorreoSeguimiento(
 		throw new ErrorGmailRepo('API', 'Indicá al menos un destinatario');
 	}
 
-	const cuenta = await exigirCuenta(usuario, datos.cuentaGmailId);
-	const accessToken = await tokenDeCuenta(cuenta);
+	const { identidad, cuentaEnvio, cuentaRecepcion } = await obtenerIdentidadParaEnvio(
+		usuario,
+		datos.identidadId
+	);
+	const accessToken = await accessTokenDeCuenta(cuentaEnvio.id);
 
 	const [ultimo] = await db
 		.select({
+			cuentaId: seguimientosCorreos.cuentaId,
 			threadId: seguimientosCorreos.threadId,
 			messageId: seguimientosCorreos.messageIdHeader,
 			referencias: seguimientosCorreos.referencias
@@ -1074,24 +1073,24 @@ export async function enviarCorreoSeguimiento(
 	let envio: { id: string; threadId: string; messageId: string };
 	try {
 		envio = await enviarMensaje(accessToken, {
-			de: { nombre: cuenta.nombre || cuenta.email, email: cuenta.email },
+			de: { nombre: identidad.nombre || identidad.email, email: identidad.email },
 			para: datos.para,
 			cc: datos.cc,
 			asunto,
 			texto,
 			html,
 			codigo: base.codigo,
-			replyTo: construirReplyTo(cuenta.email, base.codigo),
+			replyTo: construirReplyTo(cuentaRecepcion.email, base.codigo),
 			inReplyTo: ultimo?.messageId ?? null,
 			references: referencias || null,
-			threadId: ultimo?.threadId ?? null
+			threadId: ultimo?.cuentaId === cuentaEnvio.id ? (ultimo?.threadId ?? null) : null
 		});
 	} catch (error) {
 		if (error instanceof ErrorGmail) {
 			await db
 				.update(gmailCuentas)
 				.set({ ultimoError: error.message, actualizadoEn: new Date() })
-				.where(eq(gmailCuentas.id, cuenta.id));
+				.where(eq(gmailCuentas.id, cuentaEnvio.id));
 		}
 		throw error;
 	}
@@ -1101,7 +1100,8 @@ export async function enviarCorreoSeguimiento(
 			.insert(seguimientosCorreos)
 			.values({
 				seguimientoId,
-				cuentaId: cuenta.id,
+				cuentaId: cuentaEnvio.id,
+				identidadId: identidad.id,
 				proveedor: 'GMAIL',
 				direccion: 'SALIENTE',
 				gmailMessageId: envio.id,
@@ -1109,7 +1109,7 @@ export async function enviarCorreoSeguimiento(
 				messageIdHeader: envio.messageId,
 				inReplyTo: ultimo?.messageId ?? null,
 				referencias: referencias || null,
-				de: cuenta.email,
+				de: identidad.email,
 				para: datos.para.join(', '),
 				cc: datos.cc?.join(', ') ?? null,
 				asunto,
@@ -1117,7 +1117,7 @@ export async function enviarCorreoSeguimiento(
 				fechaHora: new Date(),
 				estadoVinculacion: 'AUTOMATICO',
 				usuarioId: usuario.id,
-				metadatos: { cuenta: cuenta.email }
+				metadatos: { cuenta: identidad.email, identidadId: identidad.id }
 			})
 			.returning({ id: seguimientosCorreos.id });
 
@@ -1135,7 +1135,8 @@ export async function enviarCorreoSeguimiento(
 			metadatos: {
 				asunto,
 				destinatarios: datos.para,
-				cuenta: cuenta.email,
+				cuenta: identidad.email,
+				identidadId: identidad.id,
 				messageId: envio.messageId,
 				threadId: envio.threadId
 			}

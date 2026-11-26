@@ -62,7 +62,14 @@ const SIN_SESION_PREFIJOS = [
  * Rutas que exigen sesión pero no una pantalla concreta. Hoy solo la propia
  * sesión: cualquiera puede leer sus accesos, nadie los de otro.
  */
-const SOLO_AUTENTICADO = ['/api/sesion'];
+const SOLO_AUTENTICADO = [
+	'/api/sesion',
+	// Cada usuario conecta su propia casilla y elige su identidad de envío.
+	'/api/gmail/oauth/iniciar',
+	'/api/gmail/oauth/callback',
+	'/api/gmail/identidades',
+	'/api/gmail/identidades/predeterminada'
+];
 
 function conCors(response: Response): Response {
 	for (const [clave, valor] of Object.entries(CORS_HEADERS)) {

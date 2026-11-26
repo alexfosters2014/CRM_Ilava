@@ -198,6 +198,15 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/facturas/facturado": [
     "multifacturador",
   ],
+  "/api/gmail/admin/identidades": [
+    "configuracion.correo",
+  ],
+  "/api/gmail/admin/identidades/[id]": [
+    "configuracion.correo",
+  ],
+  "/api/gmail/admin/identidades/sincronizar": [
+    "configuracion.correo",
+  ],
   "/api/gmail/cuentas": [
     "configuracion.correo",
   ],
@@ -208,6 +217,12 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
     "configuracion.correo",
   ],
   "/api/gmail/cuentas/[id]/verificar": [
+    "configuracion.correo",
+  ],
+  "/api/gmail/identidades": [
+    "configuracion.correo",
+  ],
+  "/api/gmail/identidades/predeterminada": [
     "configuracion.correo",
   ],
   "/api/gmail/oauth/callback": [
@@ -318,9 +333,6 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/seguimientos/correos/[id]/vincular": [
     "seguimientos",
   ],
-  "/api/seguimientos/cuentas-gmail": [
-    "seguimientos",
-  ],
   "/api/seguimientos/notificaciones": [
     "seguimientos",
   ],
@@ -367,9 +379,6 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
     "tickets",
   ],
   "/api/tickets/catalogos": [
-    "tickets",
-  ],
-  "/api/tickets/cuentas-gmail": [
     "tickets",
   ],
   "/api/tickets/notificaciones": [

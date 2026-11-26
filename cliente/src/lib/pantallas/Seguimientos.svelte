@@ -27,10 +27,12 @@
 		desvincularMensajeWhatsApp,
 		enviarCorreoSeguimiento,
 		enviarWhatsAppSeguimiento,
+		establecerIdentidadPredeterminada,
 		listarCatalogosSeguimientos,
 		listarCorreosSinVincular,
-		listarCuentasGmailSeguimiento,
+		listarMisIdentidades,
 		listarEmailsServicioSeguimiento,
+		urlConectarGmail,
 		listarSeguimientos,
 		obtenerEstadoWhatsAppSeguimientos,
 		obtenerSeguimiento,
@@ -45,7 +47,7 @@
 		type ComprobanteServicio,
 		type CorreoSinVincular,
 		type EstadoSeguimiento,
-		type GmailCuentaEnvio,
+		type IdentidadGmail,
 		type MensajeTicketDatos,
 		type PrioridadSeguimiento,
 		type SeguimientoDetalle,
@@ -167,7 +169,7 @@
 		areaUsuario: null
 	});
 	let correosPendientes = $state<CorreoSinVincular[]>([]);
-	let cuentasGmail = $state<GmailCuentaEnvio[]>([]);
+	let identidades = $state<IdentidadGmail[]>([]);
 
 	let seleccionadoId = $state<number | null>(null);
 	let detalle = $state<SeguimientoDetalle | null>(null);
@@ -265,7 +267,7 @@
 	let correoDireccion = $state<'SALIENTE' | 'ENTRANTE'>('SALIENTE');
 	let correoEstado = $state<'REGISTRADO' | 'ENVIADO' | 'RECIBIDO'>('REGISTRADO');
 	let correoFacturas = $state<number[]>([]);
-	let correoCuentaGmail = $state<number | null>(null);
+	let correoIdentidad = $state<number | null>(null);
 
 	let modalWhatsapp = $state(false);
 	let verificandoWhatsApp = $state(false);
@@ -530,16 +532,16 @@
 		cargando = true;
 		error = '';
 		try {
-			const [seguimientos, catalogosApi, correos, gmail] = await Promise.all([
+			const [seguimientos, catalogosApi, correos, identidadesApi] = await Promise.all([
 				listarSeguimientos(verCerrados),
 				listarCatalogosSeguimientos(),
 				listarCorreosSinVincular(),
-				listarCuentasGmailSeguimiento()
+				listarMisIdentidades()
 			]);
 			lista = seguimientos;
 			catalogos = catalogosApi;
 			correosPendientes = correos;
-			cuentasGmail = gmail;
+			identidades = identidadesApi;
 			ultimaActualizacion = new Date();
 			const pedido = Number(page.url.searchParams.get('seg') ?? 0);
 			if (pedido > 0 && seguimientos.some((item) => item.id === pedido)) {
@@ -793,7 +795,8 @@
 		correoDireccion = 'SALIENTE';
 		correoEstado = 'REGISTRADO';
 		correoFacturas = prellenarFacturas.map((factura) => factura.id);
-		correoCuentaGmail = cuentasGmail[0]?.id ?? null;
+		correoIdentidad =
+			(identidades.find((identidad) => identidad.predeterminada) ?? identidades[0])?.id ?? null;
 		modalCorreo = true;
 
 		// Correo automático: destinatarios por defecto = mails registrados del
@@ -811,10 +814,21 @@
 		}
 	}
 
+	async function predeterminarIdentidad() {
+		if (!correoIdentidad) return;
+		try {
+			await establecerIdentidadPredeterminada(correoIdentidad);
+			identidades = await listarMisIdentidades();
+			mostrarAviso('Identidad predeterminada actualizada');
+		} catch (e) {
+			mostrarAviso((e as Error).message);
+		}
+	}
+
 	async function enviarCorreoReal() {
 		if (!detalle) return;
-		if (!correoCuentaGmail) {
-			mostrarAviso('Elegí una cuenta Gmail conectada');
+		if (!correoIdentidad) {
+			mostrarAviso('Elegí una identidad de envío');
 			return;
 		}
 		const para = correoPara
@@ -839,7 +853,7 @@
 		const ok = await ejecutar(
 			() =>
 				enviarCorreoSeguimiento(detalle!.id, {
-					cuentaGmailId: correoCuentaGmail!,
+					identidadId: correoIdentidad!,
 					para,
 					cc,
 					asunto: correoAsunto.trim() || `Estado de cuenta – ${detalle!.servicio.nombre}`,
@@ -2310,18 +2324,30 @@
 				<button type="button" class="cerrar" onclick={() => (modalCorreo = false)} aria-label="Cerrar">{@html iconos.equis}</button>
 			</header>
 			<div class="modal-cuerpo form-grid">
-				{#if cuentasGmail.length > 0}
-					<label class="span-2">Cuenta Gmail (envío real con hilo)
-						<select bind:value={correoCuentaGmail}>
-							{#each cuentasGmail as cuenta (cuenta.id)}
-								<option value={cuenta.id}>{cuenta.email}</option>
+				{#if identidades.length > 0}
+					<label class="span-2">Identidad de envío (From)
+						<select bind:value={correoIdentidad}>
+							{#each identidades as identidad (identidad.id)}
+								<option value={identidad.id}>
+									{identidad.email}{identidad.tipo === 'ALIAS' ? ' · alias' : ''}{identidad.predeterminada
+										? ' · predeterminada'
+										: ''}
+								</option>
 							{/each}
 						</select>
+						<button
+							type="button"
+							class="btn"
+							disabled={!correoIdentidad}
+							onclick={predeterminarIdentidad}
+						>
+							Usar como predeterminada
+						</button>
 					</label>
 				{:else}
 					<div class="span-2 aviso info">
-						No hay cuentas Gmail conectadas. El correo se registrará en el historial sin enviarse;
-						el envío real sigue disponible desde Cobranza. Conectá Gmail en Configuración › Correo.
+						No tenés identidades de envío. Conectá tu casilla para enviar correos reales.
+						<a href={urlConectarGmail('/seguimientos')}>Conectar mi Gmail</a>
 					</div>
 				{/if}
 				<label>Dirección
@@ -2344,9 +2370,9 @@
 			</div>
 			<footer class="modal-pie">
 				<button type="button" class="btn" onclick={() => (modalCorreo = false)}>Cancelar</button>
-				{#if correoDireccion === 'SALIENTE' && cuentasGmail.length > 0}
+				{#if correoDireccion === 'SALIENTE' && identidades.length > 0}
 					<button type="button" class="btn" disabled={enviando} onclick={guardarCorreo}>Solo registrar</button>
-					<button type="button" class="btn primary" disabled={enviando || !correoCuentaGmail} onclick={enviarCorreoReal}>
+					<button type="button" class="btn primary" disabled={enviando || !correoIdentidad} onclick={enviarCorreoReal}>
 						{enviando ? 'Enviando…' : 'Enviar por Gmail'}
 					</button>
 				{:else}
@@ -2469,7 +2495,7 @@
 					{usuario}
 					areas={catalogos.areas}
 					usuarios={catalogos.usuarios}
-					{cuentasGmail}
+					{identidades}
 					onEnviar={enviarRespuestaTicket}
 					onAviso={mostrarAviso}
 					onEnviado={alResponderTicket}

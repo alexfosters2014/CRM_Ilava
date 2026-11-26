@@ -146,9 +146,16 @@ export type {
 	SeguimientoNotificacion
 } from './seguimientos.ts';
 
-// Conector Gmail API: cuentas OAuth y cursores de sincronización.
-export { gmailCuentas } from './gmail.ts';
-export type { GmailCuenta, GmailCuentaNueva } from './gmail.ts';
+// Conector Gmail API: buzones OAuth, identidades de envío y asignaciones.
+export { gmailCuentas, gmailIdentidades, usuariosIdentidades } from './gmail.ts';
+export type {
+	GmailCuenta,
+	GmailCuentaNueva,
+	GmailIdentidad,
+	GmailIdentidadNueva,
+	UsuarioIdentidad,
+	UsuarioIdentidadNueva
+} from './gmail.ts';
 
 // WhatsApp Web (Baileys): sesión única, mensajes y sus vínculos con casos.
 export {

@@ -17,7 +17,7 @@ const correo = z
 const idPositivo = z.number().int().positive();
 
 export const enviarCorreoSeguimientoSchema = z.object({
-	cuentaGmailId: idPositivo,
+	identidadId: idPositivo,
 	para: z.array(correo).min(1, 'Agregá al menos un destinatario').max(30),
 	cc: z.array(correo).max(30).default([]),
 	asunto: z.string().trim().min(1, 'El asunto es obligatorio').max(250),
@@ -30,3 +30,21 @@ export type DatosEnvioSeguimiento = z.infer<typeof enviarCorreoSeguimientoSchema
 export const sincronizarSchema = z.object({
 	cuentaId: idPositivo.optional()
 });
+
+export const sincronizarIdentidadesSchema = z.object({
+	cuentaId: idPositivo
+});
+
+export const identidadPredeterminadaSchema = z.object({
+	identidadId: idPositivo
+});
+
+export const actualizarIdentidadSchema = z
+	.object({
+		nombre: z.string().trim().min(1).max(160).optional(),
+		activo: z.boolean().optional(),
+		/** Buzón dueño del alias: define envío y recepción. */
+		buzonId: idPositivo.optional(),
+		usuarioIds: z.array(z.string().trim().min(1).max(64)).max(500).optional()
+	})
+	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');

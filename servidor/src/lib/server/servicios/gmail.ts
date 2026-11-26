@@ -255,6 +255,28 @@ export async function obtenerPerfil(accessToken: string): Promise<PerfilGmail> {
 	};
 }
 
+export interface SendAsGmail {
+	sendAsEmail: string;
+	displayName: string | null;
+	isPrimary: boolean;
+	isDefault?: boolean;
+	treatAsAlias?: boolean;
+	verificationStatus?: 'accepted' | 'pending' | string;
+}
+
+/**
+ * Alias configurados como "Enviar como" en una casilla.
+ *
+ * `sendAs.list` se puede leer con el scope `gmail.readonly`; el CRM solo
+ * detecta y asigna, no modifica la configuración de Gmail.
+ */
+export async function listarSendAs(accessToken: string): Promise<SendAsGmail[]> {
+	const datos = await pedirJson<{ sendAs?: SendAsGmail[] }>(`${API}/settings/sendAs`, {
+		headers: { Authorization: `Bearer ${accessToken}` }
+	});
+	return datos.sendAs ?? [];
+}
+
 export async function enviarMensaje(
 	accessToken: string,
 	datos: MensajeAEnviar & { threadId?: string | null }

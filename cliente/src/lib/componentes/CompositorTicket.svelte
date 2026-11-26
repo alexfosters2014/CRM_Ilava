@@ -8,6 +8,7 @@
 	 * `onEnviar` para que cada pantalla use su endpoint.
 	 */
 	import { nombreVisible, type Usuario } from '#lib/servicios/sesion.ts';
+	import type { IdentidadGmail } from '#lib/servicios-datos-api/gmail.ts';
 	import type {
 		MensajeTicketDatos,
 		TicketDetalle
@@ -32,8 +33,8 @@
 		usuario: Usuario | null;
 		areas: AreaMencion[];
 		usuarios: UsuarioMencion[];
-		/** Cuenta Gmail usada para el envío por correo (la primera disponible). */
-		cuentasGmail: { id: number }[];
+		/** Identidades de envío disponibles; se usa la predeterminada. */
+		identidades: IdentidadGmail[];
 		onEnviar: (datos: MensajeTicketDatos) => Promise<{ correoError?: string | null } | void>;
 		onAviso: (mensaje: string) => void;
 		/** Se llama después de un envío exitoso (refrescar lista o detalle). */
@@ -45,7 +46,7 @@
 		usuario,
 		areas,
 		usuarios,
-		cuentasGmail,
+		identidades,
 		onEnviar,
 		onAviso,
 		onEnviado
@@ -59,6 +60,9 @@
 	let mencionFiltro = $state('');
 	let mencionIndice = $state(0);
 	let textoRespuesta = $state<HTMLTextAreaElement>();
+	const identidadPorDefecto = $derived(
+		identidades.find((item) => item.predeterminada) ?? identidades[0] ?? null
+	);
 
 	const usuarioNombre = $derived(nombreVisible(usuario));
 	const puedeResponder = $derived(ticket.permisos.responder);
@@ -164,13 +168,15 @@
 		enviando = true;
 		const eraSoloInterno = soloInterno;
 		const eraCorreo = enviarPorCorreo && ticket.permisos.enviarCorreo;
+		const identidad = identidadPorDefecto;
 		try {
 			const resultado = await onEnviar({
 				contenido: respuesta.trim(),
 				enviarCorreo: eraCorreo && !eraSoloInterno,
 				paraInvolucrados: eraCorreo && !eraSoloInterno,
 				soloInterno: eraSoloInterno,
-				cuentaGmailId: eraCorreo && !eraSoloInterno ? (cuentasGmail[0]?.id ?? undefined) : undefined
+				identidadId:
+					eraCorreo && !eraSoloInterno ? (identidad?.id ?? undefined) : undefined
 			});
 			respuesta = '';
 			mencionAbierta = false;
@@ -280,6 +286,9 @@
 					<input type="checkbox" bind:checked={enviarPorCorreo} disabled={soloInterno} />
 					Correo a involucrados
 				</label>
+				{#if enviarPorCorreo && identidadPorDefecto}
+					<span class="hint">Desde {identidadPorDefecto.email}</span>
+				{/if}
 			{/if}
 			<span class="hint"><kbd>Enter</kbd> envía · <kbd>Shift</kbd>+<kbd>Enter</kbd> salto de línea</span>
 			<span class="crecimiento"></span>

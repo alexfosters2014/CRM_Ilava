@@ -250,7 +250,7 @@ export interface MensajeTicketDatos {
 	asunto?: string;
 	cuentaId?: number;
 	aliasId?: number | null;
-	cuentaGmailId?: number;
+	identidadId?: number;
 }
 
 export type ParticipanteTicketDatos =
@@ -270,7 +270,7 @@ export interface CorreoTicketDatos {
 	cuerpo: string;
 	cuentaId?: number;
 	aliasId?: number | null;
-	cuentaGmailId?: number;
+	identidadId?: number;
 	guardarEnHistorial?: boolean;
 }
 

@@ -2,9 +2,16 @@ import { json } from '@sveltejs/kit';
 import type { ZodError } from 'zod';
 import { ErrorGmail } from '../servicios/gmail.ts';
 import { ErrorGmailRepo } from '../repositorios/gmail.ts';
+import { ErrorIdentidadGmail } from '../repositorios/gmail-identidades.ts';
 
 /** Respuestas HTTP comunes del conector Gmail. */
 export function respuestaErrorGmail(error: unknown): Response {
+	if (error instanceof ErrorIdentidadGmail) {
+		const status =
+			error.codigo === 'NO_ENCONTRADO' ? 404 : error.codigo === 'SIN_CUENTA' ? 503 : 403;
+		return json({ error: error.message, codigo: error.codigo }, { status });
+	}
+
 	if (error instanceof ErrorGmailRepo) {
 		const status =
 			error.codigo === 'NO_ENCONTRADO'

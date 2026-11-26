@@ -20,14 +20,14 @@
 		enviarCorreoTicket,
 		enviarMensaje,
 		listarCatalogosTickets,
-		listarCuentasGmailTickets,
+		listarMisIdentidades,
 		listarTickets,
 		obtenerTicket,
 		quitarParticipante,
 		type ActualizarTicketDatos,
 		type CatalogosTickets,
 		type EstadoTicket,
-		type GmailCuentaEnvio,
+		type IdentidadGmail,
 		type MensajeTicket,
 		type MensajeTicketDatos,
 		type NuevoTicketDatos,
@@ -157,7 +157,7 @@
 	let servicioSeleccionado = $state<ServicioBuscadoTicket | null>(null);
 	let buscandoServicio = $state(false);
 
-	let cuentasGmail = $state<GmailCuentaEnvio[]>([]);
+	let identidades = $state<IdentidadGmail[]>([]);
 
 	let modalResolver = $state(false);
 	let resolucionTexto = $state('');
@@ -676,11 +676,13 @@
 		try {
 			// Gmail API si hay una cuenta conectada (mantiene el hilo); si no,
 			// el backend usa la cuenta SMTP predeterminada.
+			const identidad =
+				identidades.find((item) => item.predeterminada) ?? identidades[0] ?? null;
 			const ticket = await enviarCorreoTicket(detalle.id, {
 				para,
 				asunto: correoAsunto.trim(),
 				cuerpo: correoCuerpo.trim(),
-				cuentaGmailId: cuentasGmail[0]?.id,
+				identidadId: identidad?.id,
 				guardarEnHistorial: true
 			});
 			aplicarTicket(ticket);
@@ -1144,15 +1146,15 @@
 	onMount(() => {
 		(async () => {
 			try {
-				const [lista, catalogosCargados, gmail, preferenciaExtender] = await Promise.all([
+				const [lista, catalogosCargados, identidadesApi, preferenciaExtender] = await Promise.all([
 					listarTickets(),
 					listarCatalogosTickets(),
-					listarCuentasGmailTickets(),
+					listarMisIdentidades(),
 					leerPreferencia('extender-chat')
 				]);
 				tickets = lista;
 				catalogos = catalogosCargados;
-				cuentasGmail = gmail;
+				identidades = identidadesApi;
 				extenderChat = preferenciaExtender === 'true';
 				ultimaActualizacion = new Date();
 				await tick();
@@ -1957,7 +1959,7 @@
 							{usuario}
 							areas={catalogos.areas}
 							usuarios={catalogos.usuarios}
-							{cuentasGmail}
+							{identidades}
 							onEnviar={enviarRespuestaChat}
 							onAviso={mostrarAviso}
 							onEnviado={alEnviarRespuesta}
