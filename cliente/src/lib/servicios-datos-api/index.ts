@@ -64,11 +64,11 @@ export type {
 
 export {
 	actualizarConexionDrive,
-	crearConexionDrive,
 	eliminarDocumento,
 	listarConexionesDrive,
 	listarDocumentos,
 	subirDocumento,
+	urlConectarDrive,
 	urlDescargarDocumento,
 	urlVerDocumento,
 	verificarConexionDrive
@@ -78,7 +78,6 @@ export type {
 	DriveConexionVista,
 	EntidadDocumento,
 	ModuloDocumento,
-	ResultadoConexionDrive,
 	VerificacionDrive
 } from './documentos.ts';
 

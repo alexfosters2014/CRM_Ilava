@@ -34,9 +34,8 @@ export interface DocumentoVista {
 export interface DriveConexionVista {
 	id: number;
 	nombre: string;
-	clientEmail: string;
-	projectId: string | null;
-	sharedDriveId: string;
+	email: string | null;
+	sharedDriveId: string | null;
 	rootFolderId: string;
 	activo: boolean;
 	verificadoEn: string | null;
@@ -48,12 +47,6 @@ export interface DriveConexionVista {
 export interface VerificacionDrive {
 	unidad: string;
 	carpetaRaiz: string;
-}
-
-export interface ResultadoConexionDrive {
-	ok: boolean;
-	conexion: DriveConexionVista;
-	verificacion: { ok: boolean; error?: string } & Partial<VerificacionDrive>;
 }
 
 async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
@@ -126,17 +119,9 @@ export async function listarConexionesDrive(): Promise<DriveConexionVista[]> {
 	return datos.conexiones;
 }
 
-export async function crearConexionDrive(datos: {
-	nombre: string;
-	serviceAccountJson: string;
-	sharedDriveId: string;
-	rootFolderId: string;
-}): Promise<ResultadoConexionDrive> {
-	return await pedir<ResultadoConexionDrive>('/api/configuracion/drive', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(datos)
-	});
+/** Inicia el consentimiento de Google Drive (redirige a Google). */
+export function urlConectarDrive(): string {
+	return '/api/drive/oauth/iniciar';
 }
 
 export async function verificarConexionDrive(id: number): Promise<VerificacionDrive> {
