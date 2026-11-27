@@ -100,9 +100,10 @@ registrar las redirect URIs exactas es
 
 ## Arranque rápido (Windows)
 
-1. Docker Desktop abierto (motor Linux, backend WSL 2).
+1. Docker Desktop instalado (motor Linux, backend WSL 2). El lanzador lo inicia
+   solo si está apagado y espera a que el motor responda.
 2. Doble clic en **`iniciar.bat`**. El script:
-   - Comprueba que Docker responda y crea la red `crm-net` si falta.
+   - Comprueba/inicia Docker, espera el motor y crea la red `crm-net` si falta.
    - Valida `servidor/.env` (corta si falta `BETTER_AUTH_SECRET`).
    - Construye y levanta `crm-backend` (API + PostgreSQL) y espera `/api/salud`.
    - Construye y levanta `crm-frontend` y espera el puerto `4173`.
