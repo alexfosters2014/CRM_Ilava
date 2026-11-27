@@ -8,6 +8,60 @@
 	// Réplica del diseño: panel oscuro de marca a la izquierda + formulario a la
 	// derecha. La card ocupa el 75% del alto de pantalla y la página no hace scroll.
 	const CLAVE_CORREO = 'crm:ultimo-email';
+	const CLAVE_PENDIENTE = 'crm:login-pendiente';
+	const VIGENCIA_CODIGO_MS = 5 * 60 * 1000;
+	const ESPERA_REENVIO_MS = 60 * 1000;
+
+	interface LoginPendiente {
+		correo: string;
+		expiraEn: number;
+		puedeReenviarEn: number;
+	}
+
+	function leerPendiente(): LoginPendiente | null {
+		try {
+			const crudo = localStorage.getItem(CLAVE_PENDIENTE);
+			if (!crudo) return null;
+			const datos = JSON.parse(crudo) as Partial<LoginPendiente>;
+			if (
+				typeof datos.correo !== 'string' ||
+				!datos.correo ||
+				typeof datos.expiraEn !== 'number' ||
+				typeof datos.puedeReenviarEn !== 'number'
+			) {
+				return null;
+			}
+			return {
+				correo: datos.correo,
+				expiraEn: datos.expiraEn,
+				puedeReenviarEn: datos.puedeReenviarEn
+			};
+		} catch {
+			return null;
+		}
+	}
+
+	function guardarPendiente(destino: string) {
+		const ahora = Date.now();
+		const pendiente: LoginPendiente = {
+			correo: destino,
+			expiraEn: ahora + VIGENCIA_CODIGO_MS,
+			puedeReenviarEn: ahora + ESPERA_REENVIO_MS
+		};
+		try {
+			localStorage.setItem(CLAVE_PENDIENTE, JSON.stringify(pendiente));
+		} catch {
+			// Sin storage el login sigue funcionando; solo se pierde el paso al recargar.
+		}
+	}
+
+	function borrarPendiente() {
+		try {
+			localStorage.removeItem(CLAVE_PENDIENTE);
+		} catch {
+			// Nada que hacer: no es crítico para el login.
+		}
+	}
 
 	let paso: 'correo' | 'codigo' = $state('correo');
 	let correo = $state('');
@@ -16,12 +70,38 @@
 	let error = $state<string | null>(null);
 	let aviso = $state<string | null>(null);
 	let reenvio = $state(0); // segundos restantes para poder reenviar
+	let cajaCorreo: HTMLInputElement | undefined = $state();
 	let cajaCodigo: HTMLInputElement | undefined = $state();
+	let hidratado = $state(false);
 
 	// Recordar el último correo usado: no es una credencial, solo evita tipearlo.
+	// Si el navegador recarga la pestaña al volver de Gmail, se restaura el paso
+	// del código mientras el OTP siga vigente.
 	onMount(() => {
-		const guardado = localStorage.getItem(CLAVE_CORREO);
-		if (guardado && !correo) correo = guardado;
+		hidratado = true;
+
+		try {
+			const guardado = localStorage.getItem(CLAVE_CORREO);
+			if (guardado && !correo) correo = guardado;
+		} catch {
+			// Sin storage se sigue pidiendo el correo normalmente.
+		}
+
+		const pendiente = leerPendiente();
+		if (!pendiente) return;
+
+		if (Date.now() >= pendiente.expiraEn) {
+			borrarPendiente();
+			correo = pendiente.correo;
+			error = 'El código anterior expiró. Pedí uno nuevo.';
+			return;
+		}
+
+		correo = pendiente.correo;
+		paso = 'codigo';
+		aviso = `Si ${pendiente.correo} está registrado, recibirás un código de 6 dígitos.`;
+		reenvio = Math.max(0, Math.ceil((pendiente.puedeReenviarEn - Date.now()) / 1000));
+		setTimeout(() => cajaCodigo?.focus(), 50);
 	});
 
 	// Cuenta atrás para habilitar el reenvío del código.
@@ -41,7 +121,15 @@
 	let cajas = $derived(codigo.padEnd(6, ' ').split(''));
 
 	async function pedirCodigo(destino = correo) {
-		if (!destino) return;
+		if (!destino) {
+			cajaCorreo?.reportValidity();
+			if (!cajaCorreo) error = 'Ingresá tu correo electrónico.';
+			return;
+		}
+		if (paso === 'correo' && cajaCorreo && !cajaCorreo.checkValidity()) {
+			cajaCorreo.reportValidity();
+			return;
+		}
 		cargando = true;
 		error = null;
 		aviso = null;
@@ -53,8 +141,13 @@
 		}
 		paso = 'codigo';
 		codigo = '';
-		reenvio = 60;
-		localStorage.setItem(CLAVE_CORREO, destino);
+		reenvio = Math.ceil(ESPERA_REENVIO_MS / 1000);
+		guardarPendiente(destino);
+		try {
+			localStorage.setItem(CLAVE_CORREO, destino);
+		} catch {
+			// Sin storage el correo se vuelve a pedir si el navegador recarga.
+		}
 		aviso = `Si ${destino} está registrado, recibirás un código de 6 dígitos.`;
 		setTimeout(() => cajaCodigo?.focus(), 50);
 	}
@@ -71,14 +164,17 @@
 		}
 		// Login OK: recargamos para que el servidor resuelva la sesión y el
 		// layout reaccione al usuario autenticado.
+		borrarPendiente();
 		location.href = '/principal';
 	}
 
 	function volver() {
+		borrarPendiente();
 		paso = 'correo';
 		error = null;
 		aviso = null;
 		codigo = '';
+		reenvio = 0;
 	}
 
 	function enfocarCajas() {
@@ -125,6 +221,7 @@
 					</p>
 
 					<form
+						data-hidratado={hidratado ? 'true' : 'false'}
 						onsubmit={(e) => {
 							e.preventDefault();
 							pedirCodigo();
@@ -133,19 +230,29 @@
 						<div class="campo-correo">
 							<span class="c-ico">{@html iconos.correo}</span>
 							<input
+								bind:this={cajaCorreo}
 								type="email"
 								bind:value={correo}
 								placeholder="tu@correo.com"
 								autocomplete="email"
 								required
+								onkeydown={(e) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										pedirCodigo();
+									}
+								}}
 							/>
 						</div>
 
 						{#if error}<p class="error">{error}</p>{/if}
 
-						<Boton deshabilitado={cargando || !correo}>
+						<!-- Siempre habilitado: la validación se hace al enviar. -->
+						<Boton tipo="button" deshabilitado={cargando} onclick={() => pedirCodigo()}>
 							{cargando ? 'Enviando…' : 'Enviar código'}
 						</Boton>
+						<!-- Evita el submit nativo antes de que Svelte hidrate la página. -->
+						<button type="submit" hidden disabled tabindex="-1" aria-hidden="true"></button>
 					</form>
 
 					<p class="pie-nota">{@html iconos.candado} Tus datos están protegidos y nunca compartimos tu correo.</p>
