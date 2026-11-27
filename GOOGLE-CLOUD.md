@@ -8,6 +8,11 @@ comprobantes).
 > Cloud. Tiene que coincidir **exactamente** con la que usa el CRM: mismo
 > protocolo, host, puerto, ruta y mayúsculas. Google no acepta comodines.
 > `localhost` y `127.0.0.1` son destinos distintos.
+>
+> **No pegues la redirect URI en “Dominio autorizado”.** Ese campo es para el
+> dominio raíz de producción y no acepta puerto, path, protocolo ni una IP. La
+> redirect va en **Credenciales → tu cliente OAuth → URIs de redireccionamiento
+> autorizados**.
 
 ## 1. Qué redirect URI registrar
 
