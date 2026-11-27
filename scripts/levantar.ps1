@@ -28,6 +28,7 @@ $composeFrontendDev = Join-Path $raiz 'infra\compose-frontend.dev.yml'
 $archivoEnv = Join-Path $raiz 'servidor\.env'
 $contBackend = 'crm-backend'
 $contFrontend = 'crm-frontend'
+$motorDockerListo = $false
 
 # Los overlays solo cambian `build.target` a `dev` y montan el codigo. Los
 # archivos base siguen siendo la unica definicion de red, volumenes, puertos y
@@ -61,12 +62,57 @@ function Buscar-Docker {
     return $null
 }
 
+function Buscar-DockerDesktop {
+    $candidatos = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe'),
+        (Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe')
+    )
+    foreach ($c in $candidatos) {
+        if (Test-Path $c) { return $c }
+    }
+    return $null
+}
+
+# Devuelve la version del motor o $null. No ensucia la consola con el stderr de
+# Docker cuando el engine todavia no esta listo.
+function Probar-MotorDocker {
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $salida = & docker info --format '{{.ServerVersion}}' 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            return (($salida | Out-String).Trim())
+        }
+        return $null
+    } finally {
+        $ErrorActionPreference = $anterior
+    }
+}
+
+function Esperar-MotorDocker {
+    param([int]$Segundos = 180)
+
+    $limite = (Get-Date).AddSeconds($Segundos)
+    do {
+        $version = Probar-MotorDocker
+        if ($version) { return $version }
+        Start-Sleep -Seconds 3
+    } while ((Get-Date) -lt $limite)
+    return $null
+}
+
 # Parada normal: NO elimina nada. Los contenedores quedan detenidos y el
 # siguiente arranque los reutiliza; los volumenes conservan los datos.
 function Detener-Todo {
+    if (-not $motorDockerListo) { return }
+
     Paso 'Deteniendo contenedores'
-    & docker stop $contFrontend $contBackend 2>$null | Out-Null
-    Ok 'Contenedores detenidos. Los datos siguen en crm-pgdata y crm-wa-auth.'
+    $salida = & docker stop $contFrontend $contBackend 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        Ok 'Contenedores detenidos. Los datos siguen en crm-pgdata y crm-wa-auth.'
+    } else {
+        Aviso 'No se pudieron detener los contenedores. Revisalos con: docker ps -a'
+    }
 }
 
 # Watchdog externo: detecta que este script murio (Ctrl+C, X, taskkill, crash)
@@ -119,11 +165,20 @@ try {
     }
 
     Paso 'Comprobando el motor de Docker'
-    & docker info --format '{{.ServerVersion}}' 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Docker Desktop no esta corriendo. Abri Docker Desktop y volve a intentar.'
+    $version = Probar-MotorDocker
+    if (-not $version) {
+        $dockerDesktop = Buscar-DockerDesktop
+        if (-not $dockerDesktop) {
+            throw 'Docker Desktop no esta instalado o no se encontro. Instalalo y volve a intentar.'
+        }
+        Aviso 'Docker Desktop no responde. Iniciandolo; puede tardar 1-3 minutos...'
+        Start-Process -FilePath $dockerDesktop | Out-Null
+        $version = Esperar-MotorDocker -Segundos 180
     }
-    $version = (& docker version --format '{{.Server.Version}}' 2>$null)
+    if (-not $version) {
+        throw 'Docker Desktop no termino de arrancar. Abrilo manualmente, espera a que el motor este corriendo y volve a intentar.'
+    }
+    $motorDockerListo = $true
     Ok "Docker $version respondiendo"
     if ($Dev) {
         Ok 'Modo: DESARROLLO (Vite con HMR, codigo montado desde el anfitrion)'
@@ -256,6 +311,8 @@ catch {
     Write-Host "`nERROR: $($_.Exception.Message)" -ForegroundColor Red
 }
 finally {
-    Detener-Todo
-    Write-Host "`nSesion finalizada. La proxima vez arranca mas rapido (imagenes ya construidas)." -ForegroundColor Cyan
+    if ($motorDockerListo) {
+        Detener-Todo
+        Write-Host "`nSesion finalizada. La proxima vez arranca mas rapido (imagenes ya construidas)." -ForegroundColor Cyan
+    }
 }
