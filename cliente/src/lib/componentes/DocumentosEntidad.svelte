@@ -24,6 +24,29 @@
 	let { modulo, entidadTipo, entidadId, periodo = null, soloLectura = false }: Props = $props();
 
 	const MAX_BYTES = 20 * 1024 * 1024;
+	const MIMES_PERMITIDOS = new Set([
+		'application/pdf',
+		'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+		'application/vnd.ms-excel',
+		'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+		'application/msword',
+		'image/jpeg',
+		'image/png',
+		'image/webp',
+		'image/gif'
+	]);
+	const EXTENSIONES_PERMITIDAS = new Set([
+		'.pdf',
+		'.xlsx',
+		'.xls',
+		'.docx',
+		'.doc',
+		'.jpg',
+		'.jpeg',
+		'.png',
+		'.webp',
+		'.gif'
+	]);
 
 	let documentos = $state<DocumentoVista[]>([]);
 	let cargando = $state(true);
@@ -37,6 +60,18 @@
 	function formatearBytes(bytes: number): string {
 		if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	}
+
+	function tipoDocumento(mime: string): string {
+		if (mime === 'application/pdf') return 'PDF';
+		if (mime.includes('spreadsheet') || mime === 'application/vnd.ms-excel') return 'Excel';
+		if (mime.includes('word') || mime === 'application/msword') return 'Word';
+		if (mime.startsWith('image/')) return 'Imagen';
+		return 'Archivo';
+	}
+
+	function puedeVerseInline(mime: string): boolean {
+		return mime === 'application/pdf' || mime.startsWith('image/');
 	}
 
 	async function cargar() {
@@ -64,14 +99,14 @@
 		entrada.value = '';
 		if (!archivo) return;
 
-		const esPdf =
-			archivo.type === 'application/pdf' || archivo.name.toLowerCase().endsWith('.pdf');
-		if (!esPdf) {
-			error = 'El archivo debe ser un PDF';
+		const extension = archivo.name.toLowerCase().match(/\.[a-z0-9]{2,6}$/)?.[0] ?? '';
+		const permitido = MIMES_PERMITIDOS.has(archivo.type) || EXTENSIONES_PERMITIDAS.has(extension);
+		if (!permitido) {
+			error = 'Formato no permitido. Usá PDF, Excel, Word o una imagen.';
 			return;
 		}
 		if (archivo.size > MAX_BYTES) {
-			error = 'El PDF supera el máximo de 20 MB';
+			error = 'El archivo supera el máximo de 20 MB';
 			return;
 		}
 
@@ -136,17 +171,19 @@
 				disabled={subiendo}
 				onclick={() => inputArchivo?.click()}
 			>
-				{subiendo ? 'Subiendo…' : 'Subir PDF'}
+				{subiendo ? 'Subiendo…' : 'Subir archivo'}
 			</button>
 			<input
 				bind:this={inputArchivo}
 				type="file"
-				accept="application/pdf,.pdf"
+				accept="application/pdf,image/jpeg,image/png,image/webp,image/gif,.xlsx,.xls,.docx,.doc,.pdf"
 				hidden
 				onchange={alElegirArchivo}
 			/>
 		{/if}
-		<span class="ayuda">PDF de hasta 20 MB. Se guarda en la carpeta del módulo.</span>
+		<span class="ayuda">
+			PDF, Excel, Word o imágenes de hasta 20 MB. Se guarda en la carpeta del módulo.
+		</span>
 	</div>
 
 	{#if error}<div class="aviso error">{error}</div>{/if}
@@ -163,21 +200,23 @@
 					<div class="info">
 						<strong title={documento.nombreOriginal}>{documento.nombreOriginal}</strong>
 						<small>
-							v{documento.version} · {formatearBytes(documento.bytes)} · {formatearFechaHora(
-								documento.creadoEn
-							)}
+							{tipoDocumento(documento.mime)} · v{documento.version} · {formatearBytes(
+								documento.bytes
+							)} · {formatearFechaHora(documento.creadoEn)}
 						</small>
 					</div>
 					<div class="acciones">
-						<button
-							type="button"
-							class="btn-icono"
-							title="Ver PDF"
-							aria-label={`Ver ${documento.nombreOriginal}`}
-							onclick={() => (visor = documento)}
-						>
-							{@html iconos.ojo}
-						</button>
+						{#if puedeVerseInline(documento.mime)}
+							<button
+								type="button"
+								class="btn-icono"
+								title="Ver"
+								aria-label={`Ver ${documento.nombreOriginal}`}
+								onclick={() => (visor = documento)}
+							>
+								{@html iconos.ojo}
+							</button>
+						{/if}
 						<a
 							class="btn-icono"
 							href={urlDescargarDocumento(documento.id)}
@@ -230,7 +269,11 @@
 					<button type="button" class="btn-visor" onclick={() => (visor = null)}>Cerrar</button>
 				</div>
 			</header>
-			<iframe src={urlVerDocumento(visor.id)} title={visor.nombreOriginal}></iframe>
+			{#if visor.mime.startsWith('image/')}
+				<img src={urlVerDocumento(visor.id)} alt={visor.nombreOriginal} />
+			{:else}
+				<iframe src={urlVerDocumento(visor.id)} title={visor.nombreOriginal}></iframe>
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -420,10 +463,15 @@
 		cursor: pointer;
 	}
 
-	.visor iframe {
+	.visor iframe,
+	.visor img {
 		width: 100%;
 		height: 100%;
 		border: 0;
 		background: #fff;
+	}
+
+	.visor img {
+		object-fit: contain;
 	}
 </style>

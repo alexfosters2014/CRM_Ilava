@@ -54,12 +54,15 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 
 	try {
 		const archivo = await clienteDeConexion(conexion).descargarArchivo(documento.driveFileId);
-		const descargar = url.searchParams.get('descargar') === '1';
+		const mime = documento.mime || archivo.contentType || 'application/octet-stream';
+		const puedeVerseInline = mime === 'application/pdf' || mime.startsWith('image/');
+		const descargar = url.searchParams.get('descargar') === '1' || !puedeVerseInline;
+		const nombre = documento.nombreOriginal || documento.nombreDrive;
 		return new Response(new Uint8Array(archivo.contenido), {
 			headers: {
-				'Content-Type': 'application/pdf',
+				'Content-Type': mime,
 				'Content-Length': String(archivo.contenido.length),
-				'Content-Disposition': disposicion(documento.nombreDrive, descargar),
+				'Content-Disposition': disposicion(nombre, descargar),
 				'Cache-Control': 'private, no-store'
 			}
 		});

@@ -19,12 +19,43 @@ import {
 /**
  * Capa: Servicios — subida de documentos.
  *
- * Valida el PDF antes de tocar Drive, deduplica por hash, resuelve la carpeta
- * y compensa si la metadata no se puede guardar. No conoce HTTP: las rutas le
- * pasan el archivo ya leído y las dependencias.
+ * Acepta PDF, Excel, Word e imágenes. Valida extensión, MIME y firma antes de
+ * tocar Drive, deduplica por hash, resuelve la carpeta y compensa si la
+ * metadata no se puede guardar.
  */
 
-export const MAX_BYTES_PDF = 20 * 1024 * 1024;
+export const MAX_BYTES_DOCUMENTO = 20 * 1024 * 1024;
+
+export const MIME_PERMITIDOS: Record<string, { extension: string; etiqueta: string }> = {
+	'application/pdf': { extension: '.pdf', etiqueta: 'PDF' },
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+		extension: '.xlsx',
+		etiqueta: 'Excel'
+	},
+	'application/vnd.ms-excel': { extension: '.xls', etiqueta: 'Excel' },
+	'application/vnd.openxmlformats-officedocument.wordprocessingml.document': {
+		extension: '.docx',
+		etiqueta: 'Word'
+	},
+	'application/msword': { extension: '.doc', etiqueta: 'Word' },
+	'image/jpeg': { extension: '.jpg', etiqueta: 'Imagen' },
+	'image/png': { extension: '.png', etiqueta: 'Imagen' },
+	'image/webp': { extension: '.webp', etiqueta: 'Imagen' },
+	'image/gif': { extension: '.gif', etiqueta: 'Imagen' }
+};
+
+const EXTENSION_A_MIME: Record<string, string> = {
+	'.pdf': 'application/pdf',
+	'.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	'.xls': 'application/vnd.ms-excel',
+	'.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	'.doc': 'application/msword',
+	'.jpg': 'image/jpeg',
+	'.jpeg': 'image/jpeg',
+	'.png': 'image/png',
+	'.webp': 'image/webp',
+	'.gif': 'image/gif'
+};
 
 const PARES_ENTIDAD: Record<ModuloDocumento, EntidadDocumento> = {
 	FACTURACION: 'FACTURA',
@@ -36,7 +67,12 @@ const PARES_ENTIDAD: Record<ModuloDocumento, EntidadDocumento> = {
 export class ErrorDocumento extends Error {
 	constructor(
 		message: string,
-		readonly codigo?: 'PDF_INVALIDO' | 'PDF_GRANDE' | 'ENTIDAD' | 'PERIODO' | 'VERSION'
+		readonly codigo?:
+			| 'ARCHIVO_INVALIDO'
+			| 'ARCHIVO_GRANDE'
+			| 'ENTIDAD'
+			| 'PERIODO'
+			| 'VERSION'
 	) {
 		super(message);
 		this.name = 'ErrorDocumento';
@@ -67,30 +103,117 @@ export interface DependenciasSubida {
 	) => Promise<boolean>;
 }
 
-export function validarPdf(
-	contenido: Buffer,
-	opciones: { mime?: string | null; nombre?: string } = {}
-): void {
-	if (opciones.mime && opciones.mime !== 'application/pdf') {
-		throw new ErrorDocumento('El archivo debe ser un PDF', 'PDF_INVALIDO');
-	}
-	if (contenido.length === 0) {
-		throw new ErrorDocumento('El archivo está vacío', 'PDF_INVALIDO');
-	}
-	if (contenido.length > MAX_BYTES_PDF) {
-		throw new ErrorDocumento('El PDF supera el máximo de 20 MB', 'PDF_GRANDE');
-	}
-	if (contenido.subarray(0, 5).toString('latin1') !== '%PDF-') {
-		throw new ErrorDocumento('El archivo no tiene la firma de un PDF', 'PDF_INVALIDO');
-	}
+export function extensionDe(nombre: string): string {
+	const match = nombre.trim().toLowerCase().match(/\.[a-z0-9]{2,6}$/);
+	return match?.[0] ?? '';
 }
 
-export function hashPdf(contenido: Buffer): string {
+export function mimeDeDocumento(
+	nombre: string,
+	mimeDeclarado?: string | null
+): string {
+	const extension = extensionDe(nombre);
+	const mimeExtension = EXTENSION_A_MIME[extension] ?? null;
+	const declarado = mimeDeclarado?.trim().toLowerCase() ?? '';
+	const declaradoEsZip =
+		declarado === 'application/zip' || declarado === 'application/x-zip-compressed';
+	const candidato =
+		declarado && declarado !== 'application/octet-stream' && !declaradoEsZip
+			? declarado
+			: mimeExtension;
+
+	if (extension && !mimeExtension) {
+		throw new ErrorDocumento(
+			'La extensión del archivo no es válida para los formatos permitidos.',
+			'ARCHIVO_INVALIDO'
+		);
+	}
+	if (!candidato || !MIME_PERMITIDOS[candidato]) {
+		throw new ErrorDocumento(
+			'Formato no permitido. Usá PDF, Excel, Word o una imagen.',
+			'ARCHIVO_INVALIDO'
+		);
+	}
+	if (
+		mimeExtension &&
+		declarado &&
+		declarado !== 'application/octet-stream' &&
+		!declaradoEsZip &&
+		declarado !== mimeExtension
+	) {
+		throw new ErrorDocumento(
+			'La extensión del archivo no coincide con su tipo de contenido.',
+			'ARCHIVO_INVALIDO'
+		);
+	}
+	return candidato;
+}
+
+function firmaValida(contenido: Buffer, mime: string): boolean {
+	if (mime === 'application/pdf') return contenido.subarray(0, 5).toString('latin1') === '%PDF-';
+	if (mime === 'image/jpeg') {
+		return (
+			contenido.length >= 3 &&
+			contenido[0] === 0xff &&
+			contenido[1] === 0xd8 &&
+			contenido[2] === 0xff
+		);
+	}
+	if (mime === 'image/png') {
+		return contenido.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+	}
+	if (mime === 'image/gif') {
+		const cabecera = contenido.subarray(0, 6).toString('latin1');
+		return cabecera === 'GIF87a' || cabecera === 'GIF89a';
+	}
+	if (mime === 'image/webp') {
+		return (
+			contenido.subarray(0, 4).toString('latin1') === 'RIFF' &&
+			contenido.subarray(8, 12).toString('latin1') === 'WEBP'
+		);
+	}
+	if (
+		mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+		mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+	) {
+		return contenido.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+	}
+	if (mime === 'application/vnd.ms-excel' || mime === 'application/msword') {
+		return contenido
+			.subarray(0, 8)
+			.equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+	}
+	return false;
+}
+
+/** Valida y devuelve el MIME normalizado que se guarda. */
+export function validarDocumento(
+	contenido: Buffer,
+	opciones: { mime?: string | null; nombre?: string } = {}
+): string {
+	if (contenido.length === 0) {
+		throw new ErrorDocumento('El archivo está vacío', 'ARCHIVO_INVALIDO');
+	}
+	if (contenido.length > MAX_BYTES_DOCUMENTO) {
+		throw new ErrorDocumento('El archivo supera el máximo de 20 MB', 'ARCHIVO_GRANDE');
+	}
+
+	const mime = mimeDeDocumento(opciones.nombre ?? '', opciones.mime);
+	if (!firmaValida(contenido, mime)) {
+		throw new ErrorDocumento(
+			'El contenido del archivo no coincide con el formato declarado.',
+			'ARCHIVO_INVALIDO'
+		);
+	}
+	return mime;
+}
+
+export function hashDocumento(contenido: Buffer): string {
 	return createHash('sha256').update(contenido).digest('hex');
 }
 
 /** Nombre legible y seguro para Drive. Conserva el original en la base. */
-export function nombreSeguroPdf(nombre: string): string {
+export function nombreSeguroDocumento(nombre: string, mime: string): string {
 	let base = nombre
 		.normalize('NFC')
 		.replace(/[\\/:*?"<>|]+/g, '-')
@@ -100,7 +223,9 @@ export function nombreSeguroPdf(nombre: string): string {
 		.replace(/[. ]+$/g, '')
 		.slice(0, 175);
 	if (!base) base = 'documento';
-	if (!/\.pdf$/i.test(base)) base += '.pdf';
+	if (!extensionDe(base)) {
+		base += MIME_PERMITIDOS[mime]?.extension ?? '';
+	}
 	return base;
 }
 
@@ -131,7 +256,7 @@ export async function subirDocumento(
 		throw new ErrorDocumento('El período debe tener el formato AAAA-MM', 'PERIODO');
 	}
 
-	validarPdf(datos.contenido, {
+	const mime = validarDocumento(datos.contenido, {
 		mime: datos.mime,
 		nombre: datos.nombreOriginal
 	});
@@ -140,7 +265,7 @@ export async function subirDocumento(
 		throw new ErrorDocumento('La entidad a la que querés asociar el documento no existe', 'ENTIDAD');
 	}
 
-	const sha256 = hashPdf(datos.contenido);
+	const sha256 = hashDocumento(datos.contenido);
 	const existente = await deps.documentos.buscarActivoPorHash(
 		datos.modulo,
 		datos.entidadTipo,
@@ -177,10 +302,11 @@ export async function subirDocumento(
 		deps.almacenCarpetas
 	);
 
-	const subido = await deps.cliente.subirPdf({
-		nombre: nombreSeguroPdf(datos.nombreOriginal),
+	const subido = await deps.cliente.subirArchivo({
+		nombre: nombreSeguroDocumento(datos.nombreOriginal, mime),
 		padreId: carpeta.driveFolderId,
-		contenido: datos.contenido
+		contenido: datos.contenido,
+		mime
 	});
 
 	const nuevo: NuevoDocumento = {
@@ -192,8 +318,8 @@ export async function subirDocumento(
 		periodo: datos.periodo ?? null,
 		driveFileId: subido.id,
 		nombreOriginal: datos.nombreOriginal.slice(0, 255),
-		nombreDrive: subido.name || nombreSeguroPdf(datos.nombreOriginal),
-		mime: 'application/pdf',
+		nombreDrive: subido.name || nombreSeguroDocumento(datos.nombreOriginal, mime),
+		mime,
 		bytes: datos.contenido.length,
 		sha256,
 		version,
@@ -204,8 +330,6 @@ export async function subirDocumento(
 	try {
 		return await deps.documentos.insertar(nuevo);
 	} catch (error) {
-		// Si otra request ganó la carrera por el mismo hash, el archivo subido
-		// sobra: se elimina y se devuelve el documento ya registrado.
 		if (esDuplicado(error)) {
 			const otro = await deps.documentos.buscarActivoPorHash(
 				datos.modulo,

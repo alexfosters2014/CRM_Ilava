@@ -118,10 +118,11 @@ describe('crearClienteDrive (OAuth)', () => {
 		);
 		const cliente = crearClienteDrive(credencial(), { fetch: fetchFalso });
 
-		const subida = await cliente.subirPdf({
+		const subida = await cliente.subirArchivo({
 			nombre: 'factura.pdf',
 			padreId: 'carpeta-1',
-			contenido: Buffer.from('%PDF-1.4')
+			contenido: Buffer.from('%PDF-1.4'),
+			mime: 'application/pdf'
 		});
 		expect(subida.id).toBe('archivo-1');
 

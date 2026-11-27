@@ -7,7 +7,7 @@ import { ErrorDocumento } from '../servicios/documentos-archivos.ts';
 /** Respuestas HTTP comunes del módulo de documentos. */
 export function respuestaErrorDocumentos(error: unknown): Response {
 	if (error instanceof ErrorDocumento) {
-		const status = error.codigo === 'PDF_GRANDE' ? 413 : 400;
+		const status = error.codigo === 'ARCHIVO_GRANDE' ? 413 : 400;
 		return json({ error: error.message, codigo: error.codigo }, { status });
 	}
 	if (error instanceof ErrorDrive) {

@@ -51,10 +51,11 @@ export interface ClienteDrive {
 		padreId: string,
 		appProperties?: Record<string, string>
 	): Promise<CarpetaDrive>;
-	subirPdf(datos: {
+	subirArchivo(datos: {
 		nombre: string;
 		padreId: string;
 		contenido: Buffer;
+		mime: string;
 	}): Promise<ArchivoDrive>;
 	descargarArchivo(id: string): Promise<{ contenido: Buffer; contentType: string }>;
 	obtenerArchivo(id: string): Promise<ArchivoDrive>;
@@ -234,18 +235,18 @@ export function crearClienteDrive(
 			return json<CarpetaDrive>(respuesta);
 		},
 
-		async subirPdf({ nombre, padreId, contenido }) {
+		async subirArchivo({ nombre, padreId, contenido, mime }) {
 			const limite = `crm-${randomUUID()}`;
 			const metadata = JSON.stringify({
 				name: nombre,
-				mimeType: 'application/pdf',
+				mimeType: mime,
 				parents: [padreId]
 			});
 			const cuerpo = Buffer.concat([
 				Buffer.from(
 					`--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n`
 				),
-				Buffer.from(`--${limite}\r\nContent-Type: application/pdf\r\n\r\n`),
+				Buffer.from(`--${limite}\r\nContent-Type: ${mime}\r\n\r\n`),
 				contenido,
 				Buffer.from(`\r\n--${limite}--\r\n`)
 			]);

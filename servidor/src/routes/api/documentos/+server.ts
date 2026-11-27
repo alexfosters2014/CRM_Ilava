@@ -6,7 +6,7 @@ import { repositorioDocumentosDrizzle } from '#lib/server/repositorios/documento
 import { almacenCarpetasDrizzle } from '#lib/server/repositorios/drive-carpetas.ts';
 import { clienteDriveActivo } from '#lib/server/servicios/drive.ts';
 import {
-	MAX_BYTES_PDF,
+	MAX_BYTES_DOCUMENTO,
 	subirDocumento
 } from '#lib/server/servicios/documentos-archivos.ts';
 import { existeEntidadDocumento } from '#lib/server/servicios/documentos-entidades.ts';
@@ -21,8 +21,8 @@ import type { RequestHandler } from './$types';
  * Lista los documentos activos de una entidad.
  *
  * POST /api/documentos (multipart)
- * Sube un PDF y lo asocia a la entidad. El módulo define la carpeta y el
- * permiso; la entidad se valida antes de tocar Drive.
+ * Sube un PDF, Excel, Word o una imagen y lo asocia a la entidad. El módulo
+ * define la carpeta y el permiso; la entidad se valida antes de tocar Drive.
  */
 
 function valor(form: FormData, clave: string): string | undefined {
@@ -67,10 +67,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 	const archivo = form.get('archivo');
 	if (!(archivo instanceof File) || archivo.size === 0) {
-		return json({ error: 'Adjuntá un archivo PDF' }, { status: 400 });
+		return json({ error: 'Adjuntá un archivo' }, { status: 400 });
 	}
-	if (archivo.size > MAX_BYTES_PDF) {
-		return json({ error: 'El PDF supera el máximo de 20 MB' }, { status: 413 });
+	if (archivo.size > MAX_BYTES_DOCUMENTO) {
+		return json({ error: 'El archivo supera el máximo de 20 MB' }, { status: 413 });
 	}
 
 	const validacion = subirDocumentoSchema.safeParse({

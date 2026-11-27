@@ -44,7 +44,7 @@ function clienteFalso(existentes: Record<string, string> = {}) {
 			return { id: `folder-${nombre}-${creadas.length}`, name: nombre };
 		}),
 		verificar: vi.fn(),
-		subirPdf: vi.fn(),
+		subirArchivo: vi.fn(),
 		descargarArchivo: vi.fn(),
 		obtenerArchivo: vi.fn(),
 		eliminarArchivo: vi.fn()

@@ -9,8 +9,8 @@ import type {
 import type { AlmacenCarpetas, CarpetaCache } from './documentos.ts';
 import {
 	ErrorDocumento,
-	hashPdf,
-	nombreSeguroPdf,
+	hashDocumento,
+	nombreSeguroDocumento,
 	subirDocumento,
 	type DependenciasSubida
 } from './documentos-archivos.ts';
@@ -85,15 +85,26 @@ function repoMemoria() {
 }
 
 function clienteFalso() {
-	const subidos: Array<{ nombre: string; padreId: string; contenido: Buffer }> = [];
+	const subidos: Array<{
+		nombre: string;
+		padreId: string;
+		contenido: Buffer;
+		mime: string;
+	}> = [];
 	const eliminados: string[] = [];
 	const cliente = {
 		buscarCarpeta: vi.fn(async () => null),
 		crearCarpeta: vi.fn(async (nombre: string) => ({ id: `folder-${nombre}`, name: nombre })),
-		subirPdf: vi.fn(async (datos: { nombre: string; padreId: string; contenido: Buffer }) => {
-			subidos.push(datos);
-			return { id: `file-${subidos.length}`, name: datos.nombre, size: String(datos.contenido.length) };
-		}),
+		subirArchivo: vi.fn(
+			async (datos: { nombre: string; padreId: string; contenido: Buffer; mime: string }) => {
+				subidos.push(datos);
+				return {
+					id: `file-${subidos.length}`,
+					name: datos.nombre,
+					size: String(datos.contenido.length)
+				};
+			}
+		),
 		eliminarArchivo: vi.fn(async (id: string) => {
 			eliminados.push(id);
 		}),
@@ -123,11 +134,14 @@ function dependencias(): {
 	return { deps, repo, cliente, almacen };
 }
 
-describe('nombreSeguroPdf', () => {
-	it('limpia caracteres inválidos y conserva la extensión', () => {
-		expect(nombreSeguroPdf('factura/2026:11?.pdf')).toBe('factura-2026-11-.pdf');
-		expect(nombreSeguroPdf('sin-extension')).toBe('sin-extension.pdf');
-		expect(nombreSeguroPdf('')).toBe('documento.pdf');
+describe('nombreSeguroDocumento', () => {
+	it('limpia caracteres inválidos y conserva o agrega la extensión', () => {
+		expect(nombreSeguroDocumento('factura/2026:11?.pdf', 'application/pdf')).toBe(
+			'factura-2026-11-.pdf'
+		);
+		expect(nombreSeguroDocumento('sin-extension', 'application/pdf')).toBe('sin-extension.pdf');
+		expect(nombreSeguroDocumento('foto.png', 'image/png')).toBe('foto.png');
+		expect(nombreSeguroDocumento('', 'image/jpeg')).toBe('documento.jpg');
 	});
 });
 
@@ -152,12 +166,73 @@ describe('subirDocumento', () => {
 		expect(documento.driveFileId).toBe('file-1');
 		expect(documento.version).toBe(1);
 		expect(documento.bytes).toBe(pdf.length);
-		expect(documento.sha256).toBe(hashPdf(pdf));
+		expect(documento.sha256).toBe(hashDocumento(pdf));
 		expect(repo.filas).toHaveLength(1);
 		expect(cliente.subidos[0]).toMatchObject({
 			nombre: 'Factura 001.pdf',
 			padreId: 'folder-11'
 		});
+	});
+
+	it('acepta imágenes y Excel con firma válida', async () => {
+		const { deps, cliente } = dependencias();
+		const png = Buffer.from([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d
+		]);
+		const xlsx = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
+
+		const imagen = await subirDocumento(
+			{
+				contenido: png,
+				nombreOriginal: 'foto.png',
+				mime: 'image/png',
+				modulo: 'FACTURACION',
+				entidadTipo: 'FACTURA',
+				entidadId: 20,
+				usuarioId: 'user-1'
+			},
+			deps
+		);
+		expect(imagen.mime).toBe('image/png');
+
+		const planilla = await subirDocumento(
+			{
+				contenido: xlsx,
+				nombreOriginal: 'planilla.xlsx',
+				mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+				modulo: 'FACTURACION',
+				entidadTipo: 'FACTURA',
+				entidadId: 21,
+				usuarioId: 'user-1'
+			},
+			deps
+		);
+		expect(planilla.mime).toBe(
+			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		);
+		expect(cliente.subidos[0].mime).toBe('image/png');
+		expect(cliente.subidos[1].mime).toBe(
+			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		);
+	});
+
+	it('rechaza una extensión que no coincide con el MIME', async () => {
+		const { deps } = dependencias();
+		const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+		await expect(
+			subirDocumento(
+				{
+					contenido: png,
+					nombreOriginal: 'factura.pdf',
+					mime: 'image/png',
+					modulo: 'FACTURACION',
+					entidadTipo: 'FACTURA',
+					entidadId: 22,
+					usuarioId: 'user-1'
+				},
+				deps
+			)
+		).rejects.toMatchObject({ name: 'ErrorDocumento', codigo: 'ARCHIVO_INVALIDO' });
 	});
 
 	it('rechaza un archivo que no es PDF antes de llamar a Drive', async () => {
@@ -175,7 +250,7 @@ describe('subirDocumento', () => {
 				},
 				deps
 			)
-		).rejects.toMatchObject({ name: 'ErrorDocumento', codigo: 'PDF_INVALIDO' });
+		).rejects.toMatchObject({ name: 'ErrorDocumento', codigo: 'ARCHIVO_INVALIDO' });
 
 		expect(cliente.subidos).toHaveLength(0);
 		expect(deps.existeEntidad).not.toHaveBeenCalled();

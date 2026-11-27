@@ -3,7 +3,8 @@
 **Estado:** backend y UI implementados con OAuth. Falta la prueba real contra una
 cuenta de Google.
 
-Los PDFs de facturas y comprobantes se guardan en la carpeta **`CRM`** del My
+Los documentos (PDF, Excel, Word e imágenes) de facturas y comprobantes se
+guardan en la carpeta **`CRM`** del My
 Drive de la cuenta de Google que autoriza el CRM. Si la carpeta no existe, la
 app la crea. Todas las subidas, vistas y descargas pasan por la API del CRM: los
 usuarios nunca entran directo a Drive.
@@ -82,17 +83,20 @@ existente.
 
 ### Subir
 
-- Desde el modal de una factura: **Documentos → Subir PDF**.
-- Solo PDF real (firma `%PDF-`), hasta **20 MB**.
+- Desde el modal de una factura: **Documentos → Subir archivo**.
+- Acepta PDF, Excel (`.xlsx`/`.xls`), Word (`.docx`/`.doc`) e imágenes
+  (JPEG/PNG/WebP/GIF), hasta **20 MB**.
+- Valida extensión, MIME y firma del archivo (PDF, ZIP de Office, OLE, imágenes).
 - Queda ligado a `FACTURACION` + `FACTURA` + ID de la factura.
 - El backend resuelve la carpeta, sube el archivo y recién entonces registra la
   metadata. Si el registro falla, borra el archivo recién subido.
 
 ### Ver y descargar
 
-- **Ver** abre un visor con `GET /api/documentos/:id/archivo` (inline).
+- **Ver** abre un visor inline para PDF e imágenes.
+- Excel y Word no tienen vista previa: se descargan.
 - **Descargar** usa el mismo endpoint con `?descargar=1` (attachment).
-- El backend pide el PDF a Drive con el access token de la conexión y lo
+- El backend pide el archivo a Drive con el access token de la conexión y lo
   devuelve con la sesión del CRM.
 
 ### Eliminar
@@ -110,7 +114,7 @@ existente.
 | `GET` | `/api/configuracion/drive` | Lista conexiones sin tokens |
 | `PATCH` | `/api/configuracion/drive/:id` | Nombre o activo |
 | `POST` | `/api/configuracion/drive/:id/verificar` | Verifica la carpeta raíz |
-| `POST` | `/api/documentos` | Subir PDF multipart |
+| `POST` | `/api/documentos` | Subir archivo multipart |
 | `GET` | `/api/documentos?modulo=&entidadTipo=&entidadId=` | Listar documentos activos |
 | `GET` | `/api/documentos/:id/archivo` | Ver inline o descargar con `?descargar=1` |
 | `DELETE` | `/api/documentos/:id` | Baja lógica |
@@ -146,9 +150,9 @@ de Gmail y las claves SMTP. Nunca se devuelven al navegador.
 2. En el CRM, **Configuración → Documentos → Conectar Google Drive**.
 3. Aceptar los permisos con la cuenta elegida.
 4. Verificar que exista `CRM` en la raíz del My Drive.
-5. Abrir una factura existente y subir un PDF.
-6. Verlo en el visor y descargarlo.
-7. Subir el mismo PDF de nuevo: debe devolver el mismo documento.
-8. Subir un archivo que no sea PDF: `400 PDF_INVALIDO`.
+5. Abrir una factura existente y subir un PDF, una imagen y un Excel.
+6. Ver PDF/imagen en el visor y descargar el Excel.
+7. Subir el mismo archivo de nuevo: debe devolver el mismo documento.
+8. Subir un archivo con formato no permitido: `400 ARCHIVO_INVALIDO`.
 9. Subir uno de más de 20 MB: `413`.
 10. Eliminar el documento: desaparece del CRM y sigue en Drive.
