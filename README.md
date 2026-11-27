@@ -90,6 +90,14 @@ Checklist de producción:
 3. `BETTER_AUTH_URL` y `TRUSTED_ORIGINS` con el dominio real del frontend.
 4. Rotar el app password SMTP y el client secret de Gmail antes de exponer el CRM.
 
+### Google Cloud (Gmail y Drive)
+
+La guía única para crear el proyecto, habilitar **Gmail API** y **Google Drive
+API**, configurar la pantalla de consentimiento, crear el cliente OAuth y
+registrar las redirect URIs exactas es
+[GOOGLE-CLOUD.md](./GOOGLE-CLOUD.md). El detalle de cada integración está en
+[GMAIL-API.md](./GMAIL-API.md) y [GOOGLE-DRIVE.md](./GOOGLE-DRIVE.md).
+
 ## Arranque rápido (Windows)
 
 1. Docker Desktop abierto (motor Linux, backend WSL 2).
@@ -670,12 +678,14 @@ Pantalla `/configuracion` (ítem **Configuración** del menú), con cuatro píld
   `configuracion_facturacion` (una fila) y el seed la crea con `A`.
 - **Correo**: cuentas SMTP para los envíos de Cobranza y cuentas de Gmail
   conectadas por OAuth para seguimientos y tickets (envío con hilo y lectura de
-  respuestas). La configuración de Google Cloud está en `GMAIL-API.md`.
+  respuestas). La configuración de Google Cloud está en `GMAIL-API.md` y la
+  guía paso a paso en `GOOGLE-CLOUD.md`.
 - Los documentos (PDF, Excel, Word e imágenes) de facturas y comprobantes se
   guardan en la carpeta `CRM` del Google Drive de la cuenta autorizada y se
   ven/descargan solo a través del CRM. PDF, Excel y Word también se pueden abrir
   en Google Docs Viewer con una URL firmada temporal. La configuración OAuth y
-  los requisitos del dominio público están en `GOOGLE-DRIVE.md`.
+  los requisitos del dominio público están en `GOOGLE-DRIVE.md` y
+  `GOOGLE-CLOUD.md`.
 
 Los colores globales viven en `configuracion_visual` (una fila) y se inyectan
 como variables CSS (`--fila-par-fondo`, `--fila-par-texto`,

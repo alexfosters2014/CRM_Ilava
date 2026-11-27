@@ -3,6 +3,10 @@
 **Estado:** backend y UI implementados con OAuth. Falta la prueba real contra una
 cuenta de Google.
 
+> **Configuración desde cero:** seguir `GOOGLE-CLOUD.md`. Ahí están los pasos
+> para habilitar Drive API, configurar la pantalla de consentimiento y registrar
+> las redirect URIs exactas. Esta guía explica el flujo de documentos y carpetas.
+
 Los documentos (PDF, Excel, Word e imágenes) de facturas y comprobantes se
 guardan en la carpeta **`CRM`** del My
 Drive de la cuenta de Google que autoriza el CRM. Si la carpeta no existe, la
@@ -34,8 +38,11 @@ Se puede reutilizar el mismo proyecto y el mismo cliente OAuth de Gmail.
    - `openid`
    - `email`
 3. En el cliente OAuth de tipo **Aplicación web**, agregar los redirect URI:
-   - `http://localhost:5173/api/drive/oauth/callback`
-   - `https://<dominio>/api/drive/oauth/callback`
+   - `http://127.0.0.1:4173/api/drive/oauth/callback` (contenedores de este repo)
+   - `http://localhost:5173/api/drive/oauth/callback` (Vite en desarrollo)
+   - `https://<dominio>/api/drive/oauth/callback` (producción)
+   - Si abrís el CRM con `localhost:4173`, registrá también
+     `http://localhost:4173/api/drive/oauth/callback`.
 4. Si el proyecto es de otra organización o la app es externa, el scope `drive`
    es restringido y puede requerir verificación de Google. Para el caso interno
    del Workspace no hace falta.
@@ -45,7 +52,8 @@ Variables opcionales (si no se definen, se reutilizan las de Gmail):
 ```env
 # GOOGLE_OAUTH_CLIENT_ID=tu-client-id.apps.googleusercontent.com
 # GOOGLE_OAUTH_CLIENT_SECRET=tu-client-secret
-# GOOGLE_DRIVE_REDIRECT_URI=http://localhost:5173/api/drive/oauth/callback
+# Debe coincidir exacto con Google Cloud. Default: <BETTER_AUTH_URL>/api/drive/oauth/callback
+# GOOGLE_DRIVE_REDIRECT_URI=http://127.0.0.1:4173/api/drive/oauth/callback
 ```
 
 ## Qué cuenta usar

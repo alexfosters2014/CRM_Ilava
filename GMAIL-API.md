@@ -3,6 +3,11 @@
 **Estado:** implementado para seguimientos y tickets.
 **Correo de cobranza:** sigue saliendo por SMTP (sin cambios).
 
+> **Configuración desde cero:** seguir `GOOGLE-CLOUD.md`. Ahí están los pasos
+> completos para crear el proyecto, habilitar Gmail API y Drive API, configurar
+> la pantalla de consentimiento, crear el cliente OAuth y registrar las redirect
+> URIs exactas. Esta guía explica el resto del flujo de Gmail.
+
 ## 1. Decisión de arquitectura
 
 | Flujo | Canal | Motivo |
@@ -29,10 +34,16 @@ las cuentas SMTP existentes.
      `profile`). El sistema los pide igual; declararlos acá evita sorpresas.
 5. **Credenciales → Crear credenciales → ID de cliente de OAuth**:
    - Tipo: **Aplicación web**.
-   - URI de redirección autorizado (desarrollo):
+   - URI de redirección autorizado (contenedores de este repo):
+     `http://127.0.0.1:4173/api/gmail/oauth/callback`
+   - URI de redirección autorizado (Vite en desarrollo):
      `http://localhost:5173/api/gmail/oauth/callback`
-   - URI de redirección autorizado (producción): `https://<dominio>/api/gmail/oauth/callback`
+   - URI de redirección autorizado (producción):
+     `https://<dominio>/api/gmail/oauth/callback`
    - Copiar **Client ID** y **Client secret**.
+   - Si abrís el CRM con `localhost:4173`, registrá también
+     `http://localhost:4173/api/gmail/oauth/callback`. `localhost` y
+     `127.0.0.1` no son equivalentes para Google ni para las cookies.
 
 > El redirect va al **frontend** (5173 / dominio), no a la API 8080: el proxy de
 > SvelteKit reenvía `/api/*` y mantiene la cookie de sesión en el mismo origen.
@@ -45,8 +56,10 @@ En `lanzador-directo.env` (desarrollo) y en el entorno del contenedor
 ```env
 GMAIL_CLIENT_ID=xxxxx.apps.googleusercontent.com
 GMAIL_CLIENT_SECRET=xxxxx
-# Opcional. Default: <BETTER_AUTH_URL>/api/gmail/oauth/callback
-GMAIL_REDIRECT_URI=http://localhost:5173/api/gmail/oauth/callback
+# Debe coincidir exacto con Google Cloud. Default: <BETTER_AUTH_URL>/api/gmail/oauth/callback
+# Contenedores de este repo:
+GMAIL_REDIRECT_URI=http://127.0.0.1:4173/api/gmail/oauth/callback
+# Vite en desarrollo: http://localhost:5173/api/gmail/oauth/callback
 # Opcional. Minutos entre sondeos. Default: 2
 GMAIL_SYNC_INTERVALO_MINUTOS=2
 # Opcional. Tiempo real con Pub/Sub. Sin estas dos, queda solo el sondeo.
