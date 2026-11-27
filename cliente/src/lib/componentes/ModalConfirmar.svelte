@@ -6,6 +6,7 @@
 	 * modal y resuelve la promesa con la decisión del usuario.
 	 */
 	import { tick } from 'svelte';
+	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
 	import { confirmacion, responderConfirmacion } from './confirmacion.svelte.ts';
 	import { iconos } from './iconos.ts';
 
@@ -62,9 +63,7 @@
 	<div
 		class="velo"
 		role="presentation"
-		onclick={(evento) => {
-			if (evento.target === evento.currentTarget) cancelar();
-		}}
+		use:cerrarAlClicFondo={cancelar}
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') cancelar();
 		}}

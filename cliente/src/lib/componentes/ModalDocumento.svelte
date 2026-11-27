@@ -12,6 +12,7 @@
 	 */
 	import CampoArticulo from './CampoArticulo.svelte';
 	import DocumentosEntidad from './DocumentosEntidad.svelte';
+	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
 	import { iconos } from './iconos.ts';
 	import { confirmar } from './confirmacion.svelte.ts';
 	import type {
@@ -229,7 +230,7 @@
 <div
 	class="fondo-modal"
 	role="presentation"
-	onclick={onCerrar}
+	use:cerrarAlClicFondo={onCerrar}
 	onkeydown={(evento) => {
 		if (evento.key === 'Escape') onCerrar();
 	}}

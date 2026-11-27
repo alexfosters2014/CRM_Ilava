@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import {
@@ -1700,7 +1701,7 @@
 		class="fondo-modal"
 		role="presentation"
 		tabindex="-1"
-		onclick={cerrarModales}
+		use:cerrarAlClicFondo={cerrarModales}
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') cerrarModales();
 		}}
@@ -1754,7 +1755,7 @@
 		class="fondo-modal"
 		role="presentation"
 		tabindex="-1"
-		onclick={cerrarModales}
+		use:cerrarAlClicFondo={cerrarModales}
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') cerrarModales();
 		}}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
 	import { confirmar } from './confirmacion.svelte.ts';
 	import { iconos } from './iconos.ts';
 	import { formatearFechaHora } from '#lib/servicios/fechas.ts';
@@ -296,7 +297,7 @@
 		class="fondo-visor"
 		role="presentation"
 		tabindex="-1"
-		onclick={() => (visor = null)}
+		use:cerrarAlClicFondo={() => (visor = null)}
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') visor = null;
 		}}

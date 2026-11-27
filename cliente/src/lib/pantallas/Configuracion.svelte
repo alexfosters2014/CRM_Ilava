@@ -7,6 +7,7 @@
 		PanelIdentidadesGmail,
 		PanelUsuarios
 	} from '#lib/componentes/index.ts';
+	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import {
@@ -1517,7 +1518,7 @@
 			class="fondo-modal"
 			role="presentation"
 			tabindex="-1"
-			onclick={() => (modalCuenta = null)}
+			use:cerrarAlClicFondo={() => (modalCuenta = null)}
 			onkeydown={(evento) => {
 				if (evento.key === 'Escape') modalCuenta = null;
 			}}
@@ -1606,7 +1607,7 @@
 			class="fondo-modal"
 			role="presentation"
 			tabindex="-1"
-			onclick={() => (modalValor = null)}
+			use:cerrarAlClicFondo={() => (modalValor = null)}
 			onkeydown={(evento) => {
 				if (evento.key === 'Escape') modalValor = null;
 			}}
@@ -1676,7 +1677,7 @@
 			class="fondo-modal"
 			role="presentation"
 			tabindex="-1"
-			onclick={() => (modalGrupo = null)}
+			use:cerrarAlClicFondo={() => (modalGrupo = null)}
 			onkeydown={(evento) => {
 				if (evento.key === 'Escape') modalGrupo = null;
 			}}

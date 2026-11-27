@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { page } from '$app/state';
+	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ConversacionTicket from '#lib/componentes/ConversacionTicket.svelte';
@@ -1978,9 +1979,7 @@
 		role="dialog" tabindex="-1"
 		aria-modal="true"
 		aria-label="Nuevo ticket"
-		onclick={(evento) => {
-			if (evento.target === evento.currentTarget) modalNuevo = false;
-		}}
+		use:cerrarAlClicFondo={() => (modalNuevo = false)}
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') modalNuevo = false;
 		}}

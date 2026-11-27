@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { page } from '$app/state';
+	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import { formatearFecha, formatearFechaHora, formatearHora, hoyIso } from '#lib/servicios/fechas.ts';
@@ -2029,7 +2030,7 @@
 
 <!-- ============================================================== Modales -->
 {#if modalNuevo}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalNuevo = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalNuevo = false)}>
 		<div class="modal ancho" role="dialog" aria-modal="true" aria-label="Nuevo seguimiento">
 			<header class="modal-cab">
 				<div>
@@ -2188,7 +2189,7 @@
 {/if}
 
 {#if modalEstado}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalEstado = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalEstado = false)}>
 		<div class="modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">CAMBIO DE ESTADO</span><h3>{ESTADOS[estadoElegido].etiqueta}</h3></div>
@@ -2213,7 +2214,7 @@
 {/if}
 
 {#if modalPromesa}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalPromesa = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalPromesa = false)}>
 		<div class="modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">COMPROMISO DEL CLIENTE</span><h3>Registrar promesa de pago</h3></div>
@@ -2243,7 +2244,7 @@
 {/if}
 
 {#if modalTarea}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalTarea = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalTarea = false)}>
 		<div class="modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">PRÓXIMA GESTIÓN</span><h3>Programar tarea</h3></div>
@@ -2281,7 +2282,7 @@
 {/if}
 
 {#if modalTareaAccion && tareaObjetivo}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalTareaAccion = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalTareaAccion = false)}>
 		<div class="modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">GESTIÓN PROGRAMADA</span><h3>{tareaObjetivo.titulo}</h3></div>
@@ -2317,7 +2318,7 @@
 {/if}
 
 {#if modalCorreo}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalCorreo = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalCorreo = false)}>
 		<div class="modal ancho" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">CANAL CORREO</span><h3>Registrar correo</h3></div>
@@ -2386,7 +2387,7 @@
 {/if}
 
 {#if modalWhatsapp}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalWhatsapp = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalWhatsapp = false)}>
 		<div class="modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">CANAL WHATSAPP · MANUAL</span><h3>Preparar conversación</h3></div>
@@ -2416,7 +2417,7 @@
 {/if}
 
 {#if modalTicket}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalTicket = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalTicket = false)}>
 		<div class="modal ancho" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">MÓDULO TRANSVERSAL</span><h3>Crear ticket vinculado</h3></div>
@@ -2457,7 +2458,7 @@
 {/if}
 
 {#if modalVerTicket}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalVerTicket = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalVerTicket = false)}>
 		<div class="modal ancho ticket-modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div>
@@ -2506,7 +2507,7 @@
 {/if}
 
 {#if modalFacturas}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalFacturas = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalFacturas = false)}>
 		<div class="modal ancho" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">FACTURAS DEL SERVICIO</span><h3>Agregar comprobantes</h3></div>
@@ -2545,7 +2546,7 @@
 {/if}
 
 {#if modalRetirar && facturaObjetivo}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalRetirar = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalRetirar = false)}>
 		<div class="modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">RETIRO LÓGICO</span><h3>Retirar comprobante</h3></div>
@@ -2564,7 +2565,7 @@
 {/if}
 
 {#if modalPromesaResultado && promesaObjetivo}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalPromesaResultado = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalPromesaResultado = false)}>
 		<div class="modal" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">RESULTADO MANUAL</span><h3>Promesa de {dinero(promesaObjetivo.importe, promesaObjetivo.moneda)}</h3></div>
@@ -2592,7 +2593,7 @@
 {/if}
 
 {#if modalBandeja}
-	<div class="velo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) modalBandeja = false; }}>
+	<div class="velo" role="presentation" use:cerrarAlClicFondo={() => (modalBandeja = false)}>
 		<div class="modal ancho" role="dialog" aria-modal="true">
 			<header class="modal-cab">
 				<div><span class="kicker">BANDEJA DE EXCEPCIONES</span><h3>Correos sin vincular</h3></div>

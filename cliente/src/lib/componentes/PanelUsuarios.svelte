@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { confirmar } from './confirmacion.svelte.ts';
 	import {
@@ -419,7 +420,7 @@
 			class="fondo-modal"
 			role="presentation"
 			tabindex="-1"
-			onclick={() => {
+			use:cerrarAlClicFondo={() => {
 				if (!guardando) cerrarFormulario();
 			}}
 			onkeydown={(evento) => {
@@ -573,7 +574,7 @@
 		class="fondo-modal"
 		role="presentation"
 		tabindex="-1"
-		onclick={() => (modalArea = null)}
+		use:cerrarAlClicFondo={() => (modalArea = null)}
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') modalArea = null;
 		}}

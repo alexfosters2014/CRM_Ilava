@@ -7,6 +7,7 @@
 	 * cualquier tabla o detalle sin repetir el cascarón.
 	 */
 	import type { Snippet } from 'svelte';
+	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
 
 	interface Props {
 		titulo: string;
@@ -40,7 +41,7 @@
 <div
 	class="fondo"
 	role="presentation"
-	onclick={onCerrar}
+	use:cerrarAlClicFondo={onCerrar}
 	onkeydown={(evento) => {
 		if (evento.key === 'Escape') onCerrar();
 	}}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
@@ -475,7 +476,7 @@
 			class="fondo-modal"
 			role="presentation"
 			tabindex="-1"
-			onclick={() => (editando = null)}
+			use:cerrarAlClicFondo={() => (editando = null)}
 			onkeydown={(evento) => {
 				if (evento.key === 'Escape') editando = null;
 			}}
