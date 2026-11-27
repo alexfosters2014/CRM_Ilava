@@ -67,6 +67,7 @@ export {
 	eliminarDocumento,
 	listarConexionesDrive,
 	listarDocumentos,
+	obtenerUrlGoogleDocumento,
 	subirDocumento,
 	urlConectarDrive,
 	urlDescargarDocumento,

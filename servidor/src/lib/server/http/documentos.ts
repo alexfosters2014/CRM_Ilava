@@ -4,6 +4,15 @@ import { ErrorDrive } from '../drive/cliente.ts';
 import { ErrorConexionDrive } from '../repositorios/drive.ts';
 import { ErrorDocumento } from '../servicios/documentos-archivos.ts';
 
+/**
+ * `Content-Disposition` seguro: nombre ASCII para clientes viejos y UTF-8 para
+ * el resto. Se comparte entre el proxy con sesión y el enlace público firmado.
+ */
+export function disposicionArchivo(nombre: string, descargar: boolean): string {
+	const ascii = nombre.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+	return `${descargar ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`;
+}
+
 /** Respuestas HTTP comunes del módulo de documentos. */
 export function respuestaErrorDocumentos(error: unknown): Response {
 	if (error instanceof ErrorDocumento) {

@@ -5,6 +5,7 @@
 	import {
 		eliminarDocumento,
 		listarDocumentos,
+		obtenerUrlGoogleDocumento,
 		subirDocumento,
 		urlDescargarDocumento,
 		urlVerDocumento,
@@ -54,6 +55,7 @@
 	let error = $state<string | null>(null);
 	let aviso = $state<string | null>(null);
 	let visor = $state<DocumentoVista | null>(null);
+	let abriendoGoogle = $state<number | null>(null);
 	let inputArchivo = $state<HTMLInputElement | null>(null);
 	let ultimaClave = '';
 
@@ -72,6 +74,40 @@
 
 	function puedeVerseInline(mime: string): boolean {
 		return mime === 'application/pdf' || mime.startsWith('image/');
+	}
+
+	function puedeAbrirEnGoogle(mime: string): boolean {
+		return (
+			mime === 'application/pdf' ||
+			mime.includes('spreadsheet') ||
+			mime === 'application/vnd.ms-excel' ||
+			mime.includes('word') ||
+			mime === 'application/msword'
+		);
+	}
+
+	async function abrirEnGoogle(documento: DocumentoVista) {
+		error = null;
+		aviso = null;
+
+		// Se abre la pestaña en el mismo gesto del usuario; si se espera al
+		// fetch, el navegador puede bloquearla. Si falla, se cierra.
+		const ventana = window.open('', '_blank');
+		if (!ventana) {
+			error = 'El navegador bloqueó la pestaña nueva. Permití ventanas emergentes para este sitio.';
+			return;
+		}
+		ventana.opener = null;
+		abriendoGoogle = documento.id;
+		try {
+			const url = await obtenerUrlGoogleDocumento(documento.id);
+			ventana.location.replace(url);
+		} catch (e) {
+			ventana.close();
+			error = (e as Error).message;
+		} finally {
+			abriendoGoogle = null;
+		}
 	}
 
 	async function cargar() {
@@ -217,10 +253,22 @@
 								{@html iconos.ojo}
 							</button>
 						{/if}
+						{#if puedeAbrirEnGoogle(documento.mime)}
+							<button
+								type="button"
+								class="btn-icono"
+								title="Abrir en Google"
+								aria-label={`Abrir ${documento.nombreOriginal} en Google`}
+								disabled={abriendoGoogle === documento.id}
+								onclick={() => abrirEnGoogle(documento)}
+							>
+								{@html iconos.exterior}
+							</button>
+						{/if}
 						<a
 							class="btn-icono"
 							href={urlDescargarDocumento(documento.id)}
-							title="Descargar PDF"
+							title="Descargar"
 							aria-label={`Descargar ${documento.nombreOriginal}`}
 						>
 							{@html iconos.descargar}
@@ -378,6 +426,11 @@
 	.btn-icono:hover {
 		color: var(--texto);
 		border-color: var(--borde-fuerte);
+	}
+
+	.btn-icono:disabled {
+		opacity: 0.5;
+		cursor: wait;
 	}
 
 	.btn-icono.peligro:hover {

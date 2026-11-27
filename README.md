@@ -673,8 +673,9 @@ Pantalla `/configuracion` (ítem **Configuración** del menú), con cuatro píld
   respuestas). La configuración de Google Cloud está en `GMAIL-API.md`.
 - Los documentos (PDF, Excel, Word e imágenes) de facturas y comprobantes se
   guardan en la carpeta `CRM` del Google Drive de la cuenta autorizada y se
-  ven/descargan solo a través del CRM. La configuración OAuth está en
-  `GOOGLE-DRIVE.md`.
+  ven/descargan solo a través del CRM. PDF, Excel y Word también se pueden abrir
+  en Google Docs Viewer con una URL firmada temporal. La configuración OAuth y
+  los requisitos del dominio público están en `GOOGLE-DRIVE.md`.
 
 Los colores globales viven en `configuracion_visual` (una fila) y se inyectan
 como variables CSS (`--fila-par-fondo`, `--fila-par-texto`,

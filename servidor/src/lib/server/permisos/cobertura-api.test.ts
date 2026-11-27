@@ -23,7 +23,9 @@ const SIN_LLAVE = new Set([
 	// Webhook externo: se autentica con x-ticket-secret, no con sesión.
 	'/api/webhooks/tickets/[id]/correo',
 	// Portal público del ticket: se autentica con el token del enlace.
-	'/api/tickets/portal/[token]'
+	'/api/tickets/portal/[token]',
+	// Archivo para Google Docs Viewer: se autentica con un token HMAC temporal.
+	'/api/publico/documentos/[id]/archivo/[nombre]'
 ]);
 
 function rutasDeApi(directorio: string, base = '/api'): string[] {
@@ -63,6 +65,7 @@ describe('cobertura de permisos de la API', () => {
 			[
 				'/api/docs',
 				'/api/openapi.json',
+				'/api/publico/documentos/[id]/archivo/[nombre]',
 				'/api/salud',
 				'/api/sesion',
 				'/api/webhooks/tickets/[id]/correo',

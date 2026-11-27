@@ -104,14 +104,23 @@ export async function eliminarDocumento(id: number): Promise<boolean> {
 	return datos.ok;
 }
 
-/** URL para ver el PDF inline con la sesión del CRM. */
+/** URL para ver el archivo inline con la sesión del CRM. */
 export function urlVerDocumento(id: number): string {
 	return `/api/documentos/${id}/archivo`;
 }
 
-/** URL para descargar el PDF como adjunto. */
+/** URL para descargar el archivo como adjunto. */
 export function urlDescargarDocumento(id: number): string {
 	return `/api/documentos/${id}/archivo?descargar=1`;
+}
+
+/**
+ * Pide al backend la URL temporal del visor de Google. El archivo no se
+ * comparte en Drive: Google lo descarga desde un enlace firmado que vence.
+ */
+export async function obtenerUrlGoogleDocumento(id: number): Promise<string> {
+	const datos = await pedir<{ url: string }>(`/api/documentos/${id}/google`);
+	return datos.url;
 }
 
 export async function listarConexionesDrive(): Promise<DriveConexionVista[]> {

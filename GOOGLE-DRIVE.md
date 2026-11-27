@@ -99,6 +99,26 @@ existente.
 - El backend pide el archivo a Drive con el access token de la conexión y lo
   devuelve con la sesión del CRM.
 
+### Abrir en Google
+
+- **Abrir en Google** está disponible para PDF, Excel y Word.
+- El CRM pide `GET /api/documentos/:id/google` y devuelve la URL de
+  `docs.google.com/viewer` en una pestaña nueva.
+- Google descarga el archivo desde
+  `/api/publico/documentos/:id/archivo/:nombre?token=...`: una URL firmada con
+  HMAC que vence a los **10 minutos**.
+- **No se comparte el archivo en Drive** ni se tocan sus permisos. La cuenta
+  conectada sigue siendo la única con acceso permanente.
+- La URL es una *capability URL*: quien la tenga durante esos minutos puede ver
+  el archivo. No la pegues en lugares públicos.
+- Google tiene que poder llegar a esa URL. En local (`127.0.0.1`) no funciona:
+  usá el dominio público o un túnel.
+- La URL se arma con `PUBLIC_ORIGIN` (que el compose pasa como
+  `BETTER_AUTH_URL`). Configuralo con el dominio público real; si queda en
+  `localhost`/`127.0.0.1`, el CRM rechaza la apertura con un error claro.
+- Si el dominio está detrás de **Cloudflare Access**, dejá un bypass para
+  `/api/publico/documentos/*`. Si no, Google recibe el login y el visor falla.
+
 ### Eliminar
 
 - Baja lógica: deja de mostrarse en el CRM.
@@ -117,6 +137,8 @@ existente.
 | `POST` | `/api/documentos` | Subir archivo multipart |
 | `GET` | `/api/documentos?modulo=&entidadTipo=&entidadId=` | Listar documentos activos |
 | `GET` | `/api/documentos/:id/archivo` | Ver inline o descargar con `?descargar=1` |
+| `GET` | `/api/documentos/:id/google` | URL firmada + visor de Google (PDF/Word/Excel) |
+| `GET` | `/api/publico/documentos/:id/archivo/:nombre?token=` | Archivo para Google; sin sesión, token obligatorio |
 | `DELETE` | `/api/documentos/:id` | Baja lógica |
 
 Los permisos se validan por módulo: Facturación exige `multifacturador`,
@@ -152,7 +174,10 @@ de Gmail y las claves SMTP. Nunca se devuelven al navegador.
 4. Verificar que exista `CRM` en la raíz del My Drive.
 5. Abrir una factura existente y subir un PDF, una imagen y un Excel.
 6. Ver PDF/imagen en el visor y descargar el Excel.
-7. Subir el mismo archivo de nuevo: debe devolver el mismo documento.
-8. Subir un archivo con formato no permitido: `400 ARCHIVO_INVALIDO`.
-9. Subir uno de más de 20 MB: `413`.
-10. Eliminar el documento: desaparece del CRM y sigue en Drive.
+7. Desde un dominio público, usar **Abrir en Google** con PDF, Excel y Word:
+   debe abrir una pestaña nueva con el visor de Google.
+8. Probar el enlace público sin token o con el token vencido: `404`.
+9. Subir el mismo archivo de nuevo: debe devolver el mismo documento.
+10. Subir un archivo con formato no permitido: `400 ARCHIVO_INVALIDO`.
+11. Subir uno de más de 20 MB: `413`.
+12. Eliminar el documento: desaparece del CRM y sigue en Drive.

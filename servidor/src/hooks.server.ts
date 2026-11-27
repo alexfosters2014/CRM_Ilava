@@ -55,7 +55,10 @@ const SIN_SESION = ['/api/salud', '/api/docs', '/api/openapi.json'];
 const SIN_SESION_PREFIJOS = [
 	'/api/webhooks/tickets/',
 	'/api/gmail/pubsub/',
-	'/api/tickets/portal/'
+	'/api/tickets/portal/',
+	// Google Docs Viewer descarga el archivo desde una URL firmada temporal.
+	// La ruta valida el token HMAC; sin token válido responde 404.
+	'/api/publico/documentos/'
 ];
 
 /**

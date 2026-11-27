@@ -1,4 +1,7 @@
-import type { ModuloDocumento } from '../base-datos/esquemas/documentos.ts';
+import {
+	MODULOS_DOCUMENTO,
+	type ModuloDocumento
+} from '../base-datos/esquemas/documentos.ts';
 import { puede, type UsuarioSesion } from '../permisos/reglas.ts';
 
 /**
@@ -23,4 +26,9 @@ export function puedeAccederModuloDocumento(
 	modulo: ModuloDocumento
 ): boolean {
 	return puede(usuario, CLAVE_POR_MODULO[modulo]);
+}
+
+/** Los documentos guardan el módulo como texto; validarlo antes de indexar. */
+export function esModuloDocumento(valor: string): valor is ModuloDocumento {
+	return (MODULOS_DOCUMENTO as readonly string[]).includes(valor);
 }

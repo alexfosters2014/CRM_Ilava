@@ -153,6 +153,10 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
     "cobranza",
     "multifacturador",
   ],
+  "/api/documentos/[id]/google": [
+    "cobranza",
+    "multifacturador",
+  ],
   "/api/drive/oauth/callback": [
     "configuracion.documentos",
   ],
@@ -272,6 +276,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   ],
   "/api/plantillas/importar": [
     "multifacturador",
+  ],
+  "/api/publico/documentos/[id]/archivo/[nombre]": [
+    "<sin llave>",
   ],
   "/api/salud": [
     "<sin llave>",

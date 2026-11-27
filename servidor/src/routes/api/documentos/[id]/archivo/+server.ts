@@ -1,10 +1,12 @@
 import { json } from '@sveltejs/kit';
 import {
-	MODULOS_DOCUMENTO,
-	type ModuloDocumento
-} from '#lib/server/base-datos/esquemas/documentos.ts';
-import { puedeAccederModuloDocumento } from '#lib/server/documentos/acceso.ts';
-import { respuestaErrorDocumentos } from '#lib/server/http/documentos.ts';
+	esModuloDocumento,
+	puedeAccederModuloDocumento
+} from '#lib/server/documentos/acceso.ts';
+import {
+	disposicionArchivo,
+	respuestaErrorDocumentos
+} from '#lib/server/http/documentos.ts';
 import { repositorioDocumentosDrizzle } from '#lib/server/repositorios/documentos.ts';
 import { obtenerConexionDrive } from '#lib/server/repositorios/drive.ts';
 import { clienteDeConexion } from '#lib/server/servicios/drive.ts';
@@ -16,15 +18,6 @@ import type { RequestHandler } from './$types';
  * El backend pide el PDF a Drive y lo devuelve con la sesión del CRM. Nunca se
  * expone un link de Drive. `?descargar=1` cambia `inline` por `attachment`.
  */
-
-function esModulo(valor: string): valor is ModuloDocumento {
-	return (MODULOS_DOCUMENTO as readonly string[]).includes(valor);
-}
-
-function disposicion(nombre: string, descargar: boolean): string {
-	const ascii = nombre.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
-	return `${descargar ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`;
-}
 
 export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const usuario = locals.usuario;
@@ -40,7 +33,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	if (!documento || documento.estado !== 'ACTIVO') {
 		return json({ error: 'Documento no encontrado' }, { status: 404 });
 	}
-	if (!esModulo(documento.modulo)) {
+	if (!esModuloDocumento(documento.modulo)) {
 		return json({ error: 'El documento tiene un módulo desconocido' }, { status: 500 });
 	}
 	if (!puedeAccederModuloDocumento(usuario, documento.modulo)) {
@@ -62,7 +55,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 			headers: {
 				'Content-Type': mime,
 				'Content-Length': String(archivo.contenido.length),
-				'Content-Disposition': disposicion(nombre, descargar),
+				'Content-Disposition': disposicionArchivo(nombre, descargar),
 				'Cache-Control': 'private, no-store'
 			}
 		});
