@@ -156,7 +156,32 @@ El mismo cliente OAuth sirve para Gmail y Drive. No es necesario crear dos. Si
 querés separarlos, el CRM permite credenciales específicas de Drive; si no las
 definís, reutiliza las de Gmail.
 
+## 4.1 Guardar las credenciales desde el CRM
+
+Un ADMIN puede guardar el Client ID y el Client secret desde
+**Configuración → Google**, sin editar el `.env`:
+
+- El **Client ID** se guarda tal cual; el **Client secret** se cifra con
+  AES-256-GCM usando `CORREO_CLAVE`.
+- El secret **nunca se vuelve a mostrar**: el formulario solo informa si ya hay
+  uno guardado. Para reemplazarlo, se escribe uno nuevo.
+- Si hay credenciales guardadas en la base, tienen prioridad sobre
+  `GMAIL_CLIENT_ID/SECRET` y `GOOGLE_OAUTH_CLIENT_ID/SECRET`.
+- La misma pantalla muestra las dos redirect URIs exactas para copiar en Google
+  Cloud.
+- Si cambiás de cliente OAuth, las cuentas de Gmail y Drive ya conectadas piden
+  reconexión: sus tokens pertenecen al cliente anterior.
+- No hace falta reiniciar el backend al guardar: el CRM actualiza su cache en
+  memoria.
+
+`CORREO_CLAVE` sigue siendo obligatoria: es la clave maestra que cifra el
+secret y los tokens.
+
 ## 5. Variables de entorno
+
+Si guardaste las credenciales desde **Configuración → Google**, esta sección es
+opcional; la base tiene prioridad. Si no hay fila guardada, se usan estas
+variables.
 
 En `servidor/.env` (desarrollo y contenedores):
 

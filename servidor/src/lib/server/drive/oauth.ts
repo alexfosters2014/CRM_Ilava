@@ -2,12 +2,9 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
 	BETTER_AUTH_SECRET,
 	BETTER_AUTH_URL,
-	GMAIL_CLIENT_ID,
-	GMAIL_CLIENT_SECRET,
-	GOOGLE_OAUTH_CLIENT_ID,
-	GOOGLE_OAUTH_CLIENT_SECRET,
 	GOOGLE_DRIVE_REDIRECT_URI
 } from '$app/env/private';
+import { credencialesGoogle } from '../google/credenciales.ts';
 
 /**
  * Capa: Drive — OAuth 2.0 con Google.
@@ -58,14 +55,22 @@ export interface TokensDrive {
 	scope: string | null;
 }
 
-export function configuracionDriveOAuth(): ConfiguracionDriveOAuth | null {
-	const clientId = (GOOGLE_OAUTH_CLIENT_ID ?? GMAIL_CLIENT_ID)?.trim();
-	const clientSecret = (GOOGLE_OAUTH_CLIENT_SECRET ?? GMAIL_CLIENT_SECRET)?.trim();
-	if (!clientId || !clientSecret) return null;
-	const redirectUri =
+/** URI exacta que hay que registrar en Google Cloud para Drive. */
+export function redirectUriDrive(): string {
+	return (
 		GOOGLE_DRIVE_REDIRECT_URI?.trim() ||
-		`${(BETTER_AUTH_URL ?? 'http://localhost:5173').replace(/\/$/, '')}/api/drive/oauth/callback`;
-	return { clientId, clientSecret, redirectUri };
+		`${(BETTER_AUTH_URL ?? 'http://localhost:5173').replace(/\/$/, '')}/api/drive/oauth/callback`
+	);
+}
+
+export function configuracionDriveOAuth(): ConfiguracionDriveOAuth | null {
+	const credenciales = credencialesGoogle('drive');
+	if (!credenciales) return null;
+	return {
+		clientId: credenciales.clientId,
+		clientSecret: credenciales.clientSecret,
+		redirectUri: redirectUriDrive()
+	};
 }
 
 function firmaEstado(payload: string): string {

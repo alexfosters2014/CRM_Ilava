@@ -112,6 +112,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
     "configuracion.facturacion",
     "multifacturador",
   ],
+  "/api/configuracion/google": [
+    "configuracion.google",
+  ],
   "/api/configuracion/grupos": [
     "configuracion.grupos",
   ],

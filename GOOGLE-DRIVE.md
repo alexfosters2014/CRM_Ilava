@@ -47,6 +47,9 @@ Se puede reutilizar el mismo proyecto y el mismo cliente OAuth de Gmail.
    es restringido y puede requerir verificación de Google. Para el caso interno
    del Workspace no hace falta.
 
+Las credenciales también se pueden guardar desde **Configuración → Google**;
+en ese caso la base tiene prioridad sobre el entorno.
+
 Variables opcionales (si no se definen, se reutilizan las de Gmail):
 
 ```env

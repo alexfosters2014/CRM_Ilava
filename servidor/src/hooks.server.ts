@@ -2,6 +2,7 @@ import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { json } from '@sveltejs/kit';
 import { prepararBaseDatos } from '#lib/server/base-datos/arranque.ts';
 import { auth } from '#lib/server/autenticacion/auth.ts';
+import { cargarCredencialesGoogle } from '#lib/server/google/credenciales.ts';
 import { iniciarColaEnvios } from '#lib/server/repositorios/cola-envios.ts';
 import { iniciarSincronizacionGmail } from '#lib/server/repositorios/gmail.ts';
 import { cargarUsuarioDeSesion, puedeAlguno } from '#lib/server/permisos/acceso.ts';
@@ -25,6 +26,9 @@ export const init: ServerInit = async () => {
 	}
 
 	await prepararBaseDatos();
+	// Credenciales OAuth de Google: la base manda; si no hay fila, se usan las
+	// variables de entorno. Se cargan antes de iniciar el sondeo de Gmail.
+	await cargarCredencialesGoogle();
 	// Sesión de WhatsApp Web: un único socket por proceso. Se abre después de
 	// las migraciones (lee el estado de la BD) y no bloquea el arranque.
 	void iniciarWhatsApp();

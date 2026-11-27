@@ -107,6 +107,15 @@ export type {
 } from './configuracion.ts';
 
 export {
+	guardarConfiguracionGoogle,
+	obtenerConfiguracionGoogle
+} from './google.ts';
+export type {
+	ConfiguracionGoogle,
+	OrigenConfiguracionGoogle
+} from './google.ts';
+
+export {
 	actualizarFactura,
 	actualizarLineaFactura,
 	agregarLineaFactura,

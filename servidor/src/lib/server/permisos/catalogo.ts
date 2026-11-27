@@ -165,6 +165,15 @@ export const PERMISOS: readonly PantallaDef[] = [
 		orden: 50
 	},
 	{
+		clave: 'configuracion.google',
+		etiqueta: 'Google OAuth',
+		padre: 'configuracion',
+		// Credenciales de la app: solo un ADMIN puede verlas o reemplazarlas.
+		api: ['/api/configuracion/google'],
+		orden: 51,
+		soloAdmin: true
+	},
+	{
 		clave: 'configuracion.whatsapp',
 		etiqueta: 'WhatsApp',
 		padre: 'configuracion',

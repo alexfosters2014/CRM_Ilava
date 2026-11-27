@@ -50,6 +50,10 @@ las cuentas SMTP existentes.
 
 ## 3. Variables de entorno
 
+Las credenciales también se pueden guardar desde **Configuración → Google**
+(Client ID + Client secret cifrado en la base; tiene prioridad sobre el
+entorno). Si se cargan ahí, esta sección es opcional.
+
 En `lanzador-directo.env` (desarrollo) y en el entorno del contenedor
 (producción):
 

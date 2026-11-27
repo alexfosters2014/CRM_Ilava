@@ -681,6 +681,10 @@ Pantalla `/configuracion` (ítem **Configuración** del menú), con cuatro píld
   conectadas por OAuth para seguimientos y tickets (envío con hilo y lectura de
   respuestas). La configuración de Google Cloud está en `GMAIL-API.md` y la
   guía paso a paso en `GOOGLE-CLOUD.md`.
+- **Google**: el Client ID y el Client secret de OAuth se pueden guardar desde
+  Configuración → Google. El secret se cifra con `CORREO_CLAVE` y nunca se
+  devuelve al navegador; si no hay configuración guardada, se usan las
+  variables del entorno.
 - Los documentos (PDF, Excel, Word e imágenes) de facturas y comprobantes se
   guardan en la carpeta `CRM` del Google Drive de la cuenta autorizada y se
   ven/descargan solo a través del CRM. PDF, Excel y Word también se pueden abrir

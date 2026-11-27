@@ -29,6 +29,7 @@ export { default as Toast } from './Toast.svelte';
 export { default as PanelUsuarios } from './PanelUsuarios.svelte';
 export { default as PanelDocumentosDrive } from './PanelDocumentosDrive.svelte';
 export { default as PanelIdentidadesGmail } from './PanelIdentidadesGmail.svelte';
+export { default as PanelGoogleOAuth } from './PanelGoogleOAuth.svelte';
 export type {
 	Articulo,
 	CambiosLineaDocumento,

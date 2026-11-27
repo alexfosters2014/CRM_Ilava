@@ -4,6 +4,7 @@
 	import {
 		CopiaGlobal,
 		PanelDocumentosDrive,
+		PanelGoogleOAuth,
 		PanelIdentidadesGmail,
 		PanelUsuarios
 	} from '#lib/componentes/index.ts';
@@ -68,6 +69,7 @@
 		| 'facturacion'
 		| 'documentos'
 		| 'correo'
+		| 'google'
 		| 'whatsapp'
 		| 'usuarios';
 
@@ -83,6 +85,7 @@
 		{ id: 'facturacion', texto: 'Facturación' },
 		{ id: 'documentos', texto: 'Documentos' },
 		{ id: 'correo', texto: 'Correo' },
+		{ id: 'google', texto: 'Google' },
 		{ id: 'whatsapp', texto: 'WhatsApp' },
 		{ id: 'usuarios', texto: 'Usuarios' }
 	];
@@ -1204,6 +1207,8 @@
 			</div>
 		</div>
 
+	{:else if seccion === 'google'}
+		<PanelGoogleOAuth />
 	{:else if seccion === 'documentos'}
 		<PanelDocumentosDrive />
 	{:else if seccion === 'correo'}

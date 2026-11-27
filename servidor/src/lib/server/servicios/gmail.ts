@@ -1,9 +1,5 @@
-import {
-	GMAIL_CLIENT_ID,
-	GMAIL_CLIENT_SECRET,
-	GMAIL_REDIRECT_URI,
-	BETTER_AUTH_URL
-} from '$app/env/private';
+import { GMAIL_REDIRECT_URI, BETTER_AUTH_URL } from '$app/env/private';
+import { credencialesGoogle } from '../google/credenciales.ts';
 import { construirMensaje, type MensajeAEnviar } from './gmail-mime.ts';
 
 export type { AdjuntoMime, MensajeAEnviar } from './gmail-mime.ts';
@@ -51,17 +47,26 @@ export class ErrorGmail extends Error {
 	}
 }
 
+/** URI exacta que hay que registrar en Google Cloud para Gmail. */
+export function redirectUriGmail(): string {
+	return (
+		GMAIL_REDIRECT_URI?.trim() ||
+		`${(BETTER_AUTH_URL ?? 'http://localhost:5173').replace(/\/$/, '')}/api/gmail/oauth/callback`
+	);
+}
+
 export function configuracionGmail(): {
 	clientId: string;
 	clientSecret: string;
 	redirectUri: string;
 } | null {
-	const clientId = GMAIL_CLIENT_ID?.trim();
-	const clientSecret = GMAIL_CLIENT_SECRET?.trim();
-	if (!clientId || !clientSecret) return null;
-	const redirectUri =
-		GMAIL_REDIRECT_URI?.trim() || `${(BETTER_AUTH_URL ?? 'http://localhost:5173').replace(/\/$/, '')}/api/gmail/oauth/callback`;
-	return { clientId, clientSecret, redirectUri };
+	const credenciales = credencialesGoogle('gmail');
+	if (!credenciales) return null;
+	return {
+		clientId: credenciales.clientId,
+		clientSecret: credenciales.clientSecret,
+		redirectUri: redirectUriGmail()
+	};
 }
 
 export function gmailConfigurado(): boolean {

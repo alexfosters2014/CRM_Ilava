@@ -71,6 +71,10 @@ export type { CuentaCorreo, CuentaCorreoAlias, EnvioCobranza } from './correo.ts
 export { configuracionVisual, configuracionFacturacion } from './configuracion.ts';
 export type { ConfiguracionVisual, ConfiguracionFacturacion } from './configuracion.ts';
 
+// Credenciales OAuth de Google (Client ID/Secret) guardadas desde Configuración.
+export { googleOauthConfiguracion } from './google-oauth.ts';
+export type { GoogleOauthConfiguracion } from './google-oauth.ts';
+
 // Cartera, emails, plantillas y auditoría del módulo Cobranza.
 export {
 	configuracionCobranza,
