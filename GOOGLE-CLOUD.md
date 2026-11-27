@@ -47,10 +47,11 @@ Reglas importantes:
 
 No son lo mismo, y Google los pide en lugares distintos:
 
-- **Dominios autorizados** (pantalla de consentimiento): solo el dominio raíz,
-  sin protocolo ni path. En producción: `tudominio.com`. En desarrollo **no se
-  agrega nada**: `localhost` y `127.0.0.1` no son dominios autorizables; Google
-  los permite como redirect de loopback.
+- **Dominios autorizados** (pantalla de consentimiento): solo se usan si la app
+  es **Externa**. Ahí va el dominio raíz, sin protocolo ni path: en producción,
+  `tudominio.com`. Si la app es **Interna** de Workspace, no hace falta cargar
+  ninguno. En desarrollo **no se agrega nada**: `localhost` y `127.0.0.1` no son
+  dominios autorizables; Google los permite como redirect de loopback.
 - **URIs de redireccionamiento autorizadas** (cliente OAuth): las URLs exactas
   de la tabla anterior. Acá sí van `http://127.0.0.1:4173`,
   `http://localhost:5173` y `https://crm.tudominio.com` con su path.
@@ -65,7 +66,7 @@ Resumen por entorno:
 |---|---|---|---|
 | Contenedores (actual) | `http://127.0.0.1:4173` | `http://localhost:4173,http://127.0.0.1:4173` | ninguno |
 | Vite en host | `http://localhost:5173` | `http://localhost:5173,http://127.0.0.1:5173` | ninguno |
-| Producción | `https://crm.tudominio.com` | `https://crm.tudominio.com` | `tudominio.com` |
+| Producción | `https://crm.tudominio.com` | `https://crm.tudominio.com` | `tudominio.com` (solo app Externa; Interna no lo pide) |
 
 En producción, si también abrís el CRM por `https://www.tudominio.com`, agregá
 ese origen a `PUBLIC_ORIGIN_TRUSTED` y su redirect URI al cliente OAuth. No
