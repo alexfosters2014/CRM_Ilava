@@ -248,9 +248,11 @@
 						{#if error}<p class="error">{error}</p>{/if}
 
 						<!-- Siempre habilitado: la validación se hace al enviar. -->
-						<Boton tipo="button" deshabilitado={cargando} onclick={() => pedirCodigo()}>
-							{cargando ? 'Enviando…' : 'Enviar código'}
-						</Boton>
+						<div class="accion-correo">
+							<Boton tipo="button" deshabilitado={cargando} onclick={() => pedirCodigo()}>
+								{cargando ? 'Enviando…' : 'Enviar código'}
+							</Boton>
+						</div>
 						<!-- Evita el submit nativo antes de que Svelte hidrate la página. -->
 						<button type="submit" hidden disabled tabindex="-1" aria-hidden="true"></button>
 					</form>
@@ -622,6 +624,17 @@
 		margin: 0.6rem 0 0;
 		font-size: 0.85rem;
 		color: var(--peligro-texto);
+	}
+
+	/* El botón de enviar código va centrado y separado del input. */
+	.accion-correo {
+		display: flex;
+		justify-content: center;
+		margin-top: 1.1rem;
+	}
+
+	.accion-correo :global(button) {
+		min-width: min(12rem, 100%);
 	}
 
 	/* Botón Continuar ocupa todo el ancho */
