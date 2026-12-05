@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import {
+	AREA_TODOS,
 	areas,
 	comprobantesCobranza,
 	periodosCobranza,
@@ -1105,7 +1106,18 @@ export async function crearSeguimiento(
 			throw new ErrorSeguimientos('DATOS_INVALIDOS', 'El responsable no es un usuario activo');
 		}
 
-		const areaId = responsable.areaId ?? usuario.areaId;
+		let areaId = responsable.areaId ?? usuario.areaId;
+		if (datos.areaTodos) {
+			const [areaTodos] = await tx
+				.select({ id: areas.id })
+				.from(areas)
+				.where(eq(areas.nombre, AREA_TODOS))
+				.limit(1);
+			if (!areaTodos) {
+				throw new ErrorSeguimientos('DATOS_INVALIDOS', 'No existe el área TODOS');
+			}
+			areaId = areaTodos.id;
+		}
 		if (!areaId) {
 			throw new ErrorSeguimientos('DATOS_INVALIDOS', 'El responsable no tiene área asignada');
 		}

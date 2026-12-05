@@ -21,16 +21,19 @@ import type { SnapshotVariables } from '../../servicios/variables.ts';
 /**
  * Estados por los que pasa una factura del multifacturador.
  *
- * PROCESO → PENDIENTE → BANDEJA → FACTURADO → COBRADO, con ELIMINADO como
- * salida en cualquier punto. Cuando llega al Facturador ya es una copia: la
- * plantilla original no se toca.
+ * PROCESO → PENDIENTE → BANDEJA → FACTURADO → EMITIDA → COBRADO, con
+ * ELIMINADO como salida en cualquier punto y ANULADA cuando una nota de
+ * crédito de la captura anula el comprobante. Cuando llega al Facturador ya
+ * es una copia: la plantilla original no se toca.
  */
 export const ESTADOS_FACTURA = [
 	'PROCESO',
 	'PENDIENTE',
 	'BANDEJA',
 	'FACTURADO',
+	'EMITIDA',
 	'COBRADO',
+	'ANULADA',
 	'ELIMINADO'
 ] as const;
 
@@ -73,6 +76,8 @@ export const facturas = pgTable(
 		idCliente: integer('id_cliente'),
 		fecha: date('fecha'),
 		estado: varchar('estado', { length: 20 }).notNull().default('PROCESO'),
+		/** Snapshot de plantillas.lleva_adjuntos: exige un adjunto manual marcado. */
+		llevaAdjuntos: boolean('lleva_adjuntos').notNull().default(false),
 		motivoPendiente: text('motivo_pendiente'),
 		// Cuándo y por qué vía salió a facturar: MULTIFACTURACION | API | MANUAL.
 		facturadoEn: timestamp('facturado_en', { withTimezone: true }),
@@ -81,6 +86,12 @@ export const facturas = pgTable(
 		facturadoVisto: boolean('facturado_visto').notNull().default(false),
 		serie: varchar('serie', { length: 20 }),
 		numero: varchar('numero', { length: 40 }),
+		// --- Captura de emisión (Fase 2) ---
+		/** Cuándo y quién capturó la numeración real desde Zureo. */
+		emitidoEn: timestamp('emitido_en', { withTimezone: true }),
+		emitidoPor: varchar('emitido_por', { length: 64 }),
+		/** Nota de crédito que anula el comprobante (ej. `A-3486`). */
+		anuladaPorNota: varchar('anulada_por_nota', { length: 30 }),
 		comentarioGeneral: text('comentario_general'),
 		/** Orden manual SOLO para la Bandeja: null = sin prioridad (va al final,
 		 * en el orden natural). Se numera a mano desde la tabla. */

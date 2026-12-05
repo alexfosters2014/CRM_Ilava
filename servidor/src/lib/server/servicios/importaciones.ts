@@ -1,4 +1,5 @@
 import { normalizarTexto } from './normalizar.ts';
+import { emailsInvalidos, normalizarEmails } from './emails.ts';
 import type { TipoNumeracion } from '../base-datos/esquemas/servicios.ts';
 
 /**
@@ -45,6 +46,13 @@ interface FilaServicio {
 	modalidadCobranza?: string | null;
 	grupo?: string | null;
 	tipoGestionFacturacion?: string | null;
+	/** Mails de cobranza separados por `;`; opcional al crear el servicio. */
+	emails?: string | null;
+}
+
+/** Mails de cobranza de una fila, normalizados; la celda puede venir vacía. */
+export function emailsDeFila(fila: { emails?: string | null }): string[] {
+	return normalizarEmails((fila.emails ?? '').split(/[,;\n]/));
 }
 
 /** Regla de numeración: sin numeración → SIN_NUMERACION; con numeración, tipo obligatorio. */
@@ -92,6 +100,11 @@ export function validarFilasServicios(filas: FilaServicio[]): { fila: number; me
 		const numeracion = normalizarNumeracion(fila.numeracion, fila.tipo);
 		if (numeracion.error) {
 			errores.push({ fila: numeroFila, mensaje: numeracion.error });
+		}
+
+		const invalidos = emailsInvalidos(emailsDeFila(fila));
+		if (invalidos.length > 0) {
+			errores.push({ fila: numeroFila, mensaje: `Email inválido: ${invalidos.join(', ')}` });
 		}
 	});
 

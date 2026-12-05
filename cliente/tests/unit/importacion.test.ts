@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { claveExclusionCobranza, construirLibroPlantillaCobranza, construirLibroPlantillaServicios, ENCABEZADOS_COBRANZA, ENCABEZADOS_SERVICIOS, HOJA_PARAMETROS_SERVICIOS, HOJA_SERVICIOS_IMPORTAR, leerCobranzaDesdeExcel, leerPlantillasDesdeExcel, leerServiciosDesdeExcel, leerServiciosFaltantesDesdeExcel, parsearNumeroImportacion } from '../../src/lib/servicios/importacion.ts';
+import { claveExclusionCobranza, construirLibroPlantillaCobranza, construirLibroPlantillaServicios, construirLibroPlantillaServiciosFaltantes, ENCABEZADOS_COBRANZA, ENCABEZADOS_SERVICIOS, HOJA_PARAMETROS_SERVICIOS, HOJA_SERVICIOS_IMPORTAR, leerCobranzaDesdeExcel, leerPlantillasDesdeExcel, leerServiciosDesdeExcel, leerServiciosFaltantesDesdeExcel, parsearNumeroImportacion } from '../../src/lib/servicios/importacion.ts';
 
 /**
  * El parser de Excel corre en el navegador, pero la lógica es pura: se puede
@@ -48,8 +48,9 @@ describe('leerPlantillasDesdeExcel', () => {
 			{
 				ID: 1,
 				'Servicio / contacto': 'SERVICIO NUEVO',
-				'RUT / CI': '12345678',
-				'Tipo numeración': 'CEDULA',
+				'Mails de cobranza': 'Ana@X.com; luis@y.com; ana@x.com',
+				'Número RUT / CI': '12345678',
+				'Tipo de documento': 'CEDULA',
 				Grupo: 'INDIVIDUAL',
 				'Tipo de gestión': 'NORMAL',
 				'Tipo de cliente': 'EMPRESA',
@@ -62,6 +63,52 @@ describe('leerPlantillasDesdeExcel', () => {
 		const resultado = await leerServiciosFaltantesDesdeExcel(new File([bytes], 'servicios-faltantes.xlsx'));
 		expect(resultado.errores).toEqual([]);
 		expect(resultado.filas[0].numeracion).toBe('12345678');
+		expect(resultado.filas[0].tipo).toBe('CEDULA');
+		expect(resultado.filas[0].emails).toBe('ana@x.com; luis@y.com');
+	});
+
+	it('rechaza mails con formato inválido en la planilla de servicios faltantes', async () => {
+		const libro = XLSX.utils.book_new();
+		const hoja = XLSX.utils.json_to_sheet([
+			{
+				ID: 1,
+				'Servicio / contacto': 'SERVICIO NUEVO',
+				'Mails de cobranza': 'bien@ejemplo.com; roto-sin-arroba',
+				'RUT / CI': '12345678',
+				'Tipo numeración': 'CEDULA',
+				Grupo: 'INDIVIDUAL',
+				'Tipo de gestión': 'NORMAL',
+				'Tipo de cliente': 'EMPRESA',
+				'Modalidad de cobranza': 'TRANSFERENCIA',
+				'Gestión de facturación': 'NORMAL'
+			}
+		]);
+		XLSX.utils.book_append_sheet(libro, hoja, 'Servicios a crear');
+		const bytes = XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' });
+		const resultado = await leerServiciosFaltantesDesdeExcel(new File([bytes], 'servicios-faltantes.xlsx'));
+		expect(resultado.errores).toEqual([
+			{ fila: 2, mensaje: 'Email inválido: roto-sin-arroba' }
+		]);
+	});
+
+	it('descarga la planilla de faltantes con la columna de mails y sus instrucciones', () => {
+		const libro = construirLibroPlantillaServiciosFaltantes(['SERVICIO UNO'], []);
+		const encabezados = XLSX.utils.sheet_to_json<string[]>(libro.Sheets['Servicios a crear'], { header: 1 });
+		expect(encabezados[0]).toContain('Mails de cobranza');
+		expect(encabezados[0]).toContain('Número RUT / CI');
+		expect(encabezados[0]).toContain('Tipo de documento');
+		expect(libro.SheetNames).toEqual(['Servicios a crear', 'Catálogos', 'Instrucciones']);
+		const catalogos = XLSX.utils.sheet_to_json<{ Catálogo: string; Valor: string }>(
+			libro.Sheets['Catálogos']
+		);
+		const tiposDocumento = catalogos
+			.filter((fila) => fila.Catálogo === 'Tipo de documento')
+			.map((fila) => fila.Valor);
+		expect(tiposDocumento).toEqual(['RUT', 'CEDULA', 'OTROS']);
+		const instrucciones = XLSX.utils.sheet_to_json<string[]>(libro.Sheets['Instrucciones'], { header: 1 });
+		expect(instrucciones.flat().join(' ')).toContain('punto y coma');
+		expect(instrucciones.flat().join(' ')).toContain('Tipo de documento');
+		expect(instrucciones.flat().join(' ')).toContain('SIN_NUMERACION');
 	});
 
 	it('reconoce coma o punto como separador decimal según su posición', () => {

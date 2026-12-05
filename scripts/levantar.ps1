@@ -28,6 +28,7 @@ $composeFrontendDev = Join-Path $raiz 'infra\compose-frontend.dev.yml'
 $archivoEnv = Join-Path $raiz 'servidor\.env'
 $contBackend = 'crm-backend'
 $contFrontend = 'crm-frontend'
+$contWorker = 'crm-worker-zureo'
 $motorDockerListo = $false
 
 # Los overlays solo cambian `build.target` a `dev` y montan el codigo. Los
@@ -107,9 +108,9 @@ function Detener-Todo {
     if (-not $motorDockerListo) { return }
 
     Paso 'Deteniendo contenedores'
-    $salida = & docker stop $contFrontend $contBackend 2>&1
+    $salida = & docker stop $contFrontend $contBackend $contWorker 2>&1
     if ($LASTEXITCODE -eq 0) {
-        Ok 'Contenedores detenidos. Los datos siguen en crm-pgdata y crm-wa-auth.'
+        Ok 'Contenedores detenidos. Los datos siguen en crm-pgdata, crm-wa-auth y crm-trabajo.'
     } else {
         Aviso 'No se pudieron detener los contenedores. Revisalos con: docker ps -a'
     }
@@ -131,7 +132,7 @@ while ($true) {
     }
 }
 '@
-    $script = $plantilla.Replace('__PID__', "$PidPadre").Replace('__CONTENEDORES__', "$contFrontend $contBackend")
+    $script = $plantilla.Replace('__PID__', "$PidPadre").Replace('__CONTENEDORES__', "$contFrontend $contBackend $contWorker")
     $codificado = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script))
 
     Start-Process -FilePath 'powershell.exe' `

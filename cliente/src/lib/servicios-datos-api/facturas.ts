@@ -47,6 +47,8 @@ export interface FacturaListado {
 	idCliente: number | null;
 	fecha: string | null;
 	estado: EstadoFactura;
+	/** La plantilla exige al menos un adjunto manual marcado para enviar. */
+	llevaAdjuntos: boolean;
 	motivoPendiente: string | null;
 	facturadoEn: string | null;
 	facturadoPor: 'MULTIFACTURACION' | 'API' | 'MANUAL' | null;

@@ -289,6 +289,8 @@ export interface NuevoSeguimientoDatos {
 	motivo?: string | null;
 	estado?: EstadoSeguimiento;
 	prioridad?: PrioridadSeguimiento;
+	/** Asigna el caso al área TODOS sin cambiar el responsable. */
+	areaTodos?: boolean;
 	responsableUsuarioId?: string;
 	canalPreferido?: CanalAvance | null;
 	/** Si se omite, el backend copia el celular del servicio. */

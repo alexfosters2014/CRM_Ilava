@@ -14,27 +14,27 @@
 /** Zona horaria de referencia para fechas y horas mostradas al usuario. */
 export const ZONA_HORARIA = 'America/Montevideo';
 
-const MESES = [
-	'Enero',
-	'Febrero',
-	'Marzo',
-	'Abril',
-	'Mayo',
-	'Junio',
-	'Julio',
-	'Agosto',
-	'Setiembre',
-	'Octubre',
-	'Noviembre',
-	'Diciembre'
+const MESES_CORTOS = [
+	'Ene',
+	'Feb',
+	'Mar',
+	'Abr',
+	'May',
+	'Jun',
+	'Jul',
+	'Ago',
+	'Set',
+	'Oct',
+	'Nov',
+	'Dic'
 ];
 
 /**
- * `2026-11` → `Noviembre 2026`.
+ * `2026-11` → `Nov 2026`.
  *
  * Los períodos de cobranza se guardan como `YYYY-MM`, que ordena bien pero se
- * lee mal. En pantalla se muestra el nombre del mes; si el valor no tiene ese
- * formato, se devuelve tal cual.
+ * lee mal. En pantalla se muestra el mes abreviado en tres letras; si el valor
+ * no tiene ese formato, se devuelve tal cual.
  */
 export function nombrePeriodo(periodo: string | null | undefined): string {
 	if (!periodo) return '';
@@ -42,7 +42,7 @@ export function nombrePeriodo(periodo: string | null | undefined): string {
 	if (!coincidencia) return periodo;
 	const mes = Number(coincidencia[2]);
 	if (mes < 1 || mes > 12) return periodo;
-	return `${MESES[mes - 1]} ${coincidencia[1]}`;
+	return `${MESES_CORTOS[mes - 1]} ${coincidencia[1]}`;
 }
 
 /**

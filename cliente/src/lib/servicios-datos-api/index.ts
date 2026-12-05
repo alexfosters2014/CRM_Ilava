@@ -8,6 +8,25 @@
  * usando Zod para validar la forma de los datos que llegan del servidor.
  */
 export {
+	crearLoteCaptura,
+	iniciarLoteCaptura,
+	intercambiarNumeracion,
+	listarColaCaptura,
+	listarFacturasEmision,
+	loteActivoCaptura,
+	obtenerLoteCaptura
+} from './captura.ts';
+export type {
+	ContextoLote,
+	DetalleLote,
+	FacturaEmisionResumen,
+	FacturaLoteVista,
+	FilaCaptura,
+	LoteActivo,
+	LoteCola
+} from './captura.ts';
+
+export {
 	authClient,
 	enviarCodigo,
 	entrarConCodigo,
@@ -64,6 +83,8 @@ export type {
 
 export {
 	actualizarConexionDrive,
+	actualizarEnvioDocumento,
+	contarDocumentos,
 	eliminarDocumento,
 	listarConexionesDrive,
 	listarDocumentos,
@@ -75,10 +96,12 @@ export {
 	verificarConexionDrive
 } from './documentos.ts';
 export type {
+	ConteoDocumentos,
 	DocumentoVista,
 	DriveConexionVista,
 	EntidadDocumento,
 	ModuloDocumento,
+	OrigenDocumento,
 	VerificacionDrive
 } from './documentos.ts';
 

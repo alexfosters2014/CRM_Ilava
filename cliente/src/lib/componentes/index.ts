@@ -22,6 +22,7 @@ export { default as ChipSelect } from './ChipSelect.svelte';
 export { default as ModalDocumento } from './ModalDocumento.svelte';
 export { default as ModalPanel } from './ModalPanel.svelte';
 export { default as ModalEnviadosFacturar } from './ModalEnviadosFacturar.svelte';
+export { default as ModalDocumentosFactura } from './ModalDocumentosFactura.svelte';
 export { default as ConversacionTicket } from './ConversacionTicket.svelte';
 export { default as CompositorTicket } from './CompositorTicket.svelte';
 export { default as ModalConfirmar } from './ModalConfirmar.svelte';

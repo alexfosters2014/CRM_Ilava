@@ -64,6 +64,7 @@ export interface PlantillaListado {
 	detalleAuxiliar: string | null;
 	uteVencimiento: string | null;
 	informacionAdicional: string | null;
+	llevaAdjuntos: boolean;
 	lineas: LineaListado[];
 }
 
@@ -103,6 +104,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			detalleAuxiliar: plantillas.detalleAuxiliar,
 			uteVencimiento: plantillas.uteVencimiento,
 			informacionAdicional: plantillas.informacionAdicional,
+			llevaAdjuntos: plantillas.llevaAdjuntos,
 			grupoId: servicios.grupoId,
 			grupoNombre: gruposFacturacion.nombre,
 			grupoColorFondo: gruposFacturacion.colorFondo,
@@ -185,6 +187,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			detalleAuxiliar: fila.detalleAuxiliar,
 			uteVencimiento: fila.uteVencimiento,
 			informacionAdicional: fila.informacionAdicional,
+			llevaAdjuntos: fila.llevaAdjuntos,
 			lineas: lineasPorPlantilla.get(fila.id) ?? []
 		};
 
@@ -414,6 +417,7 @@ export async function actualizarPlantilla(
 		detalleAuxiliar?: string | null;
 		uteVencimiento?: string | null;
 		informacionAdicional?: string | null;
+		llevaAdjuntos?: boolean;
 	}
 ): Promise<boolean> {
 	const [actualizada] = await db

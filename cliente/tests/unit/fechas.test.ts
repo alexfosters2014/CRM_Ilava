@@ -60,10 +60,11 @@ describe('parsearFecha', () => {
 });
 
 describe('nombrePeriodo', () => {
-	it('convierte YYYY-MM en mes y año', () => {
-		expect(nombrePeriodo('2026-11')).toBe('Noviembre 2026');
-		expect(nombrePeriodo('2026-01')).toBe('Enero 2026');
-		expect(nombrePeriodo('2025-12')).toBe('Diciembre 2025');
+	it('convierte YYYY-MM en mes abreviado y año', () => {
+		expect(nombrePeriodo('2026-11')).toBe('Nov 2026');
+		expect(nombrePeriodo('2026-01')).toBe('Ene 2026');
+		expect(nombrePeriodo('2026-05')).toBe('May 2026');
+		expect(nombrePeriodo('2025-12')).toBe('Dic 2025');
 	});
 
 	it('devuelve el valor original si el formato no es YYYY-MM', () => {

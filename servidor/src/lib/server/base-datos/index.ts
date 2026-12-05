@@ -85,9 +85,14 @@ export {
 	seguimientosLecturas,
 	seguimientosNotificaciones,
 	gmailCuentas,
+	documentos,
 	whatsappSesion,
 	whatsappMensajes,
-	whatsappMensajesSeguimientos
+	whatsappMensajesSeguimientos,
+	emisiones,
+	emisionFacturas,
+	lotesCaptura,
+	loteCapturaFilas
 } from './esquemas/index.ts';
 export {
 	ESTADOS_FACTURA,
@@ -95,7 +100,12 @@ export {
 	ESTADOS_SESION_WHATSAPP,
 	ESTADOS_MENSAJE_WHATSAPP,
 	TIPOS_MENSAJE_WHATSAPP,
-	DIRECCIONES_MENSAJE_WHATSAPP
+	DIRECCIONES_MENSAJE_WHATSAPP,
+	VIAS_EMISION,
+	ESTADOS_LOTE_CAPTURA,
+	MATCH_TIPOS,
+	ESTADOS_DESCARGA,
+	ESTADOS_ENVIO_CAPTURA
 } from './esquemas/index.ts';
 export type {
 	EstadoFactura,
@@ -131,4 +141,18 @@ export type {
 	EstadoMensajeWhatsApp,
 	TipoMensajeWhatsApp,
 	DireccionMensajeWhatsApp
+} from './esquemas/index.ts';
+export type {
+	Emision,
+	EmisionNueva,
+	EmisionFactura,
+	LoteCaptura,
+	LoteCapturaNueva,
+	LoteCapturaFila,
+	LoteCapturaFilaNueva,
+	ViaEmision,
+	EstadoLoteCaptura,
+	MatchTipo,
+	EstadoDescarga,
+	EstadoEnvioCaptura
 } from './esquemas/index.ts';

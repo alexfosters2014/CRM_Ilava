@@ -607,8 +607,8 @@ Es la cola de lo que falta facturar, con dos salidas:
 - **Facturar API** está visible pero deshabilitada: la integración todavía no
   existe.
 
-En el menú flotante hay un check **Deseleccionar todos** y la barra se esconde al
-ejecutar una acción o al quedar sin selección.
+En el menú flotante, **Deseleccionar todos** es un botón más del grupo y la barra
+se esconde al ejecutar una acción o al quedar sin selección.
 
 #### Orden manual
 

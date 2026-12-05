@@ -8,6 +8,7 @@
 		actualizarLineaFactura,
 		agregarLineaFactura,
 		cambiarEstadoFactura,
+		contarDocumentos,
 		devolverAFacturador,
 		eliminarFacturas,
 		eliminarLineaFactura,
@@ -19,6 +20,7 @@
 		marcarFacturadas,
 		obtenerConfiguracionFacturacion,
 		type Catalogos,
+		type ConteoDocumentos,
 		type EstadoFactura,
 		type FacturaListado,
 		type Variable
@@ -30,6 +32,7 @@
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
+	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
 	import ModalEnviadosFacturar from '#lib/componentes/ModalEnviadosFacturar.svelte';
 	import type {
 		CambiosLineaDocumento,
@@ -101,6 +104,8 @@
 
 	// Modales
 	let modalFactura = $state<FacturaListado | null>(null);
+	let archivosFactura = $state<FacturaListado | null>(null);
+	let conteosDocumentos = $state<Record<number, ConteoDocumentos>>({});
 	let modalEnviados = $state(false);
 	let modalEnvio = $state(false);
 	let modalPendiente = $state<FacturaListado | null>(null);
@@ -143,11 +148,51 @@
 
 			const vigentes = new Set(facturas.map((factura) => factura.id));
 			seleccionadas = seleccionadas.filter((id) => vigentes.has(id));
+			void cargarConteos(facturas.map((factura) => factura.id));
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
 			if (!silencioso) cargando = false;
 		}
+	}
+
+	async function cargarConteos(ids: number[]) {
+		const unicos = [...new Set(ids)];
+		if (unicos.length === 0) {
+			conteosDocumentos = {};
+			return;
+		}
+		try {
+			conteosDocumentos = await contarDocumentos({
+				modulo: 'FACTURACION',
+				entidadTipo: 'FACTURA',
+				ids: unicos
+			});
+		} catch {
+			// Si el módulo de documentos no está disponible, la tabla sigue igual.
+			conteosDocumentos = {};
+		}
+	}
+
+	async function refrescarConteo(id: number) {
+		if (!id) return;
+		try {
+			const conteos = await contarDocumentos({
+				modulo: 'FACTURACION',
+				entidadTipo: 'FACTURA',
+				ids: [id]
+			});
+			conteosDocumentos = {
+				...conteosDocumentos,
+				[id]: conteos[id] ?? { total: 0, envio: 0, manualesEnvio: 0 }
+			};
+		} catch {
+			// El conteo no debe romper la pantalla.
+		}
+	}
+
+	function refrescarArchivosFactura() {
+		if (archivosFactura) void refrescarConteo(archivosFactura.id);
 	}
 
 	let visibles = $derived(
@@ -762,6 +807,17 @@
 			return;
 		}
 
+		const sinAdjunto = facturasSeleccionadas().filter((factura) => {
+			const conteo = conteosDocumentos[factura.id];
+			return factura.llevaAdjuntos && conteo !== undefined && conteo.manualesEnvio === 0;
+		});
+		if (sinAdjunto.length > 0) {
+			error = `Estas facturas llevan adjuntos obligatorios y no tienen un archivo manual marcado para enviar: ${sinAdjunto
+				.map((factura) => factura.contactoFacturacion)
+				.join(', ')}. Usá el botón Archivos de cada fila.`;
+			return;
+		}
+
 		error = null;
 		errorEnvio = null;
 		modalEnvio = true;
@@ -806,23 +862,6 @@
 		try {
 			await cambiarEstadoFactura(modalPendiente.id, { estado: 'PENDIENTE', motivo });
 			cerrarModales();
-			await cargar();
-		} catch (e) {
-			error = (e as Error).message;
-		} finally {
-			ocupado = false;
-		}
-	}
-
-	async function cambiarEstadoLote(estado: 'FACTURADO' | 'COBRADO') {
-		if (seleccionadas.length === 0) return;
-		ocupado = true;
-		error = null;
-		try {
-			const ids = [...seleccionadas];
-			for (const id of ids) await cambiarEstadoFactura(id, { estado });
-			seleccionadas = [];
-			aviso = `${ids.length} ${ids.length === 1 ? 'factura marcada' : 'facturas marcadas'} como ${estado}`;
 			await cargar();
 		} catch (e) {
 			error = (e as Error).message;
@@ -1191,6 +1230,7 @@
 			<span>Importe unitario</span>
 			<span>Fecha</span>
 			<span>Estado</span>
+			<span>Archivos</span>
 			<span aria-hidden="true"></span>
 		</div>
 
@@ -1224,6 +1264,7 @@
 
 				{#if !gruposCerrados.includes(grupo.id)}
 					{#each grupo.facturas as factura (factura.id)}
+						{@const conteo = conteosDocumentos[factura.id]}
 						<div
 							class="fila"
 							class:con-orden={vista === 'bandeja'}
@@ -1576,6 +1617,31 @@
 								{/if}
 							</span>
 
+							<span class="celda archivos-fila">
+								{#if factura.llevaAdjuntos}
+									<button
+										type="button"
+										class="btn-archivos obligatorio"
+										class:pendiente={(conteo?.manualesEnvio ?? 0) === 0}
+										title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${(conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Adjunto obligatorio listo.'}`}
+										onclick={() => (archivosFactura = factura)}
+									>
+										{@html iconos.clip}
+										<b>{conteo?.total ?? 0}</b>
+										{#if (conteo?.manualesEnvio ?? 0) === 0}<span class="alerta-adjunto">!</span>{/if}
+									</button>
+								{:else if (conteo?.total ?? 0) > 0}
+									<span
+										class="badge-archivos"
+										title={`${conteo?.total ?? 0} archivo(s) cargado(s) en el modal de la factura`}
+									>
+										{@html iconos.clip} {conteo?.total}
+									</span>
+								{:else}
+									<span class="sin-archivos">—</span>
+								{/if}
+							</span>
+
 							<span class="celda acciones-fila">
 								<button
 									type="button"
@@ -1605,15 +1671,6 @@
 					<span class="lote-etiqueta">Enviar a Bandeja</span>
 				</button>
 			{:else}
-				<label class="lote-check">
-					<input
-						type="checkbox"
-						checked={false}
-						onchange={deseleccionarTodas}
-						aria-label="Deseleccionar todas las facturas"
-					/>
-					<span>Deseleccionar todos</span>
-				</label>
 				<button type="button" class="lote-accion" onclick={devolverSeleccionadas} disabled={ocupado}>
 					<span class="lote-icono">{@html iconos.enviar}</span>
 					<span class="lote-etiqueta">Devolver a Facturador</span>
@@ -1637,13 +1694,9 @@
 					<span class="lote-icono">{@html iconos.descargar}</span>
 					<span class="lote-etiqueta">Generar Multifacturación</span>
 				</button>
-				<button type="button" class="lote-accion" onclick={() => cambiarEstadoLote('FACTURADO')} disabled={ocupado}>
-					<span class="lote-icono">{@html iconos.tilda}</span>
-					<span class="lote-etiqueta">Facturado</span>
-				</button>
-				<button type="button" class="lote-accion" onclick={() => cambiarEstadoLote('COBRADO')} disabled={ocupado}>
-					<span class="lote-icono">{@html iconos.centro}</span>
-					<span class="lote-etiqueta">Cobrado</span>
+				<button type="button" class="lote-accion" onclick={deseleccionarTodas}>
+					<span class="lote-icono">{@html iconos.equis}</span>
+					<span class="lote-etiqueta">Deseleccionar todos</span>
 				</button>
 			{/if}
 			<button type="button" class="lote-accion" onclick={eliminarSeleccionadas} disabled={ocupado}>
@@ -1680,7 +1733,11 @@
 					modulo: 'FACTURACION',
 					entidadTipo: 'FACTURA',
 					entidadId: modalFactura.id,
-					periodo: modalFactura.periodo
+					periodo: modalFactura.periodo,
+					mostrarEnvioPorCorreo: true,
+					onCambio: () => {
+						if (modalFactura) void refrescarConteo(modalFactura.id);
+					}
 				}
 			: undefined}
 		onCerrar={cerrarModales}
@@ -1692,6 +1749,20 @@
 			? marcarPendienteDesdeModal
 			: undefined}
 		onEliminarDocumento={vista === 'facturador' ? eliminarDesdeModal : undefined}
+	/>
+{/if}
+
+{#if archivosFactura}
+	<ModalDocumentosFactura
+		facturaId={archivosFactura.id}
+		contacto={archivosFactura.contactoFacturacion}
+		referencia={archivosFactura.serie && archivosFactura.numero
+			? `${archivosFactura.serie}-${archivosFactura.numero}`
+			: archivosFactura.periodo}
+		periodo={archivosFactura.periodo}
+		obligatorio={archivosFactura.llevaAdjuntos}
+		onCerrar={() => (archivosFactura = null)}
+		onCambio={refrescarArchivosFactura}
 	/>
 {/if}
 
@@ -1925,8 +1996,8 @@
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 3.7rem; align-items: center; }
-	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 3.7rem; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 4.8rem 3.7rem; align-items: center; }
+	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 4.8rem 3.7rem; }
 	.celda.orden { display: flex; align-items: center; gap: .1rem; }
 	.entrada-orden { width: 2rem; padding: .18rem .2rem; border: 1px solid var(--borde-suave); border-radius: .35rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .68rem; text-align: center; }
 	.entrada-orden::placeholder { color: var(--texto-tenue); }
@@ -2007,15 +2078,20 @@
 	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
 	.acciones-fila { position: relative; display: flex; justify-content: center; }
+	.archivos-fila { display: flex; justify-content: center; }
+	.btn-archivos { display: inline-flex; align-items: center; gap: .28rem; min-height: 1.95rem; padding: .28rem .5rem; border: 1px solid var(--borde); border-radius: .55rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 800; cursor: pointer; }
+	.btn-archivos:hover { border-color: var(--primario-borde); color: var(--primario-texto); }
+	.btn-archivos.obligatorio { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
+	.btn-archivos.pendiente { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
+	.btn-archivos :global(svg), .badge-archivos :global(svg) { width: .9rem; height: .9rem; }
+	.badge-archivos { display: inline-flex; align-items: center; gap: .25rem; padding: .22rem .45rem; border-radius: 999px; background: var(--superficie-suave); color: var(--texto-suave); font-size: .62rem; font-weight: 750; }
+	.sin-archivos { color: var(--texto-tenue); font-size: .65rem; }
+	.alerta-adjunto { display: grid; place-items: center; width: .9rem; height: .9rem; border-radius: 50%; background: var(--alerta-texto); color: var(--superficie); font-size: .6rem; font-weight: 900; }
 	.btn-icono { display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border: 1px solid var(--borde); border-radius: .65rem; background: transparent; color: var(--texto-suave); font-size: .95rem; cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease; }
 	.btn-icono:hover { background: var(--primario-tenue); border-color: var(--borde-fuerte); color: var(--primario-texto); }
 	.btn-icono:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 
 	/* La barra flotante vive en BarraLotes.svelte. */
-
-
-	.lote-check { display: flex; align-items: center; gap: .35rem; padding: 0 .3rem; color: var(--barra-lotes-tecla-texto); font-size: .66rem; font-weight: 700; cursor: pointer; }
-	.lote-check input { accent-color: var(--foco); }
 
 
 

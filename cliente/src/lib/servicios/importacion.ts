@@ -37,6 +37,8 @@ export interface FilaServicio {
 	modalidadCobranza?: string | null;
 	grupo?: string | null;
 	tipoGestionFacturacion?: string | null;
+	/** Mails de cobranza separados por `;`; opcional al crear el servicio. */
+	emails?: string | null;
 }
 
 export interface FilaCobranza {
@@ -202,6 +204,19 @@ function normalizarClave(valor: string): string {
 		.toLowerCase()
 		.trim()
 		.replace(/\s+/g, ' ');
+}
+
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Lee una celda de mails separados por `;`, coma o salto de línea. */
+export function leerEmailsPlanilla(valor: string): { emails: string[]; invalidos: string[] } {
+	const emails = [...new Set(
+		valor
+			.split(/[,;\n]/)
+			.map((email) => email.trim().toLowerCase())
+			.filter(Boolean)
+	)];
+	return { emails, invalidos: emails.filter((email) => !EMAIL_VALIDO.test(email)) };
 }
 
 /** Convierte un serial de Excel (días desde 1899-12-30) a `YYYY-MM-DD`. */
@@ -449,29 +464,67 @@ export interface ResultadoServiciosFaltantes {
 	errores: { fila: number; mensaje: string }[];
 }
 
-/** Descarga una planilla editable para completar los servicios faltantes de Cobranza. */
-export function descargarPlantillaServiciosFaltantes(
+/** Libro editable para completar los servicios faltantes de Cobranza. */
+export function construirLibroPlantillaServiciosFaltantes(
 	servicios: string[],
 	catalogos: CatalogoPlantillaServicios[]
-): void {
+): XLSX.WorkBook {
 	const filas = servicios.map((contacto, indice) => ({
 		ID: indice + 1,
 		'Servicio / contacto': contacto,
-		'RUT / CI': '',
-		'Tipo numeración': '',
+		'Mails de cobranza': '',
+		'Número RUT / CI': '',
+		'Tipo de documento': '',
 		'Grupo': '',
 		'Tipo de gestión': '',
 		'Tipo de cliente': '',
 		'Modalidad de cobranza': '',
 		'Gestión de facturación': ''
 	}));
-	const referencias = catalogos.flatMap((catalogo) =>
-		catalogo.valores.map((valor) => ({ Catálogo: catalogo.nombre, Valor: valor }))
-	);
+	const referencias = [
+		// El tipo de documento es un catálogo fijo del sistema, no de la base.
+		...TIPOS_NUMERACION_SERVICIO.map((valor) => ({ Catálogo: 'Tipo de documento', Valor: valor })),
+		...catalogos.flatMap((catalogo) =>
+			catalogo.valores.map((valor) => ({ Catálogo: catalogo.nombre, Valor: valor }))
+		)
+	];
+	const hojaServicios = XLSX.utils.json_to_sheet(filas);
+	hojaServicios['!cols'] = [
+		{ wch: 6 },
+		{ wch: 40 },
+		{ wch: 52 },
+		{ wch: 16 },
+		{ wch: 18 },
+		{ wch: 20 },
+		{ wch: 20 },
+		{ wch: 24 },
+		{ wch: 22 },
+		{ wch: 22 }
+	];
+	const instrucciones = [
+		['Planilla de servicios faltantes — cobranza'],
+		[''],
+		['1. Completá una fila por cada servicio listado; no cambies la columna ID.'],
+		['2. La columna "Mails de cobranza" es opcional.'],
+		['3. Separá varios mails con punto y coma (;). También se aceptan comas y saltos de línea.'],
+		['4. En "Número RUT / CI" va el número; en "Tipo de documento" elegí RUT, CEDULA u OTROS.'],
+		['5. Si un mail tiene formato inválido, la importación se rechaza completa.'],
+		['6. Los mails se guardan con destino Cobranza al crear el servicio.'],
+		['7. Si el servicio no tiene número, dejá vacíos "Número RUT / CI" y "Tipo de documento": queda como SIN_NUMERACION.']
+	];
 	const libro = XLSX.utils.book_new();
-	XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Servicios a crear');
+	XLSX.utils.book_append_sheet(libro, hojaServicios, 'Servicios a crear');
 	XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(referencias), 'Catálogos');
-	XLSX.writeFile(libro, 'servicios-faltantes-cobranza.xlsx');
+	XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(instrucciones), 'Instrucciones');
+	return libro;
+}
+
+/** Descarga una planilla editable para completar los servicios faltantes de Cobranza. */
+export function descargarPlantillaServiciosFaltantes(
+	servicios: string[],
+	catalogos: CatalogoPlantillaServicios[]
+): void {
+	XLSX.writeFile(construirLibroPlantillaServiciosFaltantes(servicios, catalogos), 'servicios-faltantes-cobranza.xlsx');
 }
 
 /** Encabezados del reporte de Zureo Go, en la fila 5 del archivo. */
@@ -551,8 +604,27 @@ export async function leerServiciosFaltantesDesdeExcel(archivo: File): Promise<R
 		const filaExcel = indice + 2;
 		const id = obtener(cruda, ['id']);
 		const contacto = obtener(cruda, ['servicio / contacto', 'servicio', 'contacto']);
-		const numeracion = obtener(cruda, ['rut / ci', 'rut/ci', 'rut', 'ci']);
-		const tipo = obtener(cruda, ['tipo numeracion', 'tipo numeración']);
+		const emailsCelda = obtener(cruda, ['mails de cobranza', 'mails', 'emails', 'correos']);
+		const { emails, invalidos } = leerEmailsPlanilla(emailsCelda);
+		const numeracion = obtener(cruda, [
+			'numero rut / ci',
+			'numero rut/ci',
+			'nro rut / ci',
+			'nro rut/ci',
+			'numero rut',
+			'numero ci',
+			'rut / ci',
+			'rut/ci',
+			'rut',
+			'ci'
+		]);
+		const tipo = obtener(cruda, [
+			'tipo de documento',
+			'tipo documento',
+			'tipo doc',
+			'tipo numeracion',
+			'tipo numeración'
+		]);
 		const tipoGestion = obtener(cruda, ['tipo de gestion', 'tipo de gestión', 'gestion']);
 		const tipoCliente = obtener(cruda, ['tipo de cliente', 'cliente']);
 		const modalidadCobranza = obtener(cruda, ['modalidad de cobranza', 'cobranza']);
@@ -561,8 +633,8 @@ export async function leerServiciosFaltantesDesdeExcel(archivo: File): Promise<R
 		const campos = [
 			['ID', id],
 			['Servicio / contacto', contacto],
-			['RUT / CI', numeracion],
-			['Tipo numeración', tipo],
+			['Número RUT / CI', numeracion],
+			['Tipo de documento', tipo],
 			['Grupo', grupo],
 			['Tipo de gestión', tipoGestion],
 			['Tipo de cliente', tipoCliente],
@@ -573,9 +645,22 @@ export async function leerServiciosFaltantesDesdeExcel(archivo: File): Promise<R
 			if (!valor) errores.push({ fila: filaExcel, mensaje: `Falta completar "${nombre}"` });
 		}
 		if (tipo && !['RUT', 'CEDULA', 'OTROS'].includes(tipo.toUpperCase())) {
-			errores.push({ fila: filaExcel, mensaje: `Tipo numeración inválido: ${tipo}` });
+			errores.push({ fila: filaExcel, mensaje: `Tipo de documento inválido: ${tipo}` });
 		}
-		filas.push({ contacto, numeracion, tipo, tipoGestion, tipoCliente, modalidadCobranza, grupo, tipoGestionFacturacion });
+		if (invalidos.length > 0) {
+			errores.push({ fila: filaExcel, mensaje: `Email inválido: ${invalidos.join(', ')}` });
+		}
+		filas.push({
+			contacto,
+			numeracion,
+			tipo,
+			tipoGestion,
+			tipoCliente,
+			modalidadCobranza,
+			grupo,
+			tipoGestionFacturacion,
+			emails: emails.length > 0 ? emails.join('; ') : null
+		});
 	});
 
 	if (filas.length === 0) throw new Error('La planilla auxiliar no contiene servicios para crear');

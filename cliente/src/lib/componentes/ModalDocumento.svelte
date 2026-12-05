@@ -53,6 +53,8 @@
 			entidadTipo: 'FACTURA' | 'COMPROBANTE' | 'ORDEN_COMPRA' | 'SERVICIO';
 			entidadId: number;
 			periodo?: string | null;
+			mostrarEnvioPorCorreo?: boolean;
+			onCambio?: () => void;
 		};
 		/** La plantilla no maneja fecha: la define el envío al Facturador. */
 		mostrarFecha?: boolean;

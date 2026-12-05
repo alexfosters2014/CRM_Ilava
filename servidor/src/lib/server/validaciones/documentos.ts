@@ -22,6 +22,10 @@ export const subirDocumentoSchema = z.object({
 	reemplazaA: z.coerce.number().int().positive().nullish()
 });
 
+export const actualizarEnvioDocumentoSchema = z.object({
+	enviarPorCorreo: z.boolean()
+});
+
 export const listarDocumentosQuerySchema = z.object({
 	modulo: z.enum(MODULOS_DOCUMENTO),
 	entidadTipo: z.enum(ENTIDADES_DOCUMENTO),

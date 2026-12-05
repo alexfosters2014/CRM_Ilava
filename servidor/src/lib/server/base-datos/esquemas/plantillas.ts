@@ -1,4 +1,5 @@
 import {
+	boolean,
 	date,
 	index,
 	integer,
@@ -55,6 +56,8 @@ export const plantillas = pgTable(
 		detalleAuxiliar: text('detalle_auxiliar'),
 		uteVencimiento: date('ute_vencimiento'),
 		informacionAdicional: text('informacion_adicional'),
+		/** La factura generada exige al menos un adjunto manual marcado. */
+		llevaAdjuntos: boolean('lleva_adjuntos').notNull().default(false),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
 		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
 		// Borrado lógico: la plantilla deja de listarse pero la fila se conserva

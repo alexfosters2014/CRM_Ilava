@@ -13,7 +13,8 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async () => {
 	const facturacion = await configuracionRepositorio.obtenerConfiguracionFacturacion();
-	return json(facturacion);
+	const cuentasCorreoActivas = await configuracionRepositorio.listarCuentasCorreoActivas();
+	return json({ ...facturacion, cuentasCorreoActivas });
 };
 
 export const PUT: RequestHandler = async ({ request }) => {

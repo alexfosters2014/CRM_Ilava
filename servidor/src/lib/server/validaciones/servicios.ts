@@ -18,7 +18,9 @@ export const filaServicioSchema = z.object({
 	tipoCliente: textoLimpio.nullish(),
 	modalidadCobranza: textoLimpio.nullish(),
 	grupo: textoLimpio.nullish(),
-	tipoGestionFacturacion: textoLimpio.nullish()
+	tipoGestionFacturacion: textoLimpio.nullish(),
+	/** Mails de cobranza separados por `;`; opcional al crear el servicio. */
+	emails: textoLimpio.max(2000).nullish()
 });
 
 export const importacionServiciosSchema = z.object({

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type {
 	EntidadDocumento,
-	ModuloDocumento
+	ModuloDocumento,
+	OrigenDocumento
 } from '../base-datos/esquemas/documentos.ts';
 import type { ClienteDrive } from '../drive/cliente.ts';
 import type { DriveConexion } from '../repositorios/drive.ts';
@@ -89,6 +90,10 @@ export interface DatosSubida {
 	periodo?: string | null;
 	usuarioId: string;
 	reemplazaA?: number | null;
+	/** Se adjunta en el correo de la factura. */
+	enviarPorCorreo?: boolean;
+	/** MANUAL para subidas del usuario; CAPTURA para el PDF archivado por Zureo. */
+	origen?: OrigenDocumento;
 }
 
 export interface DependenciasSubida {
@@ -324,6 +329,8 @@ export async function subirDocumento(
 		sha256,
 		version,
 		reemplazaA,
+		enviarPorCorreo: datos.enviarPorCorreo ?? false,
+		origen: datos.origen ?? 'MANUAL',
 		creadoPor: datos.usuarioId
 	};
 

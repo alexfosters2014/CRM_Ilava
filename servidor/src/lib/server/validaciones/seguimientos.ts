@@ -119,6 +119,8 @@ export const crearSeguimientoSchema = z.object({
 	motivo: textoOpcional,
 	estado: z.enum(ESTADOS_SEGUIMIENTO).default('EN_SEGUIMIENTO'),
 	prioridad: z.enum(PRIORIDADES_SEGUIMIENTO).default('NORMAL'),
+	/** Asigna el caso al área TODOS (visible para esa área) sin cambiar el responsable. */
+	areaTodos: z.boolean().default(false),
 	responsableUsuarioId: z.string().trim().min(1).max(64).optional(),
 	canalPreferido: z.enum(CANALES_AVANCE).nullable().optional(),
 	telefonoWhatsapp: telefonoWhatsappSchema,

@@ -1,8 +1,10 @@
 import { asc, eq } from 'drizzle-orm';
+import { cifrarCredencial, descifrarCredencial } from '../autenticacion/cifrado.ts';
 import {
 	articulos,
 	configuracionFacturacion,
 	configuracionVisual,
+	cuentasCorreo,
 	db,
 	gruposCobranza,
 	gruposFacturacion,
@@ -29,6 +31,8 @@ export interface ValorCatalogo {
 	nombre: string;
 	activo: boolean;
 	abreviatura?: string | null;
+	/** Abreviatura(s) del Diario de ventas de Zureo (separadas por coma). */
+	abreviaturaZureo?: string | null;
 	descripcion?: string;
 	monedaId?: number | null;
 	moneda?: string | null;
@@ -86,6 +90,7 @@ export async function listarCatalogosAdmin(): Promise<CatalogosAdmin> {
 					id: tiposComprobantes.id,
 					nombre: tiposComprobantes.nombre,
 					abreviatura: tiposComprobantes.abreviatura,
+					abreviaturaZureo: tiposComprobantes.abreviaturaZureo,
 					activo: tiposComprobantes.activo
 				})
 				.from(tiposComprobantes)
@@ -151,6 +156,7 @@ interface DatosValor {
 	codigo?: string;
 	descripcion?: string;
 	abreviatura?: string | null;
+	abreviaturaZureo?: string | null;
 	monedaId?: number | null;
 	activo?: boolean;
 }
@@ -161,7 +167,8 @@ export async function crearValorCatalogo(catalogo: CatalogoAdmin, datos: DatosVa
 		case 'tipos-comprobantes':
 			await db.insert(tiposComprobantes).values({
 				nombre: datos.nombre!,
-				abreviatura: datos.abreviatura ?? null
+				abreviatura: datos.abreviatura ?? null,
+				abreviaturaZureo: datos.abreviaturaZureo ?? null
 			});
 			return;
 		case 'tipos-precios': {
@@ -209,6 +216,9 @@ export async function actualizarValorCatalogo(
 				.set({
 					...(datos.nombre !== undefined ? { nombre: datos.nombre } : {}),
 					...(datos.abreviatura !== undefined ? { abreviatura: datos.abreviatura } : {}),
+					...(datos.abreviaturaZureo !== undefined
+						? { abreviaturaZureo: datos.abreviaturaZureo }
+						: {}),
 					...(datos.activo !== undefined ? { activo: datos.activo } : {})
 				})
 				.where(eq(tiposComprobantes.id, id))
@@ -408,6 +418,14 @@ export interface ConfiguracionFacturacion {
 	periodo: string | null;
 	/** Fecha general que se aplica a las facturas del envío (`YYYY-MM-DD`). */
 	fechaGeneral: string | null;
+	// --- Accesos Zureo (Fase 2) ---
+	zureoUrl: string | null;
+	zureoRut: string | null;
+	zureoUsuario: string | null;
+	/** true si hay contraseña guardada (la contraseña nunca se devuelve). */
+	zureoPasswordConfigurada: boolean;
+	/** Cuenta SMTP para el envío selectivo de comprobantes. */
+	correoCuentaId: number | null;
 }
 
 const SERIE_POR_DEFECTO = 'A';
@@ -418,7 +436,12 @@ export async function obtenerConfiguracionFacturacion(): Promise<ConfiguracionFa
 		.select({
 			serie: configuracionFacturacion.serie,
 			periodo: configuracionFacturacion.periodo,
-			fechaGeneral: configuracionFacturacion.fechaGeneral
+			fechaGeneral: configuracionFacturacion.fechaGeneral,
+			zureoUrl: configuracionFacturacion.zureoUrl,
+			zureoRut: configuracionFacturacion.zureoRut,
+			zureoUsuario: configuracionFacturacion.zureoUsuario,
+			zureoPasswordCifrada: configuracionFacturacion.zureoPasswordCifrada,
+			correoCuentaId: configuracionFacturacion.correoCuentaId
 		})
 		.from(configuracionFacturacion)
 		.where(eq(configuracionFacturacion.id, 1))
@@ -427,20 +450,37 @@ export async function obtenerConfiguracionFacturacion(): Promise<ConfiguracionFa
 	return {
 		serie: fila?.serie ?? SERIE_POR_DEFECTO,
 		periodo: fila?.periodo ?? null,
-		fechaGeneral: fila?.fechaGeneral ?? null
+		fechaGeneral: fila?.fechaGeneral ?? null,
+		zureoUrl: fila?.zureoUrl ?? null,
+		zureoRut: fila?.zureoRut ?? null,
+		zureoUsuario: fila?.zureoUsuario ?? null,
+		zureoPasswordConfigurada: Boolean(fila?.zureoPasswordCifrada),
+		correoCuentaId: fila?.correoCuentaId ?? null
 	};
 }
 
 export async function actualizarConfiguracionFacturacion(
-	datos: Partial<ConfiguracionFacturacion>
+	datos: Partial<ConfiguracionFacturacion & { zureoPassword?: string | null }>
 ): Promise<void> {
+	// La contraseña llega en claro SOLO al guardar y se cifra con AES-256-GCM.
+	// `null` la borra; `undefined` la deja como estaba.
+	let zureoPasswordCifrada: string | null | undefined;
+	if (datos.zureoPassword !== undefined) {
+		zureoPasswordCifrada = datos.zureoPassword ? cifrarCredencial(datos.zureoPassword) : null;
+	}
+
 	await db
 		.insert(configuracionFacturacion)
 		.values({
 			id: 1,
 			serie: datos.serie ?? SERIE_POR_DEFECTO,
 			periodo: datos.periodo ?? null,
-			fechaGeneral: datos.fechaGeneral ?? null
+			fechaGeneral: datos.fechaGeneral ?? null,
+			zureoUrl: datos.zureoUrl ?? null,
+			zureoRut: datos.zureoRut ?? null,
+			zureoUsuario: datos.zureoUsuario ?? null,
+			zureoPasswordCifrada: zureoPasswordCifrada ?? null,
+			correoCuentaId: datos.correoCuentaId ?? null
 		})
 		.onConflictDoUpdate({
 			target: configuracionFacturacion.id,
@@ -448,9 +488,60 @@ export async function actualizarConfiguracionFacturacion(
 				...(datos.serie !== undefined ? { serie: datos.serie } : {}),
 				...(datos.periodo !== undefined ? { periodo: datos.periodo } : {}),
 				...(datos.fechaGeneral !== undefined ? { fechaGeneral: datos.fechaGeneral } : {}),
+				...(datos.zureoUrl !== undefined ? { zureoUrl: datos.zureoUrl } : {}),
+				...(datos.zureoRut !== undefined ? { zureoRut: datos.zureoRut } : {}),
+				...(datos.zureoUsuario !== undefined ? { zureoUsuario: datos.zureoUsuario } : {}),
+				...(zureoPasswordCifrada !== undefined ? { zureoPasswordCifrada } : {}),
+				...(datos.correoCuentaId !== undefined ? { correoCuentaId: datos.correoCuentaId } : {}),
 				actualizadoEn: new Date()
 			}
 		});
+}
+
+/** Cuentas SMTP activas, para elegir la del envío de comprobantes. */
+export async function listarCuentasCorreoActivas(): Promise<
+	{ id: number; nombre: string; email: string }[]
+> {
+	const filas = await db
+		.select({ id: cuentasCorreo.id, nombre: cuentasCorreo.nombre, email: cuentasCorreo.email })
+		.from(cuentasCorreo)
+		.where(eq(cuentasCorreo.activo, true))
+		.orderBy(asc(cuentasCorreo.nombre));
+	return filas;
+}
+
+/**
+ * Accesos Zureo completos, con la contraseña descifrada. SOLO para el
+ * servidor: el job runner la entrega al worker por variables de entorno o
+ * archivo 0600. Nunca debe usarse en una respuesta al navegador.
+ */
+export async function obtenerAccesosZureo(): Promise<{
+	url: string;
+	rut: string;
+	usuario: string;
+	password: string;
+} | null> {
+	const [fila] = await db
+		.select({
+			zureoUrl: configuracionFacturacion.zureoUrl,
+			zureoRut: configuracionFacturacion.zureoRut,
+			zureoUsuario: configuracionFacturacion.zureoUsuario,
+			zureoPasswordCifrada: configuracionFacturacion.zureoPasswordCifrada
+		})
+		.from(configuracionFacturacion)
+		.where(eq(configuracionFacturacion.id, 1))
+		.limit(1);
+
+	if (!fila?.zureoUrl || !fila?.zureoRut || !fila?.zureoUsuario || !fila?.zureoPasswordCifrada) {
+		return null;
+	}
+
+	return {
+		url: fila.zureoUrl,
+		rut: fila.zureoRut,
+		usuario: fila.zureoUsuario,
+		password: descifrarCredencial(fila.zureoPasswordCifrada)
+	};
 }
 
 export { APARIENCIA_POR_DEFECTO, SERIE_POR_DEFECTO };

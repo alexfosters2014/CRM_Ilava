@@ -11,6 +11,27 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/areas/[id]/restaurar": [
     "configuracion.usuarios",
   ],
+  "/api/captura/activo": [
+    "captura",
+  ],
+  "/api/captura/emisiones/[id]/facturas": [
+    "captura",
+  ],
+  "/api/captura/lotes": [
+    "captura",
+  ],
+  "/api/captura/lotes/[id]": [
+    "captura",
+  ],
+  "/api/captura/lotes/[id]/filas/[filaId]/manual": [
+    "captura",
+  ],
+  "/api/captura/lotes/[id]/iniciar": [
+    "captura",
+  ],
+  "/api/captura/lotes/[id]/intercambiar": [
+    "captura",
+  ],
   "/api/catalogos": [
     "cobranza",
     "multifacturador",
@@ -157,6 +178,10 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
     "multifacturador",
   ],
   "/api/documentos/[id]/google": [
+    "cobranza",
+    "multifacturador",
+  ],
+  "/api/documentos/conteo": [
     "cobranza",
     "multifacturador",
   ],

@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import {
 	articulos,
 	db,
+	emisionFacturas,
+	emisiones,
 	facturas,
 	facturaLineas,
 	gruposFacturacion,
@@ -17,6 +19,10 @@ import {
 	tiposPrecios
 } from '../base-datos/index.ts';
 import { resolverArticulo, ErrorArticuloInexistente } from '../servicios/articulos.ts';
+import {
+	facturasSinAdjuntoObligatorio,
+	mensajeAdjuntosObligatorios
+} from '../servicios/adjuntos-facturas.ts';
 import {
 	sustituirVariables,
 	variablesFaltantes,
@@ -67,6 +73,7 @@ export interface FacturaListado {
 	idCliente: number | null;
 	fecha: string | null;
 	estado: string;
+	llevaAdjuntos: boolean;
 	motivoPendiente: string | null;
 	facturadoEn: string | null;
 	facturadoPor: string | null;
@@ -180,6 +187,7 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 		idCliente: fila.idCliente,
 		fecha: fila.fecha,
 		estado: fila.estado,
+		llevaAdjuntos: fila.llevaAdjuntos,
 		motivoPendiente: fila.motivoPendiente,
 		facturadoEn: fila.facturadoEn ? fila.facturadoEn.toISOString() : null,
 		facturadoPor: fila.facturadoPor,
@@ -227,6 +235,7 @@ export async function crearDesdePlantillas(
 				tipoPrecio: tiposPrecios.nombre,
 				idCliente: plantillas.idCliente,
 				serie: plantillas.serie,
+				llevaAdjuntos: plantillas.llevaAdjuntos,
 				comentarioGeneral: plantillas.comentarioGeneral,
 				idCompra: plantillas.idCompra,
 				detalleAuxiliar: plantillas.detalleAuxiliar,
@@ -305,6 +314,7 @@ export async function crearDesdePlantillas(
 					idCliente: cabecera.idCliente,
 					fecha,
 					serie: cabecera.serie,
+					llevaAdjuntos: cabecera.llevaAdjuntos,
 					comentarioGeneral: cabecera.comentarioGeneral,
 					idCompra: cabecera.idCompra,
 					detalleAuxiliar: cabecera.detalleAuxiliar,
@@ -563,6 +573,11 @@ export async function cambiarEstado(
 		return;
 	}
 
+	const sinAdjunto = await facturasSinAdjuntoObligatorio([id]);
+	if (sinAdjunto.length > 0) {
+		throw new ErrorFactura(mensajeAdjuntosObligatorios(sinAdjunto));
+	}
+
 	// La fecha global se carga al enviar al Facturador y se puede editar ahí; si
 	// por algún motivo falta, se exige en el pasaje a Bandeja.
 	const fecha = cambio.fecha ?? factura.fecha;
@@ -677,6 +692,9 @@ export async function devolverAFacturador(ids: number[]): Promise<number> {
 /**
  * Marca como FACTURADO las facturas exportadas. Solo aplica a las que están en
  * BANDEJA, así la operación es idempotente y no toca estados posteriores.
+ *
+ * Fase 2: en la MISMA transacción crea la `emision` con esas facturas — es la
+ * que fija el alcance de la captura posterior y aparece en la cola.
  */
 export async function marcarFacturadas(
 	ids: number[],
@@ -684,23 +702,47 @@ export async function marcarFacturadas(
 ): Promise<number> {
 	if (ids.length === 0) return 0;
 
-	const ahora = new Date();
-	const marcadas = await db
-		.update(facturas)
-		.set({
-			estado: 'FACTURADO',
-			motivoPendiente: null,
-			facturadoEn: ahora,
-			facturadoPor: canal,
-			facturadoVisto: false,
-			actualizadoEn: ahora
-		})
-		.where(
-			and(inArray(facturas.id, ids), eq(facturas.estado, 'BANDEJA'), isNull(facturas.eliminadoEn))
-		)
-		.returning({ id: facturas.id });
+	const sinAdjunto = await facturasSinAdjuntoObligatorio(ids);
+	if (sinAdjunto.length > 0) {
+		throw new ErrorFactura(mensajeAdjuntosObligatorios(sinAdjunto));
+	}
 
-	return marcadas.length;
+	const ahora = new Date();
+
+	return db.transaction(async (tx) => {
+		const marcadas = await tx
+			.update(facturas)
+			.set({
+				estado: 'FACTURADO',
+				motivoPendiente: null,
+				facturadoEn: ahora,
+				facturadoPor: canal,
+				facturadoVisto: false,
+				actualizadoEn: ahora
+			})
+			.where(
+				and(inArray(facturas.id, ids), eq(facturas.estado, 'BANDEJA'), isNull(facturas.eliminadoEn))
+			)
+			.returning({ id: facturas.id });
+
+		if (marcadas.length === 0) return 0;
+
+		// La emisión nace acá: define qué facturas (y en qué orden) salieron.
+		const [emision] = await tx
+			.insert(emisiones)
+			.values({ cantidad: marcadas.length, via: canal })
+			.returning({ id: emisiones.id });
+
+		await tx.insert(emisionFacturas).values(
+			marcadas.map((fila, indice) => ({
+				emisionId: emision.id,
+				facturaId: fila.id,
+				orden: indice + 1
+			}))
+		);
+
+		return marcadas.length;
+	});
 }
 
 /**

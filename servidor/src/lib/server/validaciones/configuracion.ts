@@ -34,6 +34,8 @@ export const nuevoValorSchema = z.object({
 	codigo: z.string().trim().min(1).max(30).optional(),
 	descripcion: z.string().trim().min(1).max(180).optional(),
 	abreviatura: z.string().trim().max(8).nullish(),
+	// Abreviatura(s) del Diario de ventas de Zureo (una o varias separadas por coma).
+	abreviaturaZureo: z.string().trim().max(120).nullish(),
 	monedaId: z.number().int().positive().nullish()
 });
 
@@ -71,6 +73,8 @@ export type Apariencia = z.infer<typeof aparienciaSchema>;
 /**
  * Parámetros de facturación. Se pueden guardar por separado: Configuración
  * envía solo la serie y el Facturador solo el período y la fecha general.
+ * Los accesos Zureo (Fase 2) viajan en el mismo PUT: `zureoPassword` solo
+ * para SETEAR (nunca se devuelve); `null` la borra y ausente la deja igual.
  */
 export const configuracionFacturacionSchema = z
 	.object({
@@ -89,7 +93,19 @@ export const configuracionFacturacionSchema = z
 			.string()
 			.trim()
 			.regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato YYYY-MM-DD')
-			.nullish()
+			.nullish(),
+		zureoUrl: z.string().trim().max(200, 'La URL admite hasta 200 caracteres').nullish(),
+		zureoRut: z.string().trim().max(30, 'El RUT admite hasta 30 caracteres').nullish(),
+		zureoUsuario: z
+			.string()
+			.trim()
+			.max(120, 'El usuario admite hasta 120 caracteres')
+			.nullish(),
+		zureoPassword: z
+			.string()
+			.max(100, 'La contraseña admite hasta 100 caracteres')
+			.nullish(),
+		correoCuentaId: z.number().int().positive('La cuenta de correo es inválida').nullish()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para guardar');
 

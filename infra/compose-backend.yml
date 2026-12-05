@@ -59,11 +59,16 @@ services:
 
       # --- WhatsApp (Baileys) ---
       WHATSAPP_AUTH_DIR: /app/.whatsapp-auth
+      # --- Captura Zureo (Fase 2) ---
+      # Directorio compartido con el contenedor worker.
+      ZUREO_TRABAJO_DIR: /app/trabajo-zureo
     volumes:
       # Datos de PostgreSQL: sobreviven a recrear el contenedor.
       - crm-pgdata:/var/lib/postgresql/data
       # Credenciales de la sesion de WhatsApp: equivalen a la cuenta.
       - crm-wa-auth:/app/.whatsapp-auth
+      # Pedidos y resultados de captura Zureo (compartido con el worker).
+      - crm-trabajo:/app/trabajo-zureo
     networks:
       - crm-net
     ports:
@@ -78,6 +83,22 @@ services:
       retries: 12
       start_period: 30s
 
+  # Worker de captura Zureo: Python + Playwright + Chromium en su propio
+  # contenedor. Vigila el volumen compartido y procesa cada lote pendiente.
+  worker:
+    build:
+      context: ../worker-zureo
+    image: crm-worker-zureo
+    container_name: crm-worker-zureo
+    environment:
+      ZUREO_TRABAJO_DIR: /trabajo
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - crm-trabajo:/trabajo
+    networks:
+      - crm-net
+    restart: unless-stopped
+
 networks:
   # La crea scripts/levantar.ps1 (o `docker network create crm-net`).
   crm-net:
@@ -89,3 +110,5 @@ volumes:
     name: crm-pgdata
   crm-wa-auth:
     name: crm-wa-auth
+  crm-trabajo:
+    name: crm-trabajo

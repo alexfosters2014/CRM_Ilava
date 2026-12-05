@@ -203,3 +203,30 @@ export type {
 	EntidadDocumento,
 	EstadoDocumento
 } from './documentos.ts';
+
+// Captura de emisión (Fase 2): emisiones, lotes y filas del diario matcheadas.
+export {
+	emisiones,
+	emisionFacturas,
+	lotesCaptura,
+	loteCapturaFilas,
+	VIAS_EMISION,
+	ESTADOS_LOTE_CAPTURA,
+	MATCH_TIPOS,
+	ESTADOS_DESCARGA,
+	ESTADOS_ENVIO_CAPTURA
+} from './captura.ts';
+export type {
+	Emision,
+	EmisionNueva,
+	EmisionFactura,
+	LoteCaptura,
+	LoteCapturaNueva,
+	LoteCapturaFila,
+	LoteCapturaFilaNueva,
+	ViaEmision,
+	EstadoLoteCaptura,
+	MatchTipo,
+	EstadoDescarga,
+	EstadoEnvioCaptura
+} from './captura.ts';

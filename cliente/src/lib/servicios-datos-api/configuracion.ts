@@ -19,6 +19,8 @@ export interface ValorCatalogo {
 	nombre: string;
 	activo: boolean;
 	abreviatura?: string | null;
+	/** Abreviatura(s) del Diario de ventas de Zureo (separadas por coma). */
+	abreviaturaZureo?: string | null;
 	descripcion?: string;
 	monedaId?: number | null;
 	moneda?: string | null;
@@ -67,12 +69,28 @@ export interface Configuracion {
 	facturacion: ConfiguracionFacturacion;
 }
 
+export interface CuentaCorreoActiva {
+	id: number;
+	nombre: string;
+	email: string;
+}
+
 export interface ConfiguracionFacturacion {
 	serie: string;
 	/** Período en proceso (`YYYY-MM`), configurado en el Facturador. */
 	periodo: string | null;
 	/** Fecha general del envío (`YYYY-MM-DD`). */
 	fechaGeneral: string | null;
+	// --- Accesos Zureo (Fase 2) ---
+	zureoUrl: string | null;
+	zureoRut: string | null;
+	zureoUsuario: string | null;
+	/** true si ya hay contraseña guardada (la contraseña nunca se devuelve). */
+	zureoPasswordConfigurada: boolean;
+	/** Cuenta SMTP para el envío selectivo de comprobantes. */
+	correoCuentaId: number | null;
+	/** Cuentas SMTP activas para el selector (solo en el GET). */
+	cuentasCorreoActivas?: CuentaCorreoActiva[];
 }
 
 async function leerError(res: Response, respaldo: string): Promise<string> {
@@ -96,6 +114,7 @@ export async function crearValorCatalogo(
 		codigo?: string;
 		descripcion?: string;
 		abreviatura?: string | null;
+		abreviaturaZureo?: string | null;
 		monedaId?: number | null;
 	}
 ): Promise<void> {
@@ -116,6 +135,7 @@ export async function actualizarValorCatalogo(
 		codigo?: string;
 		descripcion?: string;
 		abreviatura?: string | null;
+		abreviaturaZureo?: string | null;
 		monedaId?: number | null;
 		activo?: boolean;
 	}
@@ -199,7 +219,7 @@ export async function guardarApariencia(datos: Apariencia): Promise<void> {
 }
 
 export async function guardarConfiguracionFacturacion(
-	datos: Partial<ConfiguracionFacturacion>
+	datos: Partial<ConfiguracionFacturacion & { zureoPassword?: string | null }>
 ): Promise<ConfiguracionFacturacion> {
 	const res = await fetch('/api/configuracion/facturacion', {
 		method: 'PUT',

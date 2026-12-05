@@ -37,6 +37,7 @@ export interface PlantillaListado {
 	detalleAuxiliar: string | null;
 	uteVencimiento: string | null;
 	informacionAdicional: string | null;
+	llevaAdjuntos: boolean;
 	lineas: LineaPlantilla[];
 }
 
@@ -150,6 +151,7 @@ export async function actualizarPlantilla(
 		detalleAuxiliar?: string | null;
 		uteVencimiento?: string | null;
 		informacionAdicional?: string | null;
+		llevaAdjuntos?: boolean;
 	}
 ): Promise<void> {
 	const res = await fetch(`/api/plantillas/${id}`, {

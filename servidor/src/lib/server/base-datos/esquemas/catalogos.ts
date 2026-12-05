@@ -11,6 +11,9 @@ export const tiposComprobantes = pgTable('tipos_comprobantes', {
 	nombre: varchar('nombre', { length: 120 }).notNull().unique(),
 	// Abreviatura para los chips de la tabla (máximo 8 caracteres).
 	abreviatura: varchar('abreviatura', { length: 8 }),
+	// Abreviatura(s) del Diario de ventas de Zureo (captura de emisión).
+	// Puede haber más de una por tipo (e-Factura / e-Ticket), separadas por coma.
+	abreviaturaZureo: varchar('abreviatura_zureo', { length: 120 }),
 	activo: boolean('activo').notNull().default(true)
 });
 

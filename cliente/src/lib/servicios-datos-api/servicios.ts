@@ -32,6 +32,8 @@ export interface ServicioListado {
 export interface ResumenImportacionServicios {
 	filas: number;
 	creados: number;
+	/** Mails de cobranza guardados al crear los servicios. */
+	emails: number;
 	duplicados: string[];
 }
 

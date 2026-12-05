@@ -38,6 +38,7 @@
 		listarConfiguracion,
 		listarCuentasCorreo,
 		listarCuentasGmail,
+		obtenerConfiguracionFacturacion,
 		probarCuentaCorreo,
 		sincronizarCuentaGmail,
 		sincronizarTodasGmail,
@@ -502,6 +503,7 @@
 		id?: number;
 		nombre: string;
 		abreviatura: string;
+		abreviaturaZureo: string;
 		descripcion: string;
 		monedaId: string;
 	} | null>(null);
@@ -533,6 +535,30 @@
 	let serie = $state('A');
 	let serieOriginal = $state('A');
 
+	// Facturación: accesos Zureo para la captura de emisión (Fase 2).
+	let zureoUrl = $state('');
+	let zureoRut = $state('');
+	let zureoUsuario = $state('');
+	let zureoPassword = $state('');
+	let zureoPasswordConfigurada = $state(false);
+	let zureoOriginal = $state({ url: '', rut: '', usuario: '', passwordConfigurada: false });
+	let guardandoZureo = $state(false);
+	let zureoAviso = $state('');
+	let zureoError = $state('');
+
+	// Cuenta SMTP para el envío selectivo de comprobantes.
+	let correoCuentaId = $state<number | null>(null);
+	let correoCuentaOriginal = $state<number | null>(null);
+	let cuentasCorreoActivas = $state<{ id: number; nombre: string; email: string }[]>([]);
+
+	let hayCambiosZureo = $derived(
+		zureoUrl.trim() !== zureoOriginal.url ||
+			zureoRut.trim() !== zureoOriginal.rut ||
+			zureoUsuario.trim() !== zureoOriginal.usuario ||
+			zureoPassword.length > 0 ||
+			correoCuentaId !== correoCuentaOriginal
+	);
+
 	// Tema de la interfaz: por navegador, oscuro por defecto.
 	let tema = $state<Tema>('oscuro');
 
@@ -560,8 +586,8 @@
 			seccion = destino;
 			if (destino === 'correo') {
 				void cargarCorreo();
-				void cargarGmail();
 			}
+			if (destino === 'google') void cargarGmail();
 			if (destino === 'whatsapp') void cargarWhatsapp();
 		}
 
@@ -582,6 +608,21 @@
 			config = await listarConfiguracion();
 			serie = config.facturacion?.serie ?? 'A';
 			serieOriginal = serie;
+			zureoUrl = config.facturacion?.zureoUrl ?? '';
+			zureoRut = config.facturacion?.zureoRut ?? '';
+			zureoUsuario = config.facturacion?.zureoUsuario ?? '';
+			zureoPasswordConfigurada = config.facturacion?.zureoPasswordConfigurada ?? false;
+			zureoOriginal = {
+				url: zureoUrl,
+				rut: zureoRut,
+				usuario: zureoUsuario,
+				passwordConfigurada: zureoPasswordConfigurada
+			};
+			// El agregado no trae la cuenta SMTP ni las cuentas activas: se piden acá.
+			const facturacionDetalle = await obtenerConfiguracionFacturacion();
+			correoCuentaId = facturacionDetalle.correoCuentaId ?? null;
+			correoCuentaOriginal = correoCuentaId;
+			cuentasCorreoActivas = facturacionDetalle.cuentasCorreoActivas ?? [];
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -607,7 +648,7 @@
 	}
 
 	function abrirNuevo() {
-		modalValor = { modo: 'nuevo', nombre: '', abreviatura: '', descripcion: '', monedaId: '' };
+		modalValor = { modo: 'nuevo', nombre: '', abreviatura: '', abreviaturaZureo: '', descripcion: '', monedaId: '' };
 	}
 
 	function abrirEdicion(valor: ValorCatalogo) {
@@ -616,6 +657,7 @@
 			id: valor.id,
 			nombre: valor.nombre,
 			abreviatura: valor.abreviatura ?? '',
+			abreviaturaZureo: valor.abreviaturaZureo ?? '',
 			descripcion: valor.descripcion ?? '',
 			monedaId: valor.monedaId ? String(valor.monedaId) : ''
 		};
@@ -630,7 +672,12 @@
 		const nombre = modalValor.nombre.trim();
 		const datos = {
 			...(usaCodigo() ? { codigo: nombre } : { nombre }),
-			...(esComprobante() ? { abreviatura: modalValor.abreviatura.trim() || null } : {}),
+			...(esComprobante()
+				? {
+						abreviatura: modalValor.abreviatura.trim() || null,
+						abreviaturaZureo: modalValor.abreviaturaZureo.trim() || null
+					}
+				: {}),
 			...(catalogoActivo === 'articulos' ? { descripcion: modalValor.descripcion.trim() || nombre } : {}),
 			...(esPrecio() ? { monedaId: modalValor.monedaId ? Number(modalValor.monedaId) : null } : {})
 		};
@@ -850,6 +897,51 @@
 			guardando = false;
 		}
 	}
+
+	async function guardarZureo() {
+		guardandoZureo = true;
+		zureoError = '';
+		zureoAviso = '';
+		try {
+			await guardarConfiguracionFacturacion({
+				zureoUrl: zureoUrl.trim() || null,
+				zureoRut: zureoRut.trim() || null,
+				zureoUsuario: zureoUsuario.trim() || null,
+				correoCuentaId,
+				...(zureoPassword ? { zureoPassword } : {})
+			});
+			zureoOriginal = {
+				url: zureoUrl.trim(),
+				rut: zureoRut.trim(),
+				usuario: zureoUsuario.trim(),
+				passwordConfigurada: zureoPasswordConfigurada || zureoPassword.length > 0
+			};
+			correoCuentaOriginal = correoCuentaId;
+			if (zureoPassword) zureoPasswordConfigurada = true;
+			zureoPassword = '';
+			zureoAviso = 'Accesos Zureo guardados';
+		} catch (e) {
+			zureoError = (e as Error).message;
+		} finally {
+			guardandoZureo = false;
+		}
+	}
+
+	async function borrarPasswordZureo() {
+		guardandoZureo = true;
+		zureoError = '';
+		zureoAviso = '';
+		try {
+			await guardarConfiguracionFacturacion({ zureoPassword: null });
+			zureoPasswordConfigurada = false;
+			zureoPassword = '';
+			zureoAviso = 'Contraseña de Zureo eliminada';
+		} catch (e) {
+			zureoError = (e as Error).message;
+		} finally {
+			guardandoZureo = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -866,8 +958,8 @@
 					seccion = item.id;
 					if (seccion === 'correo') {
 						if (cuentasCorreo.length === 0) void cargarCorreo();
-						if (gmailCuentas.length === 0) void cargarGmail();
 					}
+					if (seccion === 'google' && gmailCuentas.length === 0) void cargarGmail();
 					if (seccion === 'whatsapp' && !whatsapp) void cargarWhatsapp();
 					if (seccion !== 'whatsapp') detenerPollingWhatsapp();
 				}}
@@ -906,7 +998,7 @@
 			<div class="cabecera-tabla" class:con-extra={esComprobante() || esPrecio() || catalogoActivo === 'articulos'}>
 				<span>Estado</span>
 				<span>{usaCodigo() ? 'Código' : 'Nombre'}</span>
-				{#if esComprobante()}<span>Abreviatura</span>{/if}
+				{#if esComprobante()}<span>Abreviaturas</span>{/if}
 				{#if esPrecio()}<span>Moneda</span>{/if}
 				{#if catalogoActivo === 'articulos'}<span>Descripción</span>{/if}
 				<span aria-hidden="true"></span>
@@ -927,7 +1019,14 @@
 						</label>
 					</span>
 					<span class="celda"><strong>{valor.nombre}</strong></span>
-					{#if esComprobante()}<span class="celda">{valor.abreviatura ?? '—'}</span>{/if}
+					{#if esComprobante()}
+						<span class="celda">
+							{valor.abreviatura ?? '—'}
+							{#if valor.abreviaturaZureo}
+								<small class="abrev-zureo">Zureo: {valor.abreviaturaZureo}</small>
+							{/if}
+						</span>
+					{/if}
 					{#if esPrecio()}<span class="celda">{valor.moneda ?? '—'}</span>{/if}
 					{#if catalogoActivo === 'articulos'}<span class="celda">{valor.descripcion ?? '—'}</span>{/if}
 					<span class="celda acciones-fila">
@@ -1205,18 +1304,81 @@
 					{guardando ? 'Guardando…' : 'Guardar serie'}
 				</button>
 			</div>
+
+			<h3 class="texto-ayuda" style="margin:1.4rem 0 0;font-weight:700">Accesos a Zureo</h3>
+			<p class="texto-ayuda">
+				Se usan en la <strong>Captura de emisión</strong> para descargar el diario de ventas y los PDFs
+				fiscales después de facturar. La contraseña se guarda <strong>cifrada</strong> y nunca se muestra.
+			</p>
+
+			<label class="campo">
+				<span>URL de la página</span>
+				<input type="url" bind:value={zureoUrl} placeholder="https://go.zureo.com" />
+			</label>
+			<label class="campo">
+				<span>RUT (código de empresa)</span>
+				<input type="text" maxlength="30" bind:value={zureoRut} placeholder="216201790016" />
+			</label>
+			<label class="campo">
+				<span>Usuario</span>
+				<input type="text" maxlength="120" bind:value={zureoUsuario} placeholder="usuario@empresa.com" />
+			</label>
+			<label class="campo">
+				<span>
+					Contraseña
+					{#if zureoPasswordConfigurada}
+						<span class="chip">ya guardada</span>
+					{/if}
+				</span>
+				<input
+					type="password"
+					autocomplete="new-password"
+					bind:value={zureoPassword}
+					placeholder={zureoPasswordConfigurada ? '●●●●●●●● (dejá en blanco para no cambiarla)' : 'Contraseña de Zureo'}
+				/>
+			</label>
+
+			<h3 class="texto-ayuda" style="margin:1.4rem 0 0;font-weight:700">Envío de comprobantes</h3>
+			<p class="texto-ayuda">
+				Cuenta SMTP con la que salen los comprobantes que no entrega la DGI directo (e-Tickets sin
+				RUT). Si no elegís ninguna, los envíos quedan pendientes con error.
+			</p>
+			<label class="campo">
+				<span>Cuenta SMTP</span>
+				<select bind:value={correoCuentaId}>
+					<option value={null}>— Sin cuenta configurada —</option>
+					{#each cuentasCorreoActivas as cuenta (cuenta.id)}
+						<option value={cuenta.id}>{cuenta.nombre} · {cuenta.email}</option>
+					{/each}
+				</select>
+			</label>
+
+			{#if zureoAviso}<div class="aviso ok">{zureoAviso}</div>{/if}
+			{#if zureoError}<div class="aviso error">{zureoError}</div>{/if}
+
+			<div class="acciones">
+				{#if hayCambiosZureo}
+					<span class="cambios-pendientes">Cambios sin guardar</span>
+				{/if}
+				{#if zureoPasswordConfigurada}
+					<button type="button" class="btn-secundario" onclick={borrarPasswordZureo} disabled={guardandoZureo}>
+						Borrar contraseña
+					</button>
+				{/if}
+				<button type="button" class="btn-primario" onclick={guardarZureo} disabled={guardandoZureo}>
+					{guardandoZureo ? 'Guardando…' : 'Guardar accesos Zureo'}
+				</button>
+			</div>
 		</div>
 
 	{:else if seccion === 'google'}
 		<PanelGoogleOAuth />
-	{:else if seccion === 'documentos'}
-		<PanelDocumentosDrive />
-	{:else if seccion === 'correo'}
+
 		<section class="gmail-panel">
 			<div class="gmail-cab">
 				<div>
 					<span class="kicker">GMAIL API · OAUTH</span>
-					<h2>Cuentas conectadas</h2>
+					<h2>Cuentas de Gmail</h2>
 					<p>
 						Se usan para enviar y leer respuestas de seguimientos y tickets. Los envíos masivos de
 						cobranza siguen por SMTP.
@@ -1244,8 +1406,8 @@
 
 			{#if !gmailConfigurado}
 				<div class="aviso-config">
-					Faltan <code>GMAIL_CLIENT_ID</code> y <code>GMAIL_CLIENT_SECRET</code>. Configurá el proyecto de
-					Google Cloud y reiniciá la API. La guía está en <strong>GMAIL-API.md</strong>.
+					Faltan las credenciales OAuth de Google. Guardalas en el paso 1 de arriba y volvé a
+					conectar Gmail. La guía está en <strong>GMAIL-API.md</strong>.
 				</div>
 			{/if}
 			{#if gmailAviso}<div class="aviso ok">{gmailAviso}</div>{/if}
@@ -1285,7 +1447,13 @@
 								{/if}
 							</div>
 							<div class="cuenta-estado">
-								<span class="chip" class:apagada={!cuenta.activo}>{cuenta.activo ? 'Conectada' : 'Desconectada'}</span>
+								<span class="chip" class:apagada={!cuenta.activo} class:alerta={cuenta.activo && Boolean(cuenta.ultimoError)}>
+									{cuenta.activo && cuenta.ultimoError
+										? 'Necesita reconectar'
+										: cuenta.activo
+											? 'Conectada'
+											: 'Desconectada'}
+								</span>
 								<span class="chip">OAuth</span>
 							</div>
 							<div class="cuenta-acciones">
@@ -1305,12 +1473,16 @@
 								>
 									{sincronizandoGmail === cuenta.id ? 'Sincronizando…' : 'Sincronizar'}
 								</button>
+								<a
+									class="btn-secundario"
+									href={urlConectarGmail('/configuracion?seccion=google')}
+								>
+									Reconectar
+								</a>
 								{#if cuenta.activo}
 									<button type="button" class="btn-secundario peligro" onclick={() => desconectarGmail(cuenta)}>
 										Desconectar
 									</button>
-								{:else}
-									<button type="button" class="btn-secundario" onclick={conectarGmail}>Reconectar</button>
 								{/if}
 							</div>
 						</article>
@@ -1319,6 +1491,9 @@
 			{/if}
 		</section>
 
+	{:else if seccion === 'documentos'}
+		<PanelDocumentosDrive />
+	{:else if seccion === 'correo'}
 		<div class="barra-herramientas">
 			<div class="subpestanas"><span>Cuentas SMTP para envíos de cobranza</span></div>
 			<div class="controles">
@@ -1642,6 +1817,15 @@
 							<span>Abreviatura (máx. 8)</span>
 							<input bind:value={modalValor.abreviatura} maxlength="8" placeholder="VTA CRED" />
 						</label>
+						<label class="campo">
+							<span>Abreviatura Zureo (Diario de ventas)</span>
+							<input
+								bind:value={modalValor.abreviaturaZureo}
+								maxlength="120"
+								placeholder="eF VCre, eT VCre"
+							/>
+							<small class="texto-ayuda">Podés cargar varias separadas por coma (eF / eT).</small>
+						</label>
 					{/if}
 
 					{#if catalogoActivo === 'articulos'}
@@ -1755,14 +1939,15 @@
 
 <style>
 	.pantalla { min-width: 0; color: var(--texto); }
-	.pestanas { display: flex; width: min(36rem, 100%); margin: 0 auto 1.1rem; padding: .22rem; border: 1px solid var(--borde); border-radius: .9rem; background: var(--superficie); box-shadow: 0 8px 20px rgba(35, 48, 110, .14); overflow-x: auto; }
-	.pestanas button { flex: 1 0 auto; border: 0; border-radius: .65rem; padding: .48rem .7rem; background: transparent; color: var(--texto); font: inherit; font-size: .74rem; font-weight: 800; cursor: pointer; white-space: nowrap; }
+	.pestanas { display: flex; flex-wrap: wrap; width: min(58rem, 100%); margin: 0 auto 1.1rem; padding: .22rem; border: 1px solid var(--borde); border-radius: .9rem; background: var(--superficie); box-shadow: 0 8px 20px rgba(35, 48, 110, .14); }
+	.pestanas button { flex: 1 1 auto; border: 0; border-radius: .65rem; padding: .48rem .7rem; background: transparent; color: var(--texto); font: inherit; font-size: .74rem; font-weight: 800; cursor: pointer; white-space: nowrap; }
 	.pestanas button.seleccionada { background: var(--primario); color: var(--texto-inverso); box-shadow: 0 8px 16px rgba(80,72,245,.25); }
 	.barra-herramientas { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; padding: .85rem 1rem; border: 1px solid var(--borde); border-radius: 1rem; background: var(--superficie-panel); }
 	.subpestanas { display: flex; flex-wrap: wrap; gap: .35rem; }
 	.subpestanas button { border: 1px solid var(--borde-suave); border-radius: 999px; padding: .35rem .7rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; }
 	.subpestanas button.seleccionada { background: var(--primario); border-color: var(--primario); color: var(--texto-inverso); }
 	.texto-ayuda { margin: 0; color: var(--texto-suave); font-size: .74rem; }
+	.abrev-zureo { display: block; color: var(--texto-suave); font-size: .72rem; margin-top: .1rem; }
 	.mensaje { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: .7rem; font-size: .74rem; }
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
@@ -1855,7 +2040,6 @@
 	.gmail-cab .modo-gmail.ok { background: var(--exito-tenue); color: var(--exito-texto); }
 	.gmail-acciones { display: flex; gap: .45rem; flex-wrap: wrap; }
 	.aviso-config { padding: .55rem .7rem; border: 1px solid var(--alerta-borde); border-radius: .6rem; background: var(--alerta-tenue); color: var(--alerta-texto); font-size: .72rem; }
-	.aviso-config code { font-size: .68rem; background: var(--alerta-tenue); padding: .05rem .25rem; border-radius: .25rem; }
 	.aviso.ok { padding: .55rem .7rem; border: 1px solid var(--exito-borde); border-radius: .6rem; background: var(--exito-tenue); color: var(--exito-texto); font-size: .72rem; }
 	.aviso.error { padding: .55rem .7rem; border: 1px solid var(--peligro-borde); border-radius: .6rem; background: var(--peligro-tenue); color: var(--peligro-texto); font-size: .72rem; }
 	.cuenta.gmail.inactiva { opacity: .72; background: var(--superficie-suave); }
@@ -1869,6 +2053,7 @@
 	.cuenta-acciones { display: flex; gap: .4rem; flex-wrap: wrap; }
 	.chip { display: inline-flex; padding: .2rem .5rem; border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .64rem; font-weight: 700; }
 	.chip.apagada { background: var(--superficie-suave); color: var(--texto-suave); }
+	.chip.alerta { background: #fef3c7; color: #92400e; }
 	.chip.ok { background: var(--exito-tenue); color: var(--exito-texto); }
 	.chip.rechazada { background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.credencial-error { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--peligro-texto) !important; }

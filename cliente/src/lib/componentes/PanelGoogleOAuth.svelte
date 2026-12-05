@@ -2,17 +2,23 @@
 	import { onMount } from 'svelte';
 	import {
 		guardarConfiguracionGoogle,
+		listarConexionesDrive,
+		listarCuentasGmail,
 		obtenerConfiguracionGoogle,
-		type ConfiguracionGoogle
+		urlConectarDrive,
+		urlConectarGmail,
+		type ConfiguracionGoogle,
+		type DriveConexionVista
 	} from '#lib/servicios-datos-api/index.ts';
 	import { formatearFechaHora } from '#lib/servicios/fechas.ts';
 
 	/**
-	 * Panel: configuración de Google OAuth.
+	 * Panel: Google (OAuth).
 	 *
-	 * Las credenciales de la app (Client ID/Secret) se guardan cifradas en la
-	 * base. El secret nunca se devuelve: después de guardarlo, el campo queda
-	 * vacío y solo se reemplaza si el admin escribe uno nuevo.
+	 * Tres pasos claros:
+	 *   1. Credenciales de la app (Client ID/Secret): solo habilitan el OAuth.
+	 *   2. Conectar la cuenta de Drive: ahí se suben los PDFs de la captura.
+	 *   3. Conectar Gmail (opcional): envíos y respuestas.
 	 */
 
 	let estado = $state<ConfiguracionGoogle | null>(null);
@@ -23,6 +29,23 @@
 	let error = $state<string | null>(null);
 	let aviso = $state<string | null>(null);
 
+	let conexionesDrive = $state<DriveConexionVista[]>([]);
+	let cuentasGmail = $state<{ email: string; activo: boolean; ultimoError: string | null }[]>([]);
+
+	// "Conectada" = activa y sin error de token. Si hay error, necesita reconectar.
+	let driveConectado = $derived(
+		conexionesDrive.some((conexion) => conexion.activo && !conexion.ultimoError)
+	);
+	let driveConError = $derived(
+		conexionesDrive.some((conexion) => conexion.activo && Boolean(conexion.ultimoError))
+	);
+	let gmailConectado = $derived(
+		cuentasGmail.some((cuenta) => cuenta.activo && !cuenta.ultimoError)
+	);
+	let gmailConError = $derived(
+		cuentasGmail.some((cuenta) => cuenta.activo && Boolean(cuenta.ultimoError))
+	);
+
 	async function cargar() {
 		cargando = true;
 		error = null;
@@ -30,6 +53,18 @@
 			estado = await obtenerConfiguracionGoogle();
 			clientId = estado.clientId ?? '';
 			clientSecret = '';
+			const [drive, gmail] = await Promise.allSettled([
+				listarConexionesDrive(),
+				listarCuentasGmail()
+			]);
+			if (drive.status === 'fulfilled') conexionesDrive = drive.value;
+			if (gmail.status === 'fulfilled') {
+				cuentasGmail = gmail.value.cuentas.map((cuenta) => ({
+					email: cuenta.email,
+					activo: cuenta.activo,
+					ultimoError: cuenta.ultimoError
+				}));
+			}
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -63,8 +98,7 @@
 			estado = await guardarConfiguracionGoogle({ clientId: id, clientSecret: secret || undefined });
 			clientId = estado.clientId ?? id;
 			clientSecret = '';
-			aviso =
-				'Credenciales guardadas. Si cambiaste de cliente OAuth, reconectá Gmail y Drive.';
+			aviso = 'Credenciales guardadas. Ahora conectá las cuentas en los pasos 2 y 3.';
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -88,14 +122,14 @@
 	<header class="cabecera">
 		<div>
 			<span class="kicker">GOOGLE CLOUD · OAUTH</span>
-			<h2>Credenciales de Google</h2>
+			<h2>Google</h2>
 			<p>
-				Client ID y Client secret de la aplicación OAuth que usan Gmail y Google Drive. Se
-				guardan cifrados en la base y el secret nunca se vuelve a mostrar.
+				Son tres pasos: guardar las credenciales de la aplicación y conectar las cuentas de
+				Drive y Gmail. Cada paso muestra si ya está listo.
 			</p>
 		</div>
 		{#if estado}
-			<span class="chip" class:ok={estado.configurado} class:base={estado.origen === 'db'}>
+			<span class="chip" class:ok={estado.configurado}>
 				{estado.origen === 'db'
 					? 'Guardado en la base'
 					: estado.origen === 'env'
@@ -112,13 +146,163 @@
 		<p class="estado">Cargando configuración…</p>
 	{:else if estado}
 		{@const config = estado}
-		<div class="guia">
-			<strong>Antes de conectar</strong>
+		<div class="pasos">
+			<!-- PASO 1 -->
+			<article class="paso" class:listo={config.configurado}>
+				<span class="numero">1</span>
+				<div class="cuerpo">
+					<header class="paso-cab">
+						<h3>Credenciales de la aplicación</h3>
+						<span class="chip mini" class:ok={config.configurado}>
+							{config.configurado ? 'Listo' : 'Pendiente'}
+						</span>
+					</header>
+					<p class="explica">
+						Las genera el administrador en Google Cloud. <b>No conectan ninguna cuenta</b>:
+						habilitan los pasos 2 y 3.
+					</p>
+
+					<form class="formulario" onsubmit={guardar}>
+						<div class="campos">
+							<label class="campo">
+								<span>Client ID</span>
+								<input
+									bind:value={clientId}
+									placeholder="xxxxx.apps.googleusercontent.com"
+									autocomplete="off"
+									spellcheck="false"
+									required
+								/>
+							</label>
+							<label class="campo">
+								<span>Client secret</span>
+								<input
+									bind:value={clientSecret}
+									type="password"
+									placeholder={config.origen === 'db' && config.secretoConfigurado
+										? 'Dejar vacío para conservar el actual'
+										: 'Pegá el Client secret'}
+									autocomplete="new-password"
+								/>
+							</label>
+						</div>
+						<div class="pie">
+							{#if config.actualizadoEn}
+								<small>Actualizado: {formatearFechaHora(config.actualizadoEn)}</small>
+							{:else}
+								<small></small>
+							{/if}
+							<button type="submit" class="btn-primario" disabled={guardando}>
+								{guardando ? 'Guardando…' : 'Guardar credenciales'}
+							</button>
+						</div>
+					</form>
+				</div>
+			</article>
+
+			<!-- PASO 2 -->
+			<article class="paso" class:listo={driveConectado}>
+				<span class="numero">2</span>
+				<div class="cuerpo">
+					<header class="paso-cab">
+						<h3>Conectar cuenta de Drive</h3>
+						<span class="chip mini" class:ok={driveConectado} class:warn={driveConError}>
+							{driveConectado ? 'Conectada' : driveConError ? 'Necesita reconectar' : 'Pendiente'}
+						</span>
+					</header>
+					<p class="explica">
+						Es la cuenta donde se guardan los PDFs de las facturas y los documentos del CRM.
+					</p>
+					{#if conexionesDrive.length > 0}
+						<div class="cuentas">
+							{#each conexionesDrive as conexion (conexion.id)}
+								<span
+									class="cuenta"
+									class:inactiva={!conexion.activo}
+									class:con-error={conexion.activo && Boolean(conexion.ultimoError)}
+									title={conexion.ultimoError ?? ''}
+								>
+									{conexion.email ?? conexion.nombre}
+									{conexion.activo && conexion.ultimoError
+										? ' · necesita reconectar'
+										: conexion.activo
+											? ''
+											: ' (inactiva)'}
+								</span>
+							{/each}
+						</div>
+					{/if}
+					<div class="acciones-paso">
+						<a
+							class="btn-primario"
+							href={urlConectarDrive()}
+							class:deshabilitado={!config.configurado}
+							aria-disabled={!config.configurado}
+							title={config.configurado ? 'Autorizar una cuenta de Google' : 'Guardá primero las credenciales'}
+						>
+							{driveConectado || driveConError ? 'Reconectar Drive' : 'Conectar Google Drive'}
+						</a>
+						<a class="enlace" href="/configuracion?seccion=documentos">ver Documentos</a>
+					</div>
+				</div>
+			</article>
+
+			<!-- PASO 3 -->
+			<article class="paso" class:listo={gmailConectado}>
+				<span class="numero">3</span>
+				<div class="cuerpo">
+					<header class="paso-cab">
+						<h3>Conectar Gmail <span class="opcional">(opcional)</span></h3>
+						<span class="chip mini" class:ok={gmailConectado} class:warn={gmailConError}>
+							{gmailConectado ? 'Conectada' : gmailConError ? 'Necesita reconectar' : 'Pendiente'}
+						</span>
+					</header>
+					<p class="explica">
+						Se usa para enviar y leer respuestas de seguimientos y tickets. La captura de
+						emisión no lo necesita.
+					</p>
+					{#if cuentasGmail.length > 0}
+						<div class="cuentas">
+							{#each cuentasGmail as cuenta (cuenta.email)}
+								<span
+									class="cuenta"
+									class:inactiva={!cuenta.activo}
+									class:con-error={cuenta.activo && Boolean(cuenta.ultimoError)}
+									title={cuenta.ultimoError ?? ''}
+								>
+									{cuenta.email}
+									{cuenta.activo && cuenta.ultimoError
+										? ' · necesita reconectar'
+										: cuenta.activo
+											? ''
+											: ' (inactiva)'}
+								</span>
+							{/each}
+						</div>
+					{/if}
+					<div class="acciones-paso">
+						<a
+							class="btn-secundario"
+							href={urlConectarGmail()}
+							class:deshabilitado={!config.configurado}
+							aria-disabled={!config.configurado}
+							title={config.configurado ? 'Autorizar una cuenta de Gmail' : 'Guardá primero las credenciales'}
+						>
+							{gmailConectado || gmailConError ? 'Reconectar Gmail' : 'Conectar Gmail'}
+						</a>
+						<a class="enlace" href="/configuracion?seccion=correo">ver Correo</a>
+					</div>
+				</div>
+			</article>
+		</div>
+
+		<details class="requisitos">
+			<summary>Requisitos en Google Cloud (URIs de redirección)</summary>
 			<p>
 				En <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">
 					Google Cloud → Credenciales
-				</a> creá un cliente OAuth de tipo <b>Aplicación web</b> y agregá estas
-				dos URIs de redireccionamiento exactas:
+				</a> el cliente OAuth de tipo <b>Aplicación web</b> debe tener registradas estas dos
+				URIs exactas, y las APIs de Gmail y Drive habilitadas.
 			</p>
 			<div class="uri">
 				<span>Gmail</span>
@@ -134,59 +318,8 @@
 					Copiar
 				</button>
 			</div>
-			<p class="nota">
-				También tienen que estar habilitadas <b>Gmail API</b> y <b>Google Drive API</b> en el
-				mismo proyecto. La guía completa está en <code>GOOGLE-CLOUD.md</code>.
-			</p>
-		</div>
-
-		<form class="formulario" onsubmit={guardar}>
-			<div class="campos">
-				<label class="campo">
-					<span>Client ID</span>
-					<input
-						bind:value={clientId}
-						placeholder="xxxxx.apps.googleusercontent.com"
-						autocomplete="off"
-						spellcheck="false"
-						required
-					/>
-				</label>
-				<label class="campo">
-					<span>Client secret</span>
-					<input
-						bind:value={clientSecret}
-						type="password"
-						placeholder={config.origen === 'db' && config.secretoConfigurado
-							? 'Dejar vacío para conservar el actual'
-							: 'Pegá el Client secret'}
-						autocomplete="new-password"
-					/>
-					<small>
-						{config.origen === 'db' && config.secretoConfigurado
-							? 'Ya hay un secret guardado. Escribí uno nuevo solo si querés reemplazarlo.'
-							: 'El secret del .env no se reutiliza desde acá: pegalo para guardarlo cifrado en la base.'}
-					</small>
-				</label>
-			</div>
-
-			<div class="pie">
-				{#if config.actualizadoEn}
-					<small>Actualizado: {formatearFechaHora(config.actualizadoEn)}</small>
-				{/if}
-				<button type="submit" class="btn-primario" disabled={guardando}>
-					{guardando ? 'Guardando…' : 'Guardar credenciales'}
-				</button>
-			</div>
-		</form>
-
-		<div class="aviso-importante">
-			<strong>Si cambiás de cliente OAuth</strong>
-			<p>
-				Las cuentas de Gmail y Drive ya conectadas van a pedir reconexión, porque sus tokens
-				pertenecen al cliente anterior. El resto de la configuración no se toca.
-			</p>
-		</div>
+			<p class="nota">La guía completa está en <code>GOOGLE-CLOUD.md</code>.</p>
+		</details>
 	{/if}
 </section>
 
@@ -235,35 +368,239 @@
 		white-space: nowrap;
 	}
 
+	.chip.mini {
+		font-size: 0.6rem;
+		padding: 0.18rem 0.5rem;
+	}
+
 	.chip.ok {
 		border-color: var(--exito-borde, #86efac);
 		background: var(--exito-tenue, #f0fdf4);
 		color: var(--exito-texto, #166534);
 	}
 
-	.chip.base {
-		border-color: var(--primario-borde);
-		background: var(--primario-tenue);
-		color: var(--primario-texto);
+	.chip.warn {
+		border-color: #f59e0b;
+		background: #fef3c7;
+		color: #92400e;
 	}
 
-	.guia,
-	.aviso-importante {
+	.pasos {
+		display: grid;
+		gap: 0.8rem;
+	}
+
+	.paso {
+		display: flex;
+		gap: 0.8rem;
 		border: 1px solid var(--borde-suave);
 		border-radius: 0.7rem;
 		background: var(--superficie);
 		padding: 0.9rem 1rem;
-		font-size: 0.75rem;
 	}
 
-	.guia p,
-	.aviso-importante p {
-		margin: 0.35rem 0 0;
+	.paso.listo {
+		border-color: var(--exito-borde, #86efac);
+	}
+
+	.numero {
+		display: grid;
+		place-items: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		flex: 0 0 auto;
+		border-radius: 50%;
+		background: var(--superficie-alta);
+		border: 1px solid var(--borde-suave);
+		color: var(--texto-suave);
+		font-size: 0.78rem;
+		font-weight: 800;
+	}
+
+	.paso.listo .numero {
+		background: var(--exito-tenue, #f0fdf4);
+		border-color: var(--exito-borde, #86efac);
+		color: var(--exito-texto, #166534);
+	}
+
+	.cuerpo {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	.paso-cab {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+	}
+
+	.paso-cab h3 {
+		margin: 0;
+		font-size: 0.9rem;
+		color: var(--texto);
+	}
+
+	.opcional {
+		color: var(--texto-suave);
+		font-size: 0.7rem;
+		font-weight: 400;
+	}
+
+	.explica {
+		margin: 0;
+		color: var(--texto-suave);
+		font-size: 0.74rem;
+		line-height: 1.45;
+	}
+
+	.cuentas {
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+
+	.cuenta {
+		border: 1px solid var(--borde-suave);
+		border-radius: 999px;
+		background: var(--superficie-alta);
+		padding: 0.15rem 0.55rem;
+		font-size: 0.7rem;
+	}
+
+	.cuenta.inactiva {
+		opacity: 0.6;
+		text-decoration: line-through;
+	}
+
+	.cuenta.con-error {
+		border-color: #f59e0b;
+		background: #fef3c7;
+		color: #92400e;
+	}
+
+	.acciones-paso {
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		flex-wrap: wrap;
+	}
+
+	a.enlace {
+		color: var(--primario-texto);
+		font-size: 0.72rem;
+		font-weight: 700;
+	}
+
+	.btn-primario,
+	.btn-secundario {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		border-radius: 0.5rem;
+		padding: 0.5rem 0.9rem;
+		font-size: 0.72rem;
+		font-weight: 800;
+		text-decoration: none;
+		cursor: pointer;
+	}
+
+	.btn-primario {
+		background: var(--primario);
+		border: 1px solid var(--primario);
+		color: var(--texto-inverso);
+	}
+
+	.btn-secundario {
+		background: var(--primario-tenue);
+		border: 1px solid var(--primario-borde);
+		color: var(--primario-texto);
+	}
+
+	.btn-primario.deshabilitado,
+	.btn-secundario.deshabilitado {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.formulario {
+		display: grid;
+		gap: 0.7rem;
+	}
+
+	.campos {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		gap: 0.8rem;
+	}
+
+	.campo {
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.campo > span {
+		color: var(--texto-suave);
+		font-size: 0.64rem;
+		font-weight: 800;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+	}
+
+	.campo input {
+		width: 100%;
+		min-height: 2.4rem;
+		padding: 0.5rem 0.7rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.6rem;
+		background: var(--superficie);
+		color: var(--texto);
+		font: inherit;
+		font-size: 0.74rem;
+	}
+
+	.campo input:focus {
+		outline: 2px solid var(--foco);
+		outline-offset: 1px;
+	}
+
+	.pie {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.8rem;
+		flex-wrap: wrap;
+	}
+
+	.pie small,
+	.nota {
+		color: var(--texto-suave);
+		font-size: 0.68rem;
+	}
+
+	.requisitos {
+		border: 1px solid var(--borde-suave);
+		border-radius: 0.7rem;
+		background: var(--superficie);
+		padding: 0.8rem 1rem;
+		font-size: 0.74rem;
+	}
+
+	.requisitos summary {
+		cursor: pointer;
+		font-weight: 700;
+		color: var(--texto);
+	}
+
+	.requisitos p {
+		margin: 0.5rem 0 0;
 		color: var(--texto-suave);
 		line-height: 1.5;
 	}
 
-	.guia a {
+	.requisitos a {
 		color: var(--primario-texto);
 	}
 
@@ -295,85 +632,16 @@
 		overflow-wrap: anywhere;
 	}
 
-	.btn-copiar,
-	.btn-primario {
+	.btn-copiar {
 		border: 1px solid var(--primario-borde);
 		border-radius: 0.5rem;
 		background: var(--primario-tenue);
 		color: var(--primario-texto);
-		padding: 0.45rem 0.8rem;
+		padding: 0.35rem 0.7rem;
 		font: inherit;
-		font-size: 0.7rem;
+		font-size: 0.68rem;
 		font-weight: 800;
 		cursor: pointer;
-	}
-
-	.btn-primario {
-		background: var(--primario);
-		border-color: var(--primario);
-		color: var(--texto-inverso);
-	}
-
-	.btn-primario:disabled {
-		opacity: 0.6;
-		cursor: wait;
-	}
-
-	.formulario {
-		display: grid;
-		gap: 0.9rem;
-	}
-
-	.campos {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-		gap: 0.9rem;
-	}
-
-	.campo {
-		display: grid;
-		gap: 0.35rem;
-	}
-
-	.campo > span {
-		color: var(--texto-suave);
-		font-size: 0.66rem;
-		font-weight: 800;
-		letter-spacing: 0.07em;
-		text-transform: uppercase;
-	}
-
-	.campo input {
-		width: 100%;
-		min-height: 2.5rem;
-		padding: 0.55rem 0.7rem;
-		border: 1px solid var(--borde);
-		border-radius: 0.7rem;
-		background: var(--superficie);
-		color: var(--texto);
-		font: inherit;
-		font-size: 0.75rem;
-	}
-
-	.campo input:focus {
-		outline: 2px solid var(--foco);
-		outline-offset: 1px;
-	}
-
-	.campo small,
-	.pie small,
-	.nota {
-		color: var(--texto-suave);
-		font-size: 0.68rem;
-		line-height: 1.4;
-	}
-
-	.pie {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.8rem;
-		flex-wrap: wrap;
 	}
 
 	.aviso {

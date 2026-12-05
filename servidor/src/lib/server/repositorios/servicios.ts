@@ -5,6 +5,7 @@ import {
 	gruposFacturacion,
 	modalidadesCobranza,
 	servicios,
+	serviciosEmails,
 	tiposCliente,
 	tiposGestion,
 	tiposGestionFacturacion
@@ -12,6 +13,7 @@ import {
 import { normalizarTexto } from '../servicios/normalizar.ts';
 import {
 	detectarDuplicadosEnArchivo,
+	emailsDeFila,
 	faltantesCatalogosServicios,
 	normalizarNumeracion,
 	validarFilasServicios
@@ -51,6 +53,8 @@ export interface ServicioListado {
 export interface ResumenImportacionServicios {
 	filas: number;
 	creados: number;
+	/** Mails de cobranza guardados al crear los servicios. */
+	emails: number;
 	duplicados: string[];
 }
 
@@ -163,6 +167,7 @@ export async function importarServicios(filas: FilaServicio[]): Promise<ResumenI
 
 		const duplicados = new Set<string>();
 		let creados = 0;
+		let emails = 0;
 
 		for (const fila of filas) {
 			const contacto = fila.contacto.trim();
@@ -177,23 +182,34 @@ export async function importarServicios(filas: FilaServicio[]): Promise<ResumenI
 			const id = (mapa: Map<string, number>, valor: string | null | undefined) =>
 				mapa.get(normalizarTexto((valor ?? '').trim()))!;
 
-			await tx.insert(servicios).values({
-				contactoFacturacion: contacto,
-				numeracion,
-				tipoNumeracion: tipo,
-				grupoId: id(porIdGrupo, fila.grupo),
-				tipoGestionId: id(porIdGestion, fila.tipoGestion),
-				tipoClienteId: id(porIdCliente, fila.tipoCliente),
-				modalidadCobranzaId: id(porIdCobranza, fila.modalidadCobranza),
-				tipoGestionFacturacionId: id(porIdGestionFacturacion, fila.tipoGestionFacturacion),
-				habilitado: true
-			});
+			const [creado] = await tx
+				.insert(servicios)
+				.values({
+					contactoFacturacion: contacto,
+					numeracion,
+					tipoNumeracion: tipo,
+					grupoId: id(porIdGrupo, fila.grupo),
+					tipoGestionId: id(porIdGestion, fila.tipoGestion),
+					tipoClienteId: id(porIdCliente, fila.tipoCliente),
+					modalidadCobranzaId: id(porIdCobranza, fila.modalidadCobranza),
+					tipoGestionFacturacionId: id(porIdGestionFacturacion, fila.tipoGestionFacturacion),
+					habilitado: true
+				})
+				.returning({ id: servicios.id });
+
+			const mails = emailsDeFila(fila);
+			if (mails.length > 0) {
+				await tx.insert(serviciosEmails).values(
+					mails.map((email) => ({ servicioId: creado.id, email, uso: 'COBRANZA' as const }))
+				);
+				emails += mails.length;
+			}
 
 			yaExisten.add(clave);
 			creados += 1;
 		}
 
-		return { filas: filas.length, creados, duplicados: [...duplicados].sort() };
+		return { filas: filas.length, creados, emails, duplicados: [...duplicados].sort() };
 	});
 }
 

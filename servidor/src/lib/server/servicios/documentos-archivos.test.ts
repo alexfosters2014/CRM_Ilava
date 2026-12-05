@@ -75,6 +75,33 @@ function repoMemoria() {
 					fila.entidadId === entidadId
 			);
 		},
+		async contarPorEntidades(modulo: string, entidadTipo: string, entidadIds: number[]) {
+			return entidadIds
+				.map((entidadId) => {
+					const activos = filas.filter(
+						(fila) =>
+							fila.estado === 'ACTIVO' &&
+							fila.modulo === modulo &&
+							fila.entidadTipo === entidadTipo &&
+							fila.entidadId === entidadId
+					);
+					return {
+						entidadId,
+						total: activos.length,
+						envio: activos.filter((fila) => fila.enviarPorCorreo).length,
+						manualesEnvio: activos.filter(
+							(fila) => fila.enviarPorCorreo && fila.origen === 'MANUAL'
+						).length
+					};
+				})
+				.filter((conteo) => conteo.total > 0);
+		},
+		async actualizarEnvioPorCorreo(id: number, enviarPorCorreo: boolean) {
+			const fila = filas.find((item) => item.id === id);
+			if (!fila) return undefined;
+			fila.enviarPorCorreo = enviarPorCorreo;
+			return fila;
+		},
 		async marcarEliminado(id: number) {
 			const fila = filas.find((item) => item.id === id);
 			if (fila) fila.estado = 'ELIMINADO';

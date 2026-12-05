@@ -54,7 +54,8 @@ export const actualizarPlantillaSchema = z
 		idCompra: z.string().trim().max(80).nullish(),
 		detalleAuxiliar: z.string().nullish(),
 		uteVencimiento: fechaIso.nullish(),
-		informacionAdicional: z.string().nullish()
+		informacionAdicional: z.string().nullish(),
+		llevaAdjuntos: z.boolean().optional()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

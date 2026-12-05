@@ -49,6 +49,17 @@ export const ESTADOS_DOCUMENTO = ['ACTIVO', 'ELIMINADO'] as const;
 export type EstadoDocumento = (typeof ESTADOS_DOCUMENTO)[number];
 
 /**
+ * Origen del documento:
+ * - MANUAL: lo subió un usuario desde el CRM.
+ * - CAPTURA: lo archivó el job de Zureo al capturar la emisión.
+ *
+ * La obligatoriedad de adjuntos de una factura cuenta solo los MANUAL, así el
+ * PDF de la factura capturada no satisface por sí solo el requisito.
+ */
+export const ORIGENES_DOCUMENTO = ['MANUAL', 'CAPTURA'] as const;
+export type OrigenDocumento = (typeof ORIGENES_DOCUMENTO)[number];
+
+/**
  * Conexión con Google Drive mediante OAuth 2.0.
  *
  * Se guardan el email de la cuenta que autorizó, los tokens cifrados y la
@@ -150,6 +161,12 @@ export const documentos = pgTable(
 			onDelete: 'set null'
 		}),
 		estado: varchar('estado', { length: 20 }).notNull().default('ACTIVO'),
+		/** Se adjunta en el correo de la factura cuando está marcado. */
+		enviarPorCorreo: boolean('enviar_por_correo').notNull().default(false),
+		origen: varchar('origen', { length: 20 })
+			.$type<OrigenDocumento>()
+			.notNull()
+			.default('MANUAL'),
 		creadoPor: text('creado_por').references(() => user.id, { onDelete: 'set null' }),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
 		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
@@ -168,6 +185,7 @@ export const documentos = pgTable(
 			'documentos_estado_chk',
 			sql`${t.estado} in ('ACTIVO', 'ELIMINADO')`
 		),
+		check('documentos_origen_chk', sql`${t.origen} in ('MANUAL', 'CAPTURA')`),
 		check('documentos_bytes_chk', sql`${t.bytes} > 0`)
 	]
 );

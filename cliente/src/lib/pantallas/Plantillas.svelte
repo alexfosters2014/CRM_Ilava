@@ -518,6 +518,18 @@
 		borradorIdCliente = plantilla.idCliente === null ? '' : String(plantilla.idCliente);
 	}
 
+	async function cambiarLlevaAdjuntos(plantilla: PlantillaListado, valor: boolean) {
+		const anterior = plantilla.llevaAdjuntos;
+		error = null;
+		aplicarCambioLocal(plantilla.id, { llevaAdjuntos: valor });
+		try {
+			await actualizarPlantilla(plantilla.id, { llevaAdjuntos: valor });
+		} catch (e) {
+			aplicarCambioLocal(plantilla.id, { llevaAdjuntos: anterior });
+			error = (e as Error).message;
+		}
+	}
+
 	async function guardarIdCliente(plantilla: PlantillaListado) {
 		const texto = borradorIdCliente.trim();
 		editandoIdCliente = null;
@@ -862,6 +874,7 @@
 					<span>Articulo detalle</span>
 					<span>Cantidad</span>
 					<span>Importe unitario</span>
+					<span>Adjuntos</span>
 					<span aria-hidden="true"></span>
 				</div>
 
@@ -1134,6 +1147,24 @@
 										{#if lineas.length === 0}<span class="sub">—</span>{/if}
 									</div>
 
+									<span class="celda adjuntos-fila">
+										<button
+											type="button"
+											class="adjuntos-toggle"
+											class:activo={plantilla.llevaAdjuntos}
+											aria-pressed={plantilla.llevaAdjuntos}
+											aria-label={plantilla.llevaAdjuntos
+												? `Quitar adjuntos obligatorios de ${plantilla.contactoFacturacion}`
+												: `Marcar adjuntos obligatorios en ${plantilla.contactoFacturacion}`}
+											title={plantilla.llevaAdjuntos
+												? 'Lleva adjuntos obligatorios · clic para quitar'
+												: 'No lleva adjuntos · clic para marcar'}
+											onclick={() =>
+												cambiarLlevaAdjuntos(plantilla, !plantilla.llevaAdjuntos)}
+										>
+											{@html iconos.clip}
+										</button>
+									</span>
 									<span class="celda acciones-fila">
 										<button
 											type="button"
@@ -1502,7 +1533,7 @@
 	.estado-cobrado { border-color: var(--teal-borde); background: var(--teal-tenue); color: var(--teal-texto); }
 	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(12rem, 1.15fr) minmax(16rem, 1.75fr) 5.5rem minmax(12rem, 1.1fr) 5.5rem 8.5rem 3.7rem; align-items: center; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(12rem, 1.15fr) minmax(16rem, 1.75fr) 5.5rem minmax(12rem, 1.1fr) 5.5rem 8.5rem 5rem 3.7rem; align-items: center; }
 	.cabecera-tabla { min-height: 3.1rem; padding: 0 .35rem; border-radius: 1rem 1rem 0 0; background: var(--tabla-gradiente); color: white; font-size: .62rem; font-weight: 800; text-transform: uppercase; }
 	.cabecera-tabla span:not(:first-child) { padding-left: .45rem; }
 	.cabecera-grupo { position: relative; display: flex; align-items: center; gap: .7rem; min-height: 3.25rem; padding: 0 .35rem; }
@@ -1567,6 +1598,23 @@
 	.entrada.numero { text-align: right; }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
 	.acciones-fila { position: relative; display: flex; justify-content: center; }
+	.adjuntos-fila { display: flex; justify-content: center; }
+	.adjuntos-toggle {
+		display: grid;
+		place-items: center;
+		width: 2.15rem;
+		height: 2.15rem;
+		border: 1px solid var(--borde);
+		border-radius: .65rem;
+		background: transparent;
+		color: var(--texto-tenue);
+		font-size: 1rem;
+		cursor: pointer;
+		opacity: .55;
+		transition: background 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+	}
+	.adjuntos-toggle:hover { border-color: var(--primario-borde); color: var(--primario-texto); opacity: 1; }
+	.adjuntos-toggle.activo { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); opacity: 1; }
 	/* Botón de edición (lápiz): única acción por plantilla y por grupo. */
 	.btn-icono {
 		display: grid;
@@ -1587,7 +1635,7 @@
 	/* La barra flotante vive en BarraLotes.svelte. */
 	.estado-vacio { display: grid; place-items: center; gap: .35rem; min-height: 20rem; padding: 2rem; border: 1px solid var(--borde); border-radius: 1rem; background: var(--superficie-panel); text-align: center; }
 	.estado-icono { color: var(--primario-texto); font-size: 2rem; } .estado-vacio h1 { margin: .5rem 0 0; font-size: 1.4rem; } .estado-vacio p { color: var(--texto-suave); font-size: .85rem; }
-	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 75rem; } }
+	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 80rem; } }
 	@media (max-width: 40rem) { .controles { align-items: stretch; flex-direction: column; } .leyenda { display: none; } }
 
 	.fondo-modal { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 1.5rem; background: var(--velo-modal); }

@@ -60,6 +60,14 @@ export const PERMISOS: readonly PantallaDef[] = [
 		orden: 20
 	},
 	{
+		clave: 'captura',
+		etiqueta: 'Captura de emisión',
+		ruta: '/captura',
+		icono: 'rayo',
+		api: ['/api/captura'],
+		orden: 25
+	},
+	{
 		clave: 'cobranza',
 		etiqueta: 'Cobranza',
 		ruta: '/cobranza',

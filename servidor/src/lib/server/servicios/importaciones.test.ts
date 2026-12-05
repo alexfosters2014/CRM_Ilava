@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	detectarDuplicadosEnArchivo,
+	emailsDeFila,
 	faltantesCatalogosPlantillas,
 	faltantesCatalogosServicios,
 	normalizarNumeracion,
@@ -45,6 +46,27 @@ describe('validarFilasServicios', () => {
 		]);
 		expect(errores).toHaveLength(1);
 		expect(errores[0].fila).toBe(1);
+	});
+
+	it('informa los mails con formato inválido', () => {
+		const errores = validarFilasServicios([
+			{ contacto: 'A', numeracion: '', tipo: '', emails: 'ok@ejemplo.com; roto-sin-arroba' }
+		]);
+		expect(errores).toEqual([{ fila: 1, mensaje: 'Email inválido: roto-sin-arroba' }]);
+	});
+});
+
+describe('emailsDeFila', () => {
+	it('separa por ; coma o salto de línea, normaliza y quita repetidos', () => {
+		expect(emailsDeFila({ emails: ' Ana@X.com; luis@y.com\nana@x.com ' })).toEqual([
+			'ana@x.com',
+			'luis@y.com'
+		]);
+	});
+
+	it('devuelve una lista vacía cuando la celda no trae mails', () => {
+		expect(emailsDeFila({ emails: '' })).toEqual([]);
+		expect(emailsDeFila({})).toEqual([]);
 	});
 });
 

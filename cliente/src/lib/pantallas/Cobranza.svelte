@@ -37,7 +37,6 @@
 		listarGruposCobranza,
 		crearGrupoCobranza,
 		crearSeguimiento,
-		listarCatalogosSeguimientos,
 		listarSeguimientos,
 		registrarAvance,
 		type CarteraCobranza,
@@ -57,7 +56,6 @@
 		type ServicioCartera,
 		type PlantillaCobranza,
 		type Catalogos,
-		type CatalogosSeguimientos,
 		type SeguimientoResumen
 	} from '#lib/servicios-datos-api/index.ts';
 	import { formatearTelefonoUy } from '#lib/servicios/telefonos.ts';
@@ -247,19 +245,24 @@
 
 	/** Estado de la copia global, mostrado como link en la barra de filtros. */
 	let estadoCopia = $derived.by(() => {
-		if (!copia) return { texto: 'Copia de control: verificando…', estado: 'cargando' as const };
+		if (!copia) return { texto: 'Copia de control: verificando…', lineas: null, estado: 'cargando' as const };
 		const cantidad = copia.copiaEmails
 			.split(',')
 			.map((email) => email.trim())
 			.filter(Boolean).length;
 		if (cantidad === 0) {
-			return { texto: 'Sin correo de control configurado · Configurar', estado: 'falta' as const };
+			return {
+				texto: 'Sin correo de control configurado · Configurar',
+				lineas: ['Sin correo de control configurado', 'Configurar'],
+				estado: 'falta' as const
+			};
 		}
 		if (!copia.copiaActiva) {
-			return { texto: `Copia ${copia.copiaTipo} inhabilitada · Configurar`, estado: 'inactiva' as const };
+			return { texto: `Copia ${copia.copiaTipo} inhabilitada · Configurar`, lineas: null, estado: 'inactiva' as const };
 		}
 		return {
 			texto: `Copia ${copia.copiaTipo} habilitada · ${cantidad} correo${cantidad === 1 ? '' : 's'}`,
+			lineas: null,
 			estado: 'activa' as const
 		};
 	});
@@ -443,17 +446,14 @@
 	let detalle = $state<ServicioCartera | null>(null);
 	// Seguimientos activos por servicio: indicador en la cartera y aviso al crear.
 	let seguimientosPorServicio = $state<Record<number, SeguimientoResumen[]>>({});
-	let modalSeguimiento = $state(false);
-	let catalogosSeguimiento = $state<CatalogosSeguimientos | null>(null);
-	let segTitulo = $state('');
-	let segMotivo = $state('');
-	let segEstado = $state<'EN_SEGUIMIENTO' | 'ESPERANDO_CLIENTE' | 'PAUSADO'>('EN_SEGUIMIENTO');
-	let segPrioridad = $state<'BAJA' | 'NORMAL' | 'ALTA' | 'URGENTE'>('NORMAL');
-	let segResponsable = $state('');
-	let segProxima = $state('');
-	let segNota = $state('');
 	let guardandoSeguimiento = $state(false);
-	let errorSeguimiento = $state('');
+	let seguimientoCreado = $state<{
+		id: number;
+		codigo: string;
+		titulo: string;
+		servicio: string;
+		documentos: DocumentoCartera[];
+	} | null>(null);
 	let envios = $state<EnvioCobranza[]>([]);
 	let cuentasCorreo = $state<CuentaCorreo[]>([]);
 	let envioPlantillaId = $state<number | null>(null);
@@ -812,7 +812,8 @@
 		try {
 			const resumen = await crearServiciosDesdeFilas(filasServiciosFaltantes);
 			validacionesImportacion = validacionesImportacion.filter((validacion) => !validacion.mensaje.startsWith('Servicio no encontrado:'));
-			mensaje = `${resumen.creados} servicios faltantes creados. Volvé a validar la planilla.`;
+			const detalleEmails = resumen.emails > 0 ? ` y ${resumen.emails} mails de cobranza guardados` : '';
+			mensaje = `${resumen.creados} servicios faltantes creados${detalleEmails}. Volvé a validar la planilla.`;
 			archivoServiciosFaltantes = null;
 			filasServiciosFaltantes = [];
 			erroresServiciosFaltantes = [];
@@ -1405,68 +1406,45 @@
 		return aplicarSoloVencidos ? documentos.filter((documento) => documento.vencida) : documentos;
 	}
 
-	async function abrirNuevoSeguimiento() {
-		if (!detalle) return;
-		errorSeguimiento = '';
-		segTitulo = `Cobranza ${detalle.servicio}`;
-		segMotivo = '';
-		segEstado = 'EN_SEGUIMIENTO';
-		segPrioridad = 'NORMAL';
-		segResponsable = '';
-		segProxima = '';
-		segNota = '';
-		modalSeguimiento = true;
-		if (!catalogosSeguimiento) {
-			try {
-				catalogosSeguimiento = await listarCatalogosSeguimientos();
-			} catch {
-				catalogosSeguimiento = null;
-			}
-		}
-	}
-
-	async function guardarSeguimientoDesdeCobranza() {
-		if (!detalle) return;
+	/** Crea el seguimiento directo: prioridad Normal y área TODOS, sin formulario. */
+	async function crearSeguimientoRapido() {
+		if (!detalle || guardandoSeguimiento) return;
 		const documentos = comprobantesParaSeguimiento();
 		if (documentos.length === 0) {
-			errorSeguimiento = 'No hay comprobantes incluidos para asociar al seguimiento.';
-			return;
-		}
-		if (segTitulo.trim().length < 3) {
-			errorSeguimiento = 'Escribí un título para el seguimiento.';
+			error = 'No hay comprobantes incluidos para asociar al seguimiento.';
 			return;
 		}
 		guardandoSeguimiento = true;
-		errorSeguimiento = '';
+		error = '';
 		try {
 			const nuevo = await crearSeguimiento({
 				servicioId: detalle.servicioId,
-				titulo: segTitulo.trim(),
-				motivo: segMotivo.trim() || null,
-				estado: segEstado,
-				prioridad: segPrioridad,
-				responsableUsuarioId: segResponsable || undefined,
-				facturaIds: documentos.map((documento) => documento.id),
-				nota: segNota.trim() || undefined,
-				proximaAccion: segProxima
-					? {
-							tipoAccion: 'CORREO',
-							titulo: 'Primer contacto del seguimiento',
-							fechaHora: new Date(segProxima).toISOString(),
-							recordatorioMinutos: 60,
-							nota: null
-						}
-					: undefined
+				titulo: `Cobranza ${detalle.servicio}`.slice(0, 200),
+				estado: 'EN_SEGUIMIENTO',
+				prioridad: 'NORMAL',
+				areaTodos: true,
+				facturaIds: documentos.map((documento) => documento.id)
 			});
-			modalSeguimiento = false;
+			seguimientoCreado = {
+				id: nuevo.id,
+				codigo: nuevo.codigo,
+				titulo: nuevo.titulo,
+				servicio: detalle.servicio,
+				documentos
+			};
 			detalle = null;
 			await cargarSeguimientosActivos();
-			await goto(`/seguimientos?seg=${nuevo.id}`);
 		} catch (e) {
-			errorSeguimiento = (e as Error).message;
+			error = e instanceof Error ? e.message : 'No se pudo crear el seguimiento';
 		} finally {
 			guardandoSeguimiento = false;
 		}
+	}
+
+	async function irAlSeguimientoCreado() {
+		const id = seguimientoCreado?.id;
+		seguimientoCreado = null;
+		if (id) await goto(`/seguimientos?seg=${id}`);
 	}
 
 	/** Deja el envío real en el historial de los seguimientos que cubren esas facturas. */
@@ -1848,7 +1826,7 @@
 			class:activa={estadoCopia.estado === 'activa'}
 			href="/configuracion?seccion=correo"
 			title="Configurar la copia global en Configuración → Correo"
-		>{estadoCopia.texto}</a>
+		>{#if estadoCopia.lineas}<span>{estadoCopia.lineas[0]}</span><span>{estadoCopia.lineas[1]}</span>{:else}{estadoCopia.texto}{/if}</a>
 		<small class="ayuda-tramo">El tramo de deuda indica la deuda más antigua del servicio: cada servicio cae en un solo tramo.</small>
 	</section>
 
@@ -1975,7 +1953,7 @@
 			<div class="validaciones-cabecera"><strong>Validaciones</strong><span>{validacionesImportacion.length ? `${validacionesImportacion.length} observaciones` : archivo ? 'Planilla lista para importar' : 'Seleccioná una planilla'}</span></div>
 			{#if !filasImportacion.length && validacionesImportacion.some((validacion) => validacion.fila === 0)}<ul>{#each validacionesImportacion.filter((validacion) => validacion.fila === 0) as validacion}<li><b>Planilla</b><span>{validacion.mensaje}</span></li>{/each}</ul>{/if}
 			{#if filasImportacion.length}<div class="filtro-validaciones"><label class="check"><input type="checkbox" bind:checked={mostrarSoloErrores} /> Mostrar solo filas con errores de importación <span>({validacionesImportacion.filter((validacion) => validacion.fila > 0).length} observaciones)</span></label></div><div class="validaciones-scroll"><table class="tabla-validaciones"><thead><tr><th>Fila</th>{#each columnasValidacion as columna}<th>{columna.etiqueta}</th>{/each}<th>Detalle</th><th>Acción</th></tr></thead><tbody>{#each filasImportacion as fila, indice}{#if !mostrarSoloErrores || filaTieneErrores(indice)}<tr><td>{fila.filaExcel ?? filaExcel(indice)}</td>{#each columnasValidacion as columna}<td class:error-celda={errorEnCelda(fila.filaExcel ?? filaExcel(indice), columna.clave)}>{errorEnCelda(fila.filaExcel ?? filaExcel(indice), columna.clave) ? '✕' : '✓'}</td>{/each}<td>{erroresDeFila(fila.filaExcel ?? filaExcel(indice)) || 'Sin errores locales'}</td><td>{#if filaTieneErrores(indice)}<button class="boton excluir" type="button" onclick={() => excluirFila(indice)}>Excluir</button>{/if}</td></tr>{/if}{/each}</tbody></table></div>{#if mostrarSoloErrores && !filasImportacion.some((_, indice) => filaTieneErrores(indice))}<p>No hay filas con errores de importación.</p>{/if}{:else if validacionesImportacion.length && !validacionesImportacion.some((validacion) => validacion.fila === 0)}<ul>{#each validacionesImportacion as validacion}<li><b>{validacion.fila > 0 ? `Fila ${validacion.fila}` : 'Planilla'}</b><span>{validacion.mensaje}</span></li>{/each}</ul>{:else if archivo && !validacionesImportacion.length}<p>No se encontraron errores estructurales. Al importar también se validará que cada servicio exista en el sistema.</p>{/if}
-{#if serviciosFaltantes().length}<section class="servicios-faltantes"><div class="servicios-faltantes-cabecera"><div><strong>Servicios faltantes</strong><span>{serviciosFaltantes().length} servicios no están registrados.</span></div><button class="boton secundario" type="button" disabled={!configuracion || cargandoCatalogos} onclick={descargarPlanillaFaltantes}>Descargar planilla</button></div>{#if cargandoCatalogos}<p>Cargando catálogos…</p>{:else}<label class="archivo-campo">Planilla completada de servicios faltantes<input type="file" accept=".xlsx,.xls" onchange={seleccionarPlanillaServicios} /></label>{#if archivoServiciosFaltantes}<div class="archivo-seleccionado"><strong>{archivoServiciosFaltantes.name}</strong><span>{filasServiciosFaltantes.length} filas leídas</span></div>{/if}{#if erroresServiciosFaltantes.length}<ul>{#each erroresServiciosFaltantes as validacion}<li><b>{validacion.fila > 0 ? `Fila ${validacion.fila}` : 'Planilla'}</b><span>{validacion.mensaje}</span></li>{/each}</ul>{:else if filasServiciosFaltantes.length}<p class="validacion-ok">Todas las columnas están completas y los valores pertenecen a los catálogos activos.</p>{/if}<div class="servicios-faltantes-acciones"><small>La planilla incluye ID, servicio, RUT/CI, tipo de numeración y los valores de catálogo.</small><Boton deshabilitado={creandoServicios || !filasServiciosFaltantes.length || erroresServiciosFaltantes.length > 0} onclick={crearServiciosFaltantes}>{creandoServicios ? 'Creando…' : 'Importar servicios faltantes'}</Boton></div>{/if}</section>{/if}
+{#if serviciosFaltantes().length}<section class="servicios-faltantes"><div class="servicios-faltantes-cabecera"><div><strong>Servicios faltantes</strong><span>{serviciosFaltantes().length} servicios no están registrados.</span></div><button class="boton secundario" type="button" disabled={!configuracion || cargandoCatalogos} onclick={descargarPlanillaFaltantes}>Descargar planilla</button></div>{#if cargandoCatalogos}<p>Cargando catálogos…</p>{:else}<label class="archivo-campo">Planilla completada de servicios faltantes<input type="file" accept=".xlsx,.xls" onchange={seleccionarPlanillaServicios} /></label>{#if archivoServiciosFaltantes}<div class="archivo-seleccionado"><strong>{archivoServiciosFaltantes.name}</strong><span>{filasServiciosFaltantes.length} filas leídas</span></div>{/if}{#if erroresServiciosFaltantes.length}<ul>{#each erroresServiciosFaltantes as validacion}<li><b>{validacion.fila > 0 ? `Fila ${validacion.fila}` : 'Planilla'}</b><span>{validacion.mensaje}</span></li>{/each}</ul>{:else if filasServiciosFaltantes.length}<p class="validacion-ok">Todas las columnas están completas y los valores pertenecen a los catálogos activos.</p>{/if}<div class="servicios-faltantes-acciones"><small>La planilla incluye ID, servicio, mails de cobranza (separados por ;), número RUT/CI, tipo de documento y los valores de catálogo.</small><Boton deshabilitado={creandoServicios || !filasServiciosFaltantes.length || erroresServiciosFaltantes.length > 0} onclick={crearServiciosFaltantes}>{creandoServicios ? 'Creando…' : 'Importar servicios faltantes'}</Boton></div>{/if}</section>{/if}
 		</section>
 		<div class="importacion-ayuda">Las filas con saldo negativo se conservan como saldo negativo. Las filas ausentes en una reimportación se retiran lógicamente.</div>
 		<div class="importacion-acciones"><button class="boton secundario" onclick={() => (mostrarImportacion = false)}>Cancelar</button><Boton deshabilitado={!archivo || !periodo || !cotizacionValida() || validacionesImportacion.length > 0 || importando} onclick={importar}>{importando ? 'Importando…' : 'Validar e importar'}</Boton></div>
@@ -2309,9 +2287,10 @@
 						<button
 							type="button"
 							class="btn-seguimiento"
-							onclick={abrirNuevoSeguimiento}
-							title="Crear un caso de seguimiento con los comprobantes incluidos"
-						>{@html iconos.seguimiento} Crear seguimiento</button>
+							disabled={guardandoSeguimiento}
+							onclick={crearSeguimientoRapido}
+							title="Crea el seguimiento con prioridad Normal y área TODOS usando los comprobantes incluidos"
+						>{@html iconos.seguimiento} {guardandoSeguimiento ? 'Creando…' : 'Crear seguimiento'}</button>
 						{#if seguimientosDe(servicioDetalle.servicioId).length > 0}
 							<span class="contador-seguimientos" title="Seguimientos activos del servicio">{seguimientosDe(servicioDetalle.servicioId).length} activo{seguimientosDe(servicioDetalle.servicioId).length === 1 ? '' : 's'}</span>
 						{/if}
@@ -2513,19 +2492,24 @@
 	</ModalPanel>
 {/if}
 
-{#if modalSeguimiento && detalle}
-	{@const docs = comprobantesParaSeguimiento()}
+{#if seguimientoCreado}
+	{@const docs = seguimientoCreado.documentos}
 	<ModalPanel
-		titulo="Enviar a seguimiento"
-		subtitulo="El caso conserva las facturas elegidas, su historial y próximas gestiones."
+		titulo="Seguimiento creado"
+		subtitulo={`${seguimientoCreado.codigo} · ${seguimientoCreado.titulo}`}
 		etiqueta="CENTRO DE SEGUIMIENTO"
-		onCerrar={() => (modalSeguimiento = false)}
+		onCerrar={() => (seguimientoCreado = null)}
 	>
 		<div class="nuevo-seg">
+			<div class="aviso-seg info">
+				<strong>El seguimiento quedó abierto.</strong>
+				<p>Prioridad Normal · Área TODOS. Ya podés empezar a cargarle datos.</p>
+			</div>
+
 			<div class="seg-resumen">
 				<div>
-					<strong>{detalle.servicio}</strong>
-					<small>{comprobantesParaSeguimiento().length} comprobante(s) incluidos{aplicarSoloVencidos ? ' · solo vencidos' : ''}</small>
+					<strong>{seguimientoCreado.servicio}</strong>
+					<small>{docs.length} comprobante(s) asociados</small>
 				</div>
 				<div class="seg-montos">
 					<span><small>UYU</small><strong>{dinero(docs.filter((d) => d.moneda !== 'USD').reduce((t, d) => t + Number(d.saldoPendiente), 0))}</strong></span>
@@ -2533,59 +2517,10 @@
 				</div>
 			</div>
 
-			{#if seguimientosDe(detalle.servicioId).length > 0}
-				<div class="aviso-seg info">
-					<strong>Este servicio ya tiene seguimientos activos.</strong>
-					<ul>
-						{#each seguimientosDe(detalle.servicioId) as seguimiento (seguimiento.id)}
-							<li>
-								<span>{seguimiento.codigo} · {seguimiento.titulo} · {etiquetaSeguimiento(seguimiento.estado)}</span>
-								<a href={`/seguimientos?seg=${seguimiento.id}`}>Abrir</a>
-							</li>
-						{/each}
-					</ul>
-					<p>Podés abrir uno existente o crear otro con las facturas seleccionadas.</p>
-				</div>
-			{/if}
-
-			<div class="seg-form">
-				<label class="span-2">Título del seguimiento<input bind:value={segTitulo} maxlength="200" /></label>
-				<label>Estado inicial
-					<select bind:value={segEstado}>
-						<option value="EN_SEGUIMIENTO">En seguimiento</option>
-						<option value="ESPERANDO_CLIENTE">Esperando respuesta</option>
-						<option value="PAUSADO">Pausado</option>
-					</select>
-				</label>
-				<label>Prioridad
-					<select bind:value={segPrioridad}>
-						<option value="BAJA">Baja</option>
-						<option value="NORMAL">Normal</option>
-						<option value="ALTA">Alta</option>
-						<option value="URGENTE">Urgente</option>
-					</select>
-				</label>
-				<label>Responsable
-					<select bind:value={segResponsable}>
-						<option value="">Yo (por defecto)</option>
-						{#each catalogosSeguimiento?.usuarios ?? [] as persona (persona.id)}
-							<option value={persona.id}>{persona.nombre}{persona.areaNombre ? ` · ${persona.areaNombre}` : ''}</option>
-						{/each}
-					</select>
-				</label>
-				<label>Primera próxima gestión
-					<input type="datetime-local" bind:value={segProxima} />
-				</label>
-				<label class="span-2">Motivo u objetivo<textarea bind:value={segMotivo} rows="2"></textarea></label>
-				<label class="span-2">Primera nota (opcional)<textarea bind:value={segNota} rows="2"></textarea></label>
-			</div>
-
-			{#if errorSeguimiento}<div class="aviso error">{errorSeguimiento}</div>{/if}
-
 			<div class="seg-facturas">
 				<span class="rotulo">Comprobantes asociados</span>
 				<div class="seg-facturas-lista">
-					{#each comprobantesParaSeguimiento() as documento (documento.id)}
+					{#each docs as documento (documento.id)}
 						<span class="chip-doc" title={`${documento.tipoComprobante} ${documento.serie}-${documento.numero}`}>
 							{documento.tipoComprobante} {documento.serie}-{documento.numero} · {dinero(documento.saldoPendiente, documento.moneda)}
 						</span>
@@ -2595,10 +2530,8 @@
 		</div>
 
 		{#snippet acciones()}
-			<button type="button" class="boton secundario" onclick={() => (modalSeguimiento = false)}>Cancelar</button>
-			<button type="button" class="boton enviar-seg" disabled={guardandoSeguimiento} onclick={guardarSeguimientoDesdeCobranza}>
-				{guardandoSeguimiento ? 'Creando…' : 'Crear y abrir seguimiento'}
-			</button>
+			<button type="button" class="boton secundario" onclick={() => (seguimientoCreado = null)}>Cerrar</button>
+			<button type="button" class="boton enviar-seg" onclick={irAlSeguimientoCreado}>Ir al seguimiento</button>
 		{/snippet}
 	</ModalPanel>
 {/if}
@@ -2776,7 +2709,7 @@
 	.btn-limpiar { height: 2.5rem; padding: 0 .9rem; border: 1px solid rgba(255, 255, 255, .65); border-radius: 999px; background: rgba(255, 255, 255, .14); color: var(--texto-inverso); font: inherit; font-size: .7rem; font-weight: 800; white-space: nowrap; cursor: pointer; }
 	.btn-limpiar:hover:not(:disabled) { background: rgba(255, 255, 255, .26); }
 	.btn-limpiar:disabled { opacity: .45; cursor: default; }
-	.estado-copia { margin-left: auto; align-self: flex-end; margin-bottom: .55rem; color: #dbeafe; font-size: .68rem; font-weight: 700; text-decoration: none; border-bottom: 1px dashed rgba(255, 255, 255, .55); padding-bottom: .1rem; white-space: nowrap; }
+	.estado-copia { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .05rem; line-height: 1.15; margin-left: auto; align-self: flex-end; margin-bottom: .55rem; color: #dbeafe; font-size: .68rem; font-weight: 700; text-align: left; text-decoration: none; border-bottom: 1px dashed rgba(255, 255, 255, .55); padding-bottom: .1rem; white-space: normal; }
 	.ayuda-tramo { display: none; }
 	.estado-copia:hover { color: var(--texto-inverso); border-bottom-color: #fff; }
 	.estado-copia.falta { color: #fde68a; border-bottom-color: #fde68a; }
@@ -3081,30 +3014,7 @@
 	.seg-montos strong { color: var(--texto); font-size: .78rem; }
 	.aviso-seg.info { padding: .55rem .65rem; border: 1px solid var(--alerta-borde); border-radius: .6rem; background: var(--alerta-tenue); color: var(--alerta-texto); font-size: .68rem; }
 	.aviso-seg.info strong { display: block; margin-bottom: .2rem; }
-	.aviso-seg.info ul { display: grid; gap: .2rem; margin: 0 0 .3rem; padding: 0; list-style: none; }
-	.aviso-seg.info li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-	.aviso-seg.info a { color: var(--alerta-texto); font-weight: 800; text-decoration: underline; }
 	.aviso-seg.info p { color: var(--alerta-texto); font-size: .62rem; }
-	.seg-form { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-	.seg-form .span-2 { grid-column: span 2; }
-	.seg-form label { display: grid; gap: 1px; color: var(--texto-suave); font-size: .6rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
-	.seg-form input,
-	.seg-form select,
-	.seg-form textarea {
-		width: 100%;
-		padding: .5rem .65rem;
-		border: 1px solid var(--borde);
-		border-radius: .7rem;
-		background: var(--superficie);
-		color: var(--texto);
-		font: inherit;
-		font-size: .72rem;
-		font-weight: 500;
-		letter-spacing: 0;
-		text-transform: none;
-	}
-	.seg-form select { min-height: 2.5rem; appearance: none; padding-right: 2rem; background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right .7rem center; background-size: .65rem; }
-	.seg-form input:focus, .seg-form select:focus, .seg-form textarea:focus { outline: 2px solid var(--foco); outline-offset: 1px; background: var(--superficie); }
 	.seg-facturas { display: grid; gap: .3rem; }
 	.seg-facturas .rotulo { color: var(--texto-tenue); font-size: .55rem; font-weight: 850; letter-spacing: .05em; text-transform: uppercase; }
 	.seg-facturas-lista { display: flex; flex-wrap: wrap; gap: .3rem; max-height: 6.5rem; overflow: auto; }

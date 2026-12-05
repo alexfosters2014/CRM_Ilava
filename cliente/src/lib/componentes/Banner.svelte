@@ -2,6 +2,7 @@
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { iniciales, type Usuario } from '#lib/servicios/sesion.ts';
 	import CampanaNotificaciones from './CampanaNotificaciones.svelte';
+	import IndicadorCaptura from './IndicadorCaptura.svelte';
 
 	/**
 	 * Capa: Componentes — Banner superior.
@@ -26,6 +27,7 @@
 
 	<div class="acciones">
 		{#if usuario}
+			<IndicadorCaptura />
 			<CampanaNotificaciones />
 		{/if}
 

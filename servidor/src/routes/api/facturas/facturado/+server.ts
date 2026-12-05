@@ -23,6 +23,13 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ error: 'Datos inválidos' }, { status: 400 });
 	}
 
-	const marcadas = await facturasRepositorio.marcarFacturadas(validacion.data.ids);
-	return json({ marcadas });
+	try {
+		const marcadas = await facturasRepositorio.marcarFacturadas(validacion.data.ids);
+		return json({ marcadas });
+	} catch (error) {
+		if (error instanceof facturasRepositorio.ErrorFactura) {
+			return json({ error: error.message }, { status: 400 });
+		}
+		throw error;
+	}
 };

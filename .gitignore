@@ -19,6 +19,12 @@ build/
 dist/
 .cache/
 
+# Python del worker Zureo: bytecode y entornos locales.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
 # ============================================================================
 # Pruebas y reportes
 # ============================================================================
@@ -51,3 +57,6 @@ desktop.ini
 # Huella de servidor/.env que usa el lanzador para decidir si recrear el
 # contenedor. Se genera localmente, no se versiona.
 infra/.env.hash
+
+# Captura Zureo: pedidos y resultados locales (dev)
+trabajo-zureo/

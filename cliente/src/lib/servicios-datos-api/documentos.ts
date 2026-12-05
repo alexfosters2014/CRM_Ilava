@@ -8,6 +8,13 @@
 
 export type ModuloDocumento = 'FACTURACION' | 'COBRANZA' | 'ORDENES_COMPRA' | 'REPORTES';
 export type EntidadDocumento = 'FACTURA' | 'COMPROBANTE' | 'ORDEN_COMPRA' | 'SERVICIO';
+export type OrigenDocumento = 'MANUAL' | 'CAPTURA';
+
+export interface ConteoDocumentos {
+	total: number;
+	envio: number;
+	manualesEnvio: number;
+}
 
 export interface DocumentoVista {
 	id: number;
@@ -26,6 +33,8 @@ export interface DocumentoVista {
 	version: number;
 	reemplazaA: number | null;
 	estado: 'ACTIVO' | 'ELIMINADO';
+	enviarPorCorreo: boolean;
+	origen: OrigenDocumento;
 	creadoPor: string | null;
 	creadoEn: string;
 	eliminadoEn: string | null;
@@ -97,6 +106,40 @@ export async function subirDocumento(datos: {
 	if (datos.periodo) form.set('periodo', datos.periodo);
 	if (datos.reemplazaA) form.set('reemplazaA', String(datos.reemplazaA));
 	return await pedir<DocumentoVista>('/api/documentos', { method: 'POST', body: form });
+}
+
+export async function actualizarEnvioDocumento(
+	id: number,
+	enviarPorCorreo: boolean
+): Promise<DocumentoVista> {
+	const datos = await pedir<{ ok: boolean; documento: DocumentoVista }>(
+		`/api/documentos/${id}`,
+		{
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ enviarPorCorreo })
+		}
+	);
+	return datos.documento;
+}
+
+export async function contarDocumentos(datos: {
+	modulo: ModuloDocumento;
+	entidadTipo: EntidadDocumento;
+	ids: number[];
+}): Promise<Record<number, ConteoDocumentos>> {
+	if (datos.ids.length === 0) return {};
+	const query = new URLSearchParams({
+		modulo: datos.modulo,
+		entidadTipo: datos.entidadTipo,
+		ids: datos.ids.join(',')
+	});
+	const respuesta = await pedir<{ conteos: Record<string, ConteoDocumentos> }>(
+		`/api/documentos/conteo?${query.toString()}`
+	);
+	return Object.fromEntries(
+		Object.entries(respuesta.conteos ?? {}).map(([id, conteo]) => [Number(id), conteo])
+	);
 }
 
 export async function eliminarDocumento(id: number): Promise<boolean> {

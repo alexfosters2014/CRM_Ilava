@@ -4,6 +4,7 @@
 	import { iconos } from './iconos.ts';
 	import { formatearFechaHora } from '#lib/servicios/fechas.ts';
 	import {
+		actualizarEnvioDocumento,
 		eliminarDocumento,
 		listarDocumentos,
 		obtenerUrlGoogleDocumento,
@@ -21,9 +22,21 @@
 		entidadId: number;
 		periodo?: string | null;
 		soloLectura?: boolean;
+		/** Muestra el check para incluir cada archivo en el correo de la factura. */
+		mostrarEnvioPorCorreo?: boolean;
+		/** Avisa al contenedor para refrescar contadores. */
+		onCambio?: () => void;
 	}
 
-	let { modulo, entidadTipo, entidadId, periodo = null, soloLectura = false }: Props = $props();
+	let {
+		modulo,
+		entidadTipo,
+		entidadId,
+		periodo = null,
+		soloLectura = false,
+		mostrarEnvioPorCorreo = false,
+		onCambio
+	}: Props = $props();
 
 	const MAX_BYTES = 20 * 1024 * 1024;
 	const MIMES_PERMITIDOS = new Set([
@@ -57,6 +70,7 @@
 	let aviso = $state<string | null>(null);
 	let visor = $state<DocumentoVista | null>(null);
 	let abriendoGoogle = $state<number | null>(null);
+	let cambiandoEnvio = $state<number | null>(null);
 	let inputArchivo = $state<HTMLInputElement | null>(null);
 	let ultimaClave = '';
 
@@ -163,10 +177,31 @@
 				documento.version > 1
 					? `Documento subido como versión ${documento.version}`
 					: 'Documento subido';
+			onCambio?.();
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
 			subiendo = false;
+		}
+	}
+
+	async function cambiarEnvio(documento: DocumentoVista, enviarPorCorreo: boolean) {
+		cambiandoEnvio = documento.id;
+		error = null;
+		aviso = null;
+		try {
+			const actualizado = await actualizarEnvioDocumento(documento.id, enviarPorCorreo);
+			documentos = documentos.map((item) =>
+				item.id === actualizado.id ? actualizado : item
+			);
+			aviso = enviarPorCorreo
+				? 'El archivo se enviará por correo'
+				: 'El archivo ya no se enviará por correo';
+			onCambio?.();
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			cambiandoEnvio = null;
 		}
 	}
 
@@ -187,6 +222,7 @@
 			documentos = documentos.filter((item) => item.id !== documento.id);
 			if (visor?.id === documento.id) visor = null;
 			aviso = 'Documento eliminado del CRM';
+			onCambio?.();
 		} catch (e) {
 			error = (e as Error).message;
 		}
@@ -240,9 +276,25 @@
 							{tipoDocumento(documento.mime)} · v{documento.version} · {formatearBytes(
 								documento.bytes
 							)} · {formatearFechaHora(documento.creadoEn)}
+							{#if documento.origen === 'CAPTURA'} · Comprobante capturado{/if}
 						</small>
 					</div>
 					<div class="acciones">
+						{#if mostrarEnvioPorCorreo}
+							<label
+								class="envio-check"
+								title="Incluir este archivo en el correo de la factura"
+							>
+								<input
+									type="checkbox"
+									checked={documento.enviarPorCorreo}
+									disabled={soloLectura || cambiandoEnvio === documento.id}
+									onchange={(evento) =>
+										cambiarEnvio(documento, evento.currentTarget.checked)}
+								/>
+								<span>Enviar</span>
+							</label>
+						{/if}
 						{#if puedeVerseInline(documento.mime)}
 							<button
 								type="button"
@@ -410,6 +462,28 @@
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
+	}
+
+	.envio-check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.28rem;
+		color: var(--texto-suave);
+		font-size: 0.62rem;
+		font-weight: 750;
+		letter-spacing: 0;
+		text-transform: none;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.envio-check input {
+		width: 0.95rem;
+		height: 0.95rem;
+		min-width: auto;
+		margin: 0;
+		padding: 0;
+		accent-color: var(--primario);
 	}
 
 	.btn-icono {
