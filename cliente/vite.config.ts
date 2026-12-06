@@ -1,6 +1,13 @@
+import { readFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv } from 'vite';
+
+// Una sola fuente de verdad para la versión: cliente/package.json.
+// Se inyecta como __APP_VERSION__ y se muestra en la cabecera de la app.
+const { version } = JSON.parse(
+	readFileSync(new URL('./package.json', import.meta.url), 'utf-8')
+) as { version: string };
 
 export default defineConfig(({ mode }) => {
 	// En desarrollo, carga el .env en process.env para que el proxy /api
@@ -12,6 +19,9 @@ export default defineConfig(({ mode }) => {
 	}
 
 	return {
+		define: {
+			__APP_VERSION__: JSON.stringify(version)
+		},
 		plugins: [
 			sveltekit({
 				compilerOptions: {
