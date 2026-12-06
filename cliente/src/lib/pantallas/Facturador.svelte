@@ -62,6 +62,7 @@
 
 	let busqueda = $state('');
 	let filtroEstado = $state<'todos' | EstadoFactura>('todos');
+	let filtroAdjuntos = $state<'todos' | 'obligatorios' | 'con_archivos'>('todos');
 	let gruposCerrados = $state<number[]>([]);
 	let seleccionadas = $state<number[]>([]);
 
@@ -195,16 +196,51 @@
 		if (archivosFactura) void refrescarConteo(archivosFactura.id);
 	}
 
-	let visibles = $derived(
-		facturas
-			.filter((factura) => filtroEstado === 'todos' || factura.estado === filtroEstado)
-			.filter((factura) => {
-				const texto = `${factura.contactoFacturacion} ${factura.comentarioGeneral ?? ''} ${factura.periodo} ${factura.idCompra ?? ''} ${factura.detalleAuxiliar ?? ''} ${factura.informacionAdicional ?? ''} ${factura.lineas
-					.map((linea) => `${linea.codigo} ${linea.descripcion} ${linea.detalle ?? ''} ${linea.comentario ?? ''}`)
-					.join(' ')}`.toLowerCase();
-				return texto.includes(busqueda.trim().toLowerCase());
-			})
-	);
+	function pasaEstado(factura: FacturaListado): boolean {
+		return filtroEstado === 'todos' || factura.estado === filtroEstado;
+	}
+
+	function pasaAdjuntos(factura: FacturaListado): boolean {
+		if (filtroAdjuntos === 'obligatorios') return factura.llevaAdjuntos;
+		if (filtroAdjuntos === 'con_archivos') {
+			return (conteosDocumentos[factura.id]?.total ?? 0) > 0;
+		}
+		return true;
+	}
+
+	function pasaBusqueda(factura: FacturaListado): boolean {
+		const texto = `${factura.contactoFacturacion} ${factura.comentarioGeneral ?? ''} ${factura.periodo} ${factura.idCompra ?? ''} ${factura.detalleAuxiliar ?? ''} ${factura.informacionAdicional ?? ''} ${factura.lineas
+			.map((linea) => `${linea.codigo} ${linea.descripcion} ${linea.detalle ?? ''} ${linea.comentario ?? ''}`)
+			.join(' ')}`.toLowerCase();
+		return texto.includes(busqueda.trim().toLowerCase());
+	}
+
+	let visibles = $derived(facturas.filter(pasaEstado).filter(pasaAdjuntos).filter(pasaBusqueda));
+
+	/** Conteos por estado: aplican el filtro de adjuntos y la búsqueda, no el estado. */
+	let conteosEstado = $derived.by(() => {
+		const conteos: Partial<Record<'todos' | EstadoFactura, number>> = { todos: 0 };
+		for (const factura of facturas) {
+			if (!pasaAdjuntos(factura) || !pasaBusqueda(factura)) continue;
+			conteos.todos = (conteos.todos ?? 0) + 1;
+			conteos[factura.estado] = (conteos[factura.estado] ?? 0) + 1;
+		}
+		return conteos;
+	});
+
+	/** Conteos por adjuntos: aplican el estado y la búsqueda, no el filtro de adjuntos. */
+	let conteosAdjuntos = $derived.by(() => {
+		let total = 0;
+		let obligatorios = 0;
+		let conArchivos = 0;
+		for (const factura of facturas) {
+			if (!pasaEstado(factura) || !pasaBusqueda(factura)) continue;
+			total += 1;
+			if (factura.llevaAdjuntos) obligatorios += 1;
+			if ((conteosDocumentos[factura.id]?.total ?? 0) > 0) conArchivos += 1;
+		}
+		return { total, obligatorios, conArchivos };
+	});
 
 	/** Facturas agrupadas por grupo de facturación, igual que en Plantillas. */
 	let grupos = $derived.by(() => {
@@ -1174,12 +1210,22 @@
 			<label class="selector">
 				<span class="etiqueta">Estado</span>
 				<select bind:value={filtroEstado} aria-label="Filtrar por estado">
-					<option value="todos">Todos los estados</option>
+					<option value="todos">Todos los estados ({conteosEstado.todos ?? 0})</option>
 					{#each ESTADOS_FACTURADOR as estado}
-						<option value={estado}>{estado}</option>
+						<option value={estado}>{etiquetaEstado(estado)} ({conteosEstado[estado] ?? 0})</option>
 					{/each}
 				</select>
 			</label>
+		{/if}
+		<label class="selector">
+			<span class="etiqueta">Adjuntos</span>
+			<select bind:value={filtroAdjuntos} aria-label="Filtrar por adjuntos">
+				<option value="todos">Todos ({conteosAdjuntos.total})</option>
+				<option value="obligatorios">Solo obligatorios ({conteosAdjuntos.obligatorios})</option>
+				<option value="con_archivos">Con 1+ archivos ({conteosAdjuntos.conArchivos})</option>
+			</select>
+		</label>
+		{#if vista === 'facturador'}
 			<button
 				type="button"
 				class="btn-suave variables-boton"
@@ -1210,12 +1256,17 @@
 {:else if grupos.length === 0}
 	<div class="estado-vacio">
 		<span class="estado-icono">{@html iconos.factura}</span>
-		<h1>{vista === 'facturador' ? 'Sin facturas en proceso' : 'Bandeja vacía'}</h1>
-		<p>
-			{vista === 'facturador'
-				? 'Enviá plantillas desde la pestaña Plantillas para generar las facturas del período.'
-				: 'Las facturas enviadas desde el Facturador aparecen acá.'}
-		</p>
+		{#if facturas.length > 0}
+			<h1>Sin resultados</h1>
+			<p>No hay facturas que coincidan con los filtros seleccionados.</p>
+		{:else}
+			<h1>{vista === 'facturador' ? 'Sin facturas en proceso' : 'Bandeja vacía'}</h1>
+			<p>
+				{vista === 'facturador'
+					? 'Enviá plantillas desde la pestaña Plantillas para generar las facturas del período.'
+					: 'Las facturas enviadas desde el Facturador aparecen acá.'}
+			</p>
+		{/if}
 	</div>
 {:else}
 	<div class="tabla" role="table" aria-label={vista === 'facturador' ? 'Facturas en proceso' : 'Bandeja de facturas'}>
