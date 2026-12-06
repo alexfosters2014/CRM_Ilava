@@ -31,13 +31,13 @@ jobs:
       - name: Reconstruir y levantar contenedores
         run: |
           cd /opt/crm
-          ./infra/deploy-prod.sh --build
+          bash ./infra/deploy-prod.sh --build
 
       - name: Verificar salud
         run: |
           cd /opt/crm
           for intento in $(seq 1 12); do
-            if CRM_SALUD_LOG=/tmp/crm-salud-deploy.log ./scripts/salud-crm.sh; then
+            if CRM_SALUD_LOG=/tmp/crm-salud-deploy.log bash ./scripts/salud-crm.sh; then
               echo "Salud OK"
               exit 0
             fi
