@@ -49,24 +49,33 @@ const reenviar = async ({
 		encabezados.delete(cabecera);
 	}
 
-	// Protocolo y host reales de la petición original.
+	// Protocolo y host reales de la peticion original.
 	//
-	// OJO: NO usamos `url.protocol`: adapter-node asume `https` por defecto (si
-	// no hay PROTOCOL_HEADER ni paths.origin) y contamina event.url, así que el
-	// frontend reportaría https aunque el request llegue por http. Ese https
-	// falso lo heredaría el backend vía x-forwarded-proto y desalinearía el
-	// origin que Better Auth compara en isAuthPath/CSRF → 404 o "Invalid origin".
+	// OJO: NO usamos `url.protocol`: adapter-node asume `https` por defecto
+	// cuando no hay PROTOCOL_HEADER y contamina event.url, asi que el frontend
+	// reportaria https aunque el request llegue por http. Ese valor falso lo
+	// heredaria el backend via x-forwarded-proto y desalinearia el origin que
+	// Better Auth compara (CSRF) → 404 o "Invalid origin".
 	//
-	// En su lugar derivamos el protocolo del SOCKET real (adapter-node inyecta
-	// el request de Node en platform.req): si el socket no está encriptado, es
-	// http. Así el valor es correcto en runtime, sin horneare el origin en el build.
-	// encriptado: `req.socket` está tipado como Socket (node:net) que no expone
-	// `encrypted`; solo TLSSocket lo tiene. Chequeamos la propiedad en runtime
-	// sin forzar el tipo.
+	// Orden de resolucion:
+	// 1. `x-forwarded-proto` del proxy de entrada (Cloudflare Tunnel, Caddy,
+	//    nginx): si el proxy ya resolvio el TLS, ese es el esquema real aunque
+	//    el salto proxy→contenedor sea http.
+	// 2. El socket real: acceso directo a 4173 en http.
+	//
+	// `platform.req.socket` esta tipado como Socket (node:net), que no expone
+	// `encrypted`; solo TLSSocket lo tiene. Se chequea en runtime sin forzar
+	// el tipo.
+	const reenviado = request.headers.get('x-forwarded-proto');
 	const socket = platform?.req?.socket as
 		| (import('node:net').Socket & { encrypted?: boolean })
 		| undefined;
-	const protocolo = socket?.encrypted ? 'https' : 'http';
+	const protocolo =
+		reenviado === 'https' || reenviado === 'http'
+			? reenviado
+			: socket?.encrypted
+				? 'https'
+				: 'http';
 
 	encabezados.set('x-forwarded-proto', protocolo);
 	encabezados.set('x-forwarded-host', url.host);

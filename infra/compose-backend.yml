@@ -74,8 +74,12 @@ services:
     networks:
       - crm-net
     ports:
-      - "8080:3000"   # API + OpenAPI
-      - "5433:5432"   # PostgreSQL, solo para inspeccion desde el anfitrion
+      # Solo en loopback: en produccion se entra por el dominio -> Cloudflare
+      # Tunnel -> frontend (4173), que proxea /api/* por crm-net. Publicar
+      # 8080/5433 en 0.0.0.0 expondria la API y PostgreSQL a la red interna
+      # sin necesidad. Para depurar desde el anfitrion: tunel SSH.
+      - "127.0.0.1:8080:3000"   # API + OpenAPI
+      - "127.0.0.1:5433:5432"   # PostgreSQL, solo inspeccion local
     healthcheck:
       # Se usa 127.0.0.1 y no localhost: dentro del contenedor localhost
       # resuelve primero a ::1 y la API escucha en IPv4.
@@ -95,6 +99,13 @@ services:
     environment:
       ZUREO_TRABAJO_DIR: /trabajo
       PYTHONUNBUFFERED: "1"
+      # Credenciales de Zureo: vienen de servidor/.env via --env-file. Sin
+      # ZUREO_RUT/ZUREO_USUARIO/ZUREO_PASSWORD el worker levanta pero cada lote
+      # termina con error de credenciales (mensaje en el log del contenedor).
+      ZUREO_URL: ${ZUREO_URL:-https://go.zureo.com}
+      ZUREO_RUT: ${ZUREO_RUT:-}
+      ZUREO_USUARIO: ${ZUREO_USUARIO:-}
+      ZUREO_PASSWORD: ${ZUREO_PASSWORD:-}
     volumes:
       - crm-trabajo:/trabajo
     networks:

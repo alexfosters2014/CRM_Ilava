@@ -26,10 +26,18 @@ services:
       # La planilla/adjuntos se envían por multipart; el default de adapter-node
       # es 512K. El límite real de documentos es 20 MB.
       BODY_SIZE_LIMIT: "25M"
+      # Detras de Cloudflare Tunnel / Caddy el TLS lo resuelve el proxy. Con
+      # estas cabeceras adapter-node reconstruye el origin publico (https) en
+      # event.url, y asi las cookies de sesion se emiten con Secure.
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
     networks:
       - crm-net
     ports:
-      - "4173:4173"
+      # Solo loopback: cloudflared (en la VM) apunta a 127.0.0.1:4173 y el
+      # navegador entra por https://crmvector.top. Publicar en 0.0.0.0 dejaria
+      # el CRM accesible sin TLS por la red interna.
+      - "127.0.0.1:4173:4173"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4173/ || exit 1"]
       interval: 10s
