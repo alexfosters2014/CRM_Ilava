@@ -21,6 +21,7 @@
 		type ConteoDocumentos
 	} from '#lib/servicios-datos-api/index.ts';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
+	import EnvioComprobantes from '#lib/componentes/EnvioComprobantes.svelte';
 
 	/**
 	 * Pantalla: Captura de emisión (Fase 2).
@@ -814,6 +815,10 @@
 						{/if}
 					</div>
 				</div>
+
+				{#if detalle && estado === 'CERRADO'}
+					<EnvioComprobantes loteCapturaId={detalle.lote.id} emisionId={fila.emisionId} />
+				{/if}
 
 				{#if detalle?.lote.error}
 					<div class="aviso error">
