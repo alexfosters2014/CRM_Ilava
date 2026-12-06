@@ -59,7 +59,9 @@ export const actualizarServicioSchema = z.object({
 	comentarioGestionFacturacion: z.string().trim().max(2000).nullish(),
 	cantidadDiasVencimiento: z.number().int().min(0).max(365).optional(),
 	celular: celularSchema,
-	habilitado: z.boolean().optional()
+	habilitado: z.boolean().optional(),
+	// Envío de comprobantes: NUNCA deja al cliente fuera del envío por mail.
+	envioFactura: z.enum(['SIEMPRE', 'NUNCA']).optional()
 });
 
 export type FilaServicio = z.infer<typeof filaServicioSchema>;

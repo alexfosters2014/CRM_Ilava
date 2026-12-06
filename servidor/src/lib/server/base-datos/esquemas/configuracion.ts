@@ -50,6 +50,9 @@ export const configuracionFacturacion = pgTable('configuracion_facturacion', {
 	correoCuentaId: integer('correo_cuenta_id').references(() => cuentasCorreo.id, {
 		onDelete: 'set null'
 	}),
+	/** Asunto y mensaje por defecto del envío masivo de comprobantes. */
+	asuntoEnvio: text('asunto_envio'),
+	mensajeEnvio: text('mensaje_envio'),
 	actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow()
 });
 

@@ -38,6 +38,9 @@ export interface PlantillaListado {
 	uteVencimiento: string | null;
 	informacionAdicional: string | null;
 	llevaAdjuntos: boolean;
+	/** Destino propio del comprobante; null = hereda del servicio. */
+	etiquetaEnvio: string | null;
+	correoEnvio: string | null;
 	lineas: LineaPlantilla[];
 }
 
@@ -152,6 +155,8 @@ export async function actualizarPlantilla(
 		uteVencimiento?: string | null;
 		informacionAdicional?: string | null;
 		llevaAdjuntos?: boolean;
+		etiquetaEnvio?: string | null;
+		correoEnvio?: string | null;
 	}
 ): Promise<void> {
 	const res = await fetch(`/api/plantillas/${id}`, {

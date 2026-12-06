@@ -35,7 +35,9 @@ export const filaCapturaSchema = z.object({
 	tipoVerificado: z.boolean(),
 	esNotaCredito: z.boolean(),
 	estadoDescarga: z.string(),
-	estadoEnvio: z.string().nullable(),
+	/** Envío (mail) al que pertenece el comprobante; null si no se preparó. */
+	envioId: z.number().nullable().optional(),
+	incluidaEnvio: z.boolean().optional(),
 	documentoId: z.number().nullable(),
 	error: z.string().nullable(),
 	facturaId: z.number().nullable(),

@@ -58,6 +58,13 @@ export const plantillas = pgTable(
 		informacionAdicional: text('informacion_adicional'),
 		/** La factura generada exige al menos un adjunto manual marcado. */
 		llevaAdjuntos: boolean('lleva_adjuntos').notNull().default(false),
+		// --- Destino de envío propio (opcional) ---
+		// Permite que un mismo cliente facture a varios mails: cada plantilla
+		// lleva su etiqueta y sus destinatarios. Vacío = hereda del servicio.
+		/** Nombre corto del destino, ej. "MELO" (UTEC). */
+		etiquetaEnvio: varchar('etiqueta_envio', { length: 40 }),
+		/** Mails separados por `;`. Null = usa los de facturación del servicio. */
+		correoEnvio: text('correo_envio'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
 		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
 		// Borrado lógico: la plantilla deja de listarse pero la fila se conserva

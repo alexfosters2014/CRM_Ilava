@@ -14,7 +14,7 @@ import { obtenerConexionDriveActiva } from '../../repositorios/drive.ts';
 import { clienteDriveActivo } from '../drive.ts';
 import { subirDocumento } from '../documentos-archivos.ts';
 import { existeEntidadDocumento } from '../documentos-entidades.ts';
-import { procesarEnvios } from './envio.ts';
+import { prepararEnvio } from '../envio-facturas/preparar.ts';
 
 /**
  * Servicio: job de captura en segundo plano.
@@ -255,7 +255,6 @@ async function monitorearJob(
 		esNotaCredito: r.esNotaCredito,
 		facturaAnuladaId: r.facturaAnuladaId,
 		estadoDescarga: 'PENDIENTE' as const,
-		estadoEnvio: null,
 		error: r.motivo
 	}));
 
@@ -350,10 +349,6 @@ async function monitorearJob(
 				facturaId: r.facturaId,
 				serie: r.serie,
 				numero: r.numero,
-				// Regla AUTO: e-Factura con RUT (nivel RUT del matcher) → DGI directo.
-				estadoEnvio: (r.esNotaCredito || r.matchTipo === 'RUT' ? 'NO_ENVIA' : 'PENDIENTE') as
-					| 'NO_ENVIA'
-					| 'PENDIENTE',
 				esNotaCredito: r.esNotaCredito,
 				anuladaPorNota: r.anuladaPorNota ?? null
 			};
@@ -361,15 +356,6 @@ async function monitorearJob(
 		.filter((c): c is NonNullable<typeof c> => c !== null);
 
 	await capturaRepositorio.aplicarNumeracion(loteId, usuarioId, cambiosNumeracion);
-
-	// ---- Envío selectivo (regla AUTO: RUT → NO_ENVIA, resto por SMTP) ----
-	await capturaRepositorio.actualizarLote(loteId, { estado: 'ENVIANDO', error: null });
-	await capturaRepositorio.agregarLog(loteId, 'Enviando comprobantes pendientes…');
-	const envios = await procesarEnvios(loteId);
-	await capturaRepositorio.agregarLog(
-		loteId,
-		`Envío: ${envios.enviados} enviados · ${envios.omitidos} NO_ENVIA · ${envios.fallidos} fallidos`
-	);
 
 	// ---- Cierre ----
 	const ok = descargas.filter((d) => d.estadoDescarga === 'DESCARGADO').length;
@@ -379,6 +365,22 @@ async function monitorearJob(
 	);
 	await capturaRepositorio.actualizarLote(loteId, { estado: 'CERRADO', ok, error: null });
 	await capturaRepositorio.agregarLog(loteId, 'Lote CERRADO');
+
+	// ---- Borrador de envío (Fase 2b) ----
+	// El envío ya no corre escondido en la captura: se arma el borrador con los
+	// grupos por servicio + destino y la pantalla lo revisa antes de enviar.
+	try {
+		const preparado = await prepararEnvio({ loteCapturaId: loteId, usuarioId });
+		await capturaRepositorio.agregarLog(
+			loteId,
+			`Envío preparado: ${preparado.grupos} mails · ${preparado.comprobantes} comprobantes · ${preparado.yaEnviados} ya enviados`
+		);
+	} catch (error) {
+		await capturaRepositorio.agregarLog(
+			loteId,
+			`No se pudo preparar el envío: ${(error as Error).message}`
+		);
+	}
 }
 
 /**

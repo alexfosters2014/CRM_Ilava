@@ -23,6 +23,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/captura/lotes/[id]": [
     "captura",
   ],
+  "/api/captura/lotes/[id]/envio": [
+    "captura",
+  ],
   "/api/captura/lotes/[id]/filas/[filaId]/manual": [
     "captura",
   ],
@@ -202,6 +205,21 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/emails/unificar": [
     "cobranza",
     "servicios",
+  ],
+  "/api/envios-facturacion/[id]": [
+    "captura",
+  ],
+  "/api/envios-facturacion/[id]/reintentar": [
+    "captura",
+  ],
+  "/api/envios-facturacion/lote/[id]": [
+    "captura",
+  ],
+  "/api/envios-facturacion/lote/[id]/enviar": [
+    "captura",
+  ],
+  "/api/envios-facturacion/lote/[id]/reintentar-fallidos": [
+    "captura",
   ],
   "/api/facturas": [
     "multifacturador",

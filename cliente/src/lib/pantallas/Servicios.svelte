@@ -179,6 +179,21 @@
 		}
 	}
 
+	async function alternarEnvioFactura(servicio: ServicioListado, enviar: boolean) {
+		guardando = true;
+		error = null;
+		try {
+			await actualizarServicio(servicio.id, {
+				envioFactura: enviar ? 'SIEMPRE' : 'NUNCA'
+			});
+			await cargar();
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			guardando = false;
+		}
+	}
+
 	function abrirEdicion(servicio: ServicioListado) {
 		editando = servicio;
 		emails = [];
@@ -446,6 +461,19 @@
 						{#if servicio.comentarioGestionFacturacion}
 							<span class="meta" title={servicio.comentarioGestionFacturacion}>{servicio.comentarioGestionFacturacion}</span>
 						{/if}
+						<button
+							type="button"
+							class="chip-envio"
+							class:no={servicio.envioFactura === 'NUNCA'}
+							disabled={guardando}
+							title={servicio.envioFactura === 'NUNCA'
+								? 'No recibe comprobantes por mail (los recibe por DGI). Clic para enviar.'
+								: 'Recibe comprobantes por mail. Clic para no enviar (DGI directo).'}
+							onclick={() =>
+								alternarEnvioFactura(servicio, servicio.envioFactura === 'NUNCA')}
+						>
+							{servicio.envioFactura === 'NUNCA' ? 'No enviar por mail' : 'Enviar por mail'}
+						</button>
 					</span>
 
 					<span class="celda acciones-fila">
@@ -765,6 +793,27 @@
 	.btn-agregar-email { padding: .35rem .7rem; border: 0; border-radius: .5rem; background: var(--primario); color: var(--texto-inverso); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; }
 	.btn-agregar-email:disabled { opacity: .55; cursor: not-allowed; }
 	.seccion-emails .aviso { margin: 0; padding: .4rem .55rem; border-radius: .45rem; font-size: .64rem; }
+
+	/* Envío de comprobantes: SIEMPRE (envía) / NUNCA (recibe por DGI). */
+	.chip-envio {
+		margin-top: .2rem;
+		border: 1px solid var(--primario-borde);
+		background: var(--primario-tenue);
+		color: var(--primario-fuerte);
+		border-radius: 999px;
+		padding: .08rem .4rem;
+		font: inherit;
+		font-size: .58rem;
+		font-weight: 700;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.chip-envio.no {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+	}
+	.chip-envio:disabled { opacity: .55; cursor: not-allowed; }
 
 	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 68rem; } }
 </style>

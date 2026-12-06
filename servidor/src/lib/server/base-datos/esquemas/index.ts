@@ -32,8 +32,8 @@ export {
 } from './catalogos.ts';
 
 // Servicios: el cliente facturable, dueño de los atributos de gestión.
-export { servicios, TIPOS_NUMERACION } from './servicios.ts';
-export type { Servicio, ServicioNuevo, TipoNumeracion } from './servicios.ts';
+export { servicios, TIPOS_NUMERACION, ENVIOS_FACTURA } from './servicios.ts';
+export type { Servicio, ServicioNuevo, TipoNumeracion, EnvioFactura } from './servicios.ts';
 
 // Plantillas de facturación y sus líneas.
 export { plantillas, plantillasLineas } from './plantillas.ts';
@@ -205,16 +205,22 @@ export type {
 } from './documentos.ts';
 
 // Captura de emisión (Fase 2): emisiones, lotes y filas del diario matcheadas.
+// Incluye el envío de comprobantes (Fase 2b): lote de envío, envíos y detalle.
 export {
 	emisiones,
 	emisionFacturas,
 	lotesCaptura,
 	loteCapturaFilas,
+	lotesEnvioFacturacion,
+	enviosFacturacion,
+	enviosFacturacionComprobantes,
+	enviosFacturacionAdjuntos,
 	VIAS_EMISION,
 	ESTADOS_LOTE_CAPTURA,
 	MATCH_TIPOS,
 	ESTADOS_DESCARGA,
-	ESTADOS_ENVIO_CAPTURA
+	ESTADOS_LOTE_ENVIO,
+	ESTADOS_ENVIO_FACTURA
 } from './captura.ts';
 export type {
 	Emision,
@@ -224,9 +230,18 @@ export type {
 	LoteCapturaNueva,
 	LoteCapturaFila,
 	LoteCapturaFilaNueva,
+	LoteEnvioFacturacion,
+	LoteEnvioFacturacionNuevo,
+	EnvioFacturacion,
+	EnvioFacturacionNuevo,
+	EnvioFacturacionComprobante,
+	EnvioFacturacionComprobanteNuevo,
+	EnvioFacturacionAdjunto,
+	EnvioFacturacionAdjuntoNuevo,
 	ViaEmision,
 	EstadoLoteCaptura,
 	MatchTipo,
 	EstadoDescarga,
-	EstadoEnvioCaptura
+	EstadoLoteEnvio,
+	EstadoEnvioFactura
 } from './captura.ts';

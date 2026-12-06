@@ -426,6 +426,9 @@ export interface ConfiguracionFacturacion {
 	zureoPasswordConfigurada: boolean;
 	/** Cuenta SMTP para el envío selectivo de comprobantes. */
 	correoCuentaId: number | null;
+	/** Asunto y mensaje por defecto del envío masivo de comprobantes. */
+	asuntoEnvio: string | null;
+	mensajeEnvio: string | null;
 }
 
 const SERIE_POR_DEFECTO = 'A';
@@ -441,7 +444,9 @@ export async function obtenerConfiguracionFacturacion(): Promise<ConfiguracionFa
 			zureoRut: configuracionFacturacion.zureoRut,
 			zureoUsuario: configuracionFacturacion.zureoUsuario,
 			zureoPasswordCifrada: configuracionFacturacion.zureoPasswordCifrada,
-			correoCuentaId: configuracionFacturacion.correoCuentaId
+			correoCuentaId: configuracionFacturacion.correoCuentaId,
+			asuntoEnvio: configuracionFacturacion.asuntoEnvio,
+			mensajeEnvio: configuracionFacturacion.mensajeEnvio
 		})
 		.from(configuracionFacturacion)
 		.where(eq(configuracionFacturacion.id, 1))
@@ -455,7 +460,9 @@ export async function obtenerConfiguracionFacturacion(): Promise<ConfiguracionFa
 		zureoRut: fila?.zureoRut ?? null,
 		zureoUsuario: fila?.zureoUsuario ?? null,
 		zureoPasswordConfigurada: Boolean(fila?.zureoPasswordCifrada),
-		correoCuentaId: fila?.correoCuentaId ?? null
+		correoCuentaId: fila?.correoCuentaId ?? null,
+		asuntoEnvio: fila?.asuntoEnvio ?? null,
+		mensajeEnvio: fila?.mensajeEnvio ?? null
 	};
 }
 
@@ -480,7 +487,9 @@ export async function actualizarConfiguracionFacturacion(
 			zureoRut: datos.zureoRut ?? null,
 			zureoUsuario: datos.zureoUsuario ?? null,
 			zureoPasswordCifrada: zureoPasswordCifrada ?? null,
-			correoCuentaId: datos.correoCuentaId ?? null
+			correoCuentaId: datos.correoCuentaId ?? null,
+			asuntoEnvio: datos.asuntoEnvio ?? null,
+			mensajeEnvio: datos.mensajeEnvio ?? null
 		})
 		.onConflictDoUpdate({
 			target: configuracionFacturacion.id,
@@ -493,6 +502,8 @@ export async function actualizarConfiguracionFacturacion(
 				...(datos.zureoUsuario !== undefined ? { zureoUsuario: datos.zureoUsuario } : {}),
 				...(zureoPasswordCifrada !== undefined ? { zureoPasswordCifrada } : {}),
 				...(datos.correoCuentaId !== undefined ? { correoCuentaId: datos.correoCuentaId } : {}),
+				...(datos.asuntoEnvio !== undefined ? { asuntoEnvio: datos.asuntoEnvio } : {}),
+				...(datos.mensajeEnvio !== undefined ? { mensajeEnvio: datos.mensajeEnvio } : {}),
 				actualizadoEn: new Date()
 			}
 		});

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailsInvalidos, normalizarEmails } from '../servicios/emails.ts';
 
 /**
  * Capa: Validaciones — importación de plantillas.
@@ -40,6 +41,29 @@ export const importacionSchema = z.object({
 
 export type FilaImportacion = z.infer<typeof filaImportacionSchema>;
 
+/**
+ * Correo de envío propio de la plantilla: `null`/vacío = hereda del servicio.
+ * Normaliza a `mail1; mail2` y rechaza formatos inválidos sin guardar nada.
+ */
+const correoEnvioSchema = z
+	.string()
+	.trim()
+	.max(2000)
+	.nullish()
+	.superRefine((valor, ctx) => {
+		if (!valor) return;
+		const invalidos = emailsInvalidos(normalizarEmails(valor.split(/[;,]/)));
+		if (invalidos.length > 0) {
+			ctx.addIssue({ code: 'custom', message: `Email inválido: ${invalidos.join(', ')}` });
+		}
+	})
+	.transform((valor) => {
+		if (valor === undefined) return undefined;
+		if (!valor) return null;
+		const mails = normalizarEmails(valor.split(/[;,]/));
+		return mails.length > 0 ? mails.join('; ') : null;
+	});
+
 /** Body de PATCH /api/plantillas/[id]: los chips editables y el comentario general. */
 export const actualizarPlantillaSchema = z
 	.object({
@@ -55,7 +79,9 @@ export const actualizarPlantillaSchema = z
 		detalleAuxiliar: z.string().nullish(),
 		uteVencimiento: fechaIso.nullish(),
 		informacionAdicional: z.string().nullish(),
-		llevaAdjuntos: z.boolean().optional()
+		llevaAdjuntos: z.boolean().optional(),
+		etiquetaEnvio: z.string().trim().max(40).nullish(),
+		correoEnvio: correoEnvioSchema
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

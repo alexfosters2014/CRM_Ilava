@@ -5,6 +5,7 @@ import { auth } from '#lib/server/autenticacion/auth.ts';
 import { cargarCredencialesGoogle } from '#lib/server/google/credenciales.ts';
 import { iniciarColaEnvios } from '#lib/server/repositorios/cola-envios.ts';
 import { iniciarSincronizacionGmail } from '#lib/server/repositorios/gmail.ts';
+import { iniciarColaEnviosFacturacion } from '#lib/server/servicios/envio-facturas/cola.ts';
 import { cargarUsuarioDeSesion, puedeAlguno } from '#lib/server/permisos/acceso.ts';
 import { clavesDeApi, validarCatalogo } from '#lib/server/permisos/catalogo.ts';
 import { iniciarWhatsApp } from '#lib/server/whatsapp/gestor.ts';
@@ -35,6 +36,9 @@ export const init: ServerInit = async () => {
 	// Cola de envíos masivos: sigue en el servidor aunque se cierre la pestaña
 	// y reanuda los ítems interrumpidos al reiniciar.
 	iniciarColaEnvios();
+	// Cola del envío de comprobantes (Fase 2b): reanuda lo interrumpido y envía
+	// un mail por servicio + destino.
+	iniciarColaEnviosFacturacion();
 	// Sondeo de Gmail para respuestas de seguimientos y tickets. Sin
 	// credenciales OAuth no hace nada.
 	iniciarSincronizacionGmail();

@@ -64,7 +64,7 @@ export const PERMISOS: readonly PantallaDef[] = [
 		etiqueta: 'Captura de emisión',
 		ruta: '/captura',
 		icono: 'rayo',
-		api: ['/api/captura'],
+		api: ['/api/captura', '/api/envios-facturacion'],
 		orden: 25
 	},
 	{

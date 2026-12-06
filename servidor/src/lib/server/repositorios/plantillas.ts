@@ -65,6 +65,9 @@ export interface PlantillaListado {
 	uteVencimiento: string | null;
 	informacionAdicional: string | null;
 	llevaAdjuntos: boolean;
+	/** Destino propio del comprobante; null = hereda los mails del servicio. */
+	etiquetaEnvio: string | null;
+	correoEnvio: string | null;
 	lineas: LineaListado[];
 }
 
@@ -105,6 +108,8 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			uteVencimiento: plantillas.uteVencimiento,
 			informacionAdicional: plantillas.informacionAdicional,
 			llevaAdjuntos: plantillas.llevaAdjuntos,
+			etiquetaEnvio: plantillas.etiquetaEnvio,
+			correoEnvio: plantillas.correoEnvio,
 			grupoId: servicios.grupoId,
 			grupoNombre: gruposFacturacion.nombre,
 			grupoColorFondo: gruposFacturacion.colorFondo,
@@ -188,6 +193,8 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			uteVencimiento: fila.uteVencimiento,
 			informacionAdicional: fila.informacionAdicional,
 			llevaAdjuntos: fila.llevaAdjuntos,
+			etiquetaEnvio: fila.etiquetaEnvio,
+			correoEnvio: fila.correoEnvio,
 			lineas: lineasPorPlantilla.get(fila.id) ?? []
 		};
 
@@ -418,6 +425,8 @@ export async function actualizarPlantilla(
 		uteVencimiento?: string | null;
 		informacionAdicional?: string | null;
 		llevaAdjuntos?: boolean;
+		etiquetaEnvio?: string | null;
+		correoEnvio?: string | null;
 	}
 ): Promise<boolean> {
 	const [actualizada] = await db
