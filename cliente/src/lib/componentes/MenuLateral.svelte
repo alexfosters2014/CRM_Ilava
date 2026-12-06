@@ -7,7 +7,7 @@
 	 * Capa: Componentes — Menú lateral de navegación.
 	 *
 	 * Réplica de la spec "Menú de Navegación Lateral — FacturaPro":
-	 * - Estado colapsado (default): 88px, solo iconos con tooltips nativos.
+	 * - Estado colapsado (default): 58px, solo iconos con tooltips nativos.
 	 * - Estado expandido: 270px, muestra etiquetas, badges y perfil.
 	 * - Fijo (position: fixed), alto máximo 98vh (no excede la pantalla).
 	 * - Animación: transition 250ms cubic-bezier(0.4, 0, 0.2, 1).
@@ -152,12 +152,12 @@
 		position: fixed;
 		top: 4.5rem; /* debajo del banner */
 		bottom: 1vh; /* deja respirar: no excede el 98% del alto */
-		left: 0.75rem;
+		left: var(--menu-izquierda);
 		z-index: 60;
 		display: flex;
 		flex-direction: column;
-		width: 88px;
-		padding: 1rem 0.75rem;
+		width: var(--menu-colapsado);
+		padding: 1rem 0.5rem;
 		border-radius: 1.5rem;
 		background: linear-gradient(160deg, var(--indigo-600, var(--primario)), var(--indigo-700, #4338ca));
 		color: var(--texto-inverso);
@@ -167,7 +167,8 @@
 	}
 
 	.menu.expandido {
-		width: 270px;
+		width: var(--menu-expandido);
+		padding: 1rem 0.75rem;
 	}
 
 	/* Cabecera */

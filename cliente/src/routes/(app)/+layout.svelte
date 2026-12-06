@@ -33,29 +33,29 @@
 </div>
 
 <style>
-	/* Deja espacio para el menú fijo (88px colapsado / 270px expandido) y el
-	   banner. El padding mantiene el contenido dentro del 98% de la pantalla. */
+	/* Deja espacio para el menú fijo y el banner. El contenido arranca a 10px
+	   del menú y termina a 10px del borde derecho en todas las pantallas. */
 	.contenido {
-		margin-left: calc(88px + 1.5rem);
-		padding: 1.75rem 3vw 2.5rem;
+		margin-left: calc(var(--menu-izquierda) + var(--menu-colapsado) + var(--menu-separacion));
+		padding: 1.75rem var(--contenido-margen) 2.5rem;
 		min-height: calc(100dvh - 3.75rem);
 		transition: margin-left 250ms cubic-bezier(0.4, 0, 0.2, 1);
 	}
 
 	.contenido.menu-abierto {
-		margin-left: calc(270px + 1.5rem);
+		margin-left: calc(var(--menu-izquierda) + var(--menu-expandido) + var(--menu-separacion));
 	}
 
 	@media (max-width: 48rem) {
 		.contenido {
-			margin-left: calc(64px + 1rem);
-			padding: 1.25rem 4vw 2rem;
+			margin-left: calc(var(--menu-izquierda) + var(--menu-colapsado) + var(--menu-separacion));
+			padding: 1.25rem var(--contenido-margen) 2rem;
 		}
 
 		/* En pantallas chicas el menú expandido se superpone: no hay ancho
 		   útil para correr todo el contenido 270px. */
 		.contenido.menu-abierto {
-			margin-left: calc(64px + 1rem);
+			margin-left: calc(var(--menu-izquierda) + var(--menu-colapsado) + var(--menu-separacion));
 		}
 	}
 </style>

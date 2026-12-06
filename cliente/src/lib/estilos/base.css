@@ -16,6 +16,13 @@
 	--radio-md: 0.75rem;
 	--radio-lg: 1.25rem;
 
+	/* Medidas del shell: menú fijo + margen mínimo del contenido. */
+	--menu-izquierda: 0.75rem;
+	--menu-colapsado: 58px;
+	--menu-expandido: 270px;
+	--menu-separacion: 10px;
+	--contenido-margen: 10px;
+
 	/* Transición del menú (la doc de diseño pide cubic-bezier(0.4,0,0.2,1)) */
 	--transicion-menu: 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
