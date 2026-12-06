@@ -60,3 +60,6 @@ infra/.env.hash
 
 # Captura Zureo: pedidos y resultados locales (dev)
 trabajo-zureo/
+
+# Backups de PostgreSQL generados en la VM o en local: nunca al repositorio.
+backups/
