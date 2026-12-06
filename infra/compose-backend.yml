@@ -41,6 +41,8 @@ services:
       # --- API ---
       PORT: "3000"
       HOST: "0.0.0.0"
+      # Subidas multipart (documentos) por encima del default de 512K.
+      BODY_SIZE_LIMIT: "25M"
       CHROME_PATH: /usr/bin/chromium
       # adapter-node lee estas cabeceras del proxy del frontend para
       # reconstruir el origin publico (sin ellas Better Auth rechaza el Origin).

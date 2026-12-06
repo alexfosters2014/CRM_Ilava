@@ -23,6 +23,9 @@ services:
       API_URL: http://backend:3000
       PORT: "4173"
       HOST: "0.0.0.0"
+      # La planilla/adjuntos se envían por multipart; el default de adapter-node
+      # es 512K. El límite real de documentos es 20 MB.
+      BODY_SIZE_LIMIT: "25M"
     networks:
       - crm-net
     ports:
