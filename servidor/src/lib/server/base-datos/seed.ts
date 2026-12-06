@@ -7,6 +7,7 @@ import {
 	gruposFacturacion,
 	modalidadesCobranza,
 	monedas,
+	monedasTiposPrecio,
 	tiposCliente,
 	tiposComprobantes,
 	tiposGestion,
@@ -21,13 +22,37 @@ import { AREA_TODOS } from './esquemas/areas.ts';
  * init.sql). Son datos de ejemplo/curados, NO datos falsos aleatorios.
  *
  * Idempotente: se puede ejecutar en cada arranque sin duplicar filas, gracias
- * a `onConflictDoNothing` sobre la restricción única de `email`.
+ * a `onConflictDoNothing` sobre la clave única de cada catálogo.
+ *
+ * IMPORTANTE: las migraciones corren ANTES que este seed. Por eso todo lo que
+ * depende de que los catálogos ya existan (abreviaturas de Zureo, pares
+ * moneda→precio, colores de grupos) se carga acá y no en una migración: en una
+ * base nueva, un `UPDATE` dentro de `drizzle/` no encuentra filas.
  */
 const CLIENTES_SEED = [
 	{ nombre: 'Ana García', email: 'ana.garcia@ejemplo.com', telefono: '+34 600 111 222' },
 	{ nombre: 'Luis Martínez', email: 'luis.martinez@ejemplo.com', telefono: '+34 600 333 444' },
 	{ nombre: 'Carmen Ruiz', email: 'carmen.ruiz@ejemplo.com', telefono: null }
 ];
+
+/**
+ * Abreviatura del Diario de ventas de Zureo por tipo de comprobante, según
+ * "Abrevitura Diario de ventas.xlsx". La migración 0057 hace este mismo mapeo
+ * con `UPDATE`, pero en una base nueva la tabla está vacía cuando esa
+ * migración corre, así que el seed tiene que traerlo.
+ */
+const ABREVIATURAS_ZUREO: Record<string, string> = {
+	'Nota de Crédito': 'NeF NCr, NeT NCr',
+	'Nota de débito': 'DeF ND',
+	'Venta Crédito': 'eF VCre, eT VCre',
+	'Venta a Credito Exenta': 'eF Ventaa',
+	'Nota de Credito Exenta': 'NeF Notade',
+	'Venta Crédito Alarma $': 'eT VtaCAp, eF VtaCAp',
+	'Nota de Crédito Alarma': 'NeT NCAla, NeF NCAla',
+	'Venta Crédito Tecnología': 'eT VCrT, eF VCrT',
+	'Nota de Crédito Tecnologia': 'NeF NCTec',
+	'Venta Crédito Alarma USD': 'eF VtaCrD, eT VtaCrD, VtaCrD'
+};
 
 const TIPOS_COMPROBANTES_SEED = [
 	['.e-Recibo de cobro', 'e-RECIBO'],
@@ -48,10 +73,29 @@ const TIPOS_COMPROBANTES_SEED = [
 	['Venta Crédito Alarma $', 'VC AL $'],
 	['Venta crédito manual', 'VC MAN'],
 	['Venta Crédito Tecnología', 'VC TECNO']
-].map(([nombre, abreviatura]) => ({ nombre, abreviatura }));
+].map(([nombre, abreviatura]) => ({
+	nombre,
+	abreviatura,
+	abreviaturaZureo: ABREVIATURAS_ZUREO[nombre] ?? null
+}));
 
 const TIPOS_PRECIOS_SEED = ['90 días', '30 dias', '45 dias', '60 dias', '30 dias.', '45 días'].map((nombre) => ({ nombre }));
 const MONEDAS_SEED = [{ codigo: '$' }, { codigo: 'USD' }];
+
+/**
+ * Pares moneda → tipo de precio según Importaciones.xlsx. Filtran el select de
+ * "Tipo de precio" de los chips. La migración 0012 los inserta con un
+ * `INSERT ... SELECT`, pero en una base nueva las monedas y los precios todavía
+ * no existen cuando corre, así que el seed los vuelve a cargar.
+ */
+const MONEDAS_TIPOS_PRECIO_SEED = [
+	{ moneda: '$', tipoPrecio: '90 días' },
+	{ moneda: '$', tipoPrecio: '30 dias' },
+	{ moneda: '$', tipoPrecio: '45 dias' },
+	{ moneda: '$', tipoPrecio: '60 dias' },
+	{ moneda: 'USD', tipoPrecio: '30 dias.' },
+	{ moneda: 'USD', tipoPrecio: '45 días' }
+];
 const TIPOS_GESTION_SEED = ['NORMAL', 'CONCORDATO', 'ACUERDO', 'LEGAL', 'INCOBRABLE'].map((nombre) => ({ nombre }));
 const TIPOS_CLIENTE_SEED = ['EMPRESA', 'PERSONAL'].map((nombre) => ({ nombre }));
 const MODALIDADES_COBRANZA_SEED = ['DEB AUT', 'TRANSFERENCIA', 'CHEQUES'].map((nombre) => ({ nombre }));
@@ -112,19 +156,48 @@ const ARTICULOS_SEED = [
 ].map(([codigo, descripcion]) => ({ codigo, descripcion }));
 
 const GRUPOS_FACTURACION_SEED = [
-	{ nombre: 'FIJOS', color: 'azul' },
-	{ nombre: 'VARIABLES', color: 'verde' },
-	{ nombre: 'ALARMAS', color: 'rosa' },
+	{ nombre: 'FIJOS', color: 'azul', colorFondo: '#3346b8', colorTexto: '#ffffff' },
+	{ nombre: 'VARIABLES', color: 'verde', colorFondo: '#0f7a5a', colorTexto: '#ffffff' },
+	{ nombre: 'ALARMAS', color: 'rosa', colorFondo: '#be185d', colorTexto: '#ffffff' },
 	// Grupo solicitado por la operativa, aunque todavía no aparezca en el Excel.
-	{ nombre: 'INDIVIDUAL', color: 'amarillo' }
+	{ nombre: 'INDIVIDUAL', color: 'amarillo', colorFondo: '#a16207', colorTexto: '#ffffff' }
 ];
 
-/** Inserta los clientes de ejemplo solo si aún no existen (por email). */
+/**
+ * Inserta los clientes de ejemplo solo si aún no existen (por email).
+ *
+ * Solo en desarrollo: en producción la cartera se importa o se crea desde la
+ * app, y tres clientes de ejemplo ensuciarían los listados reales.
+ */
 export async function seedearClientes(): Promise<void> {
+	if (process.env.NODE_ENV === 'production') return;
 	await db
 		.insert(clientes)
 		.values(CLIENTES_SEED)
 		.onConflictDoNothing({ target: clientes.email });
+}
+
+/**
+ * Resuelve los ids de moneda y tipo de precio y carga los pares válidos.
+ * Se hace por nombre/código porque en una base nueva los ids son seriales.
+ */
+async function seedearMonedasTiposPrecio(): Promise<void> {
+	const [monedasDb, preciosDb] = await Promise.all([
+		db.select({ id: monedas.id, codigo: monedas.codigo }).from(monedas),
+		db.select({ id: tiposPrecios.id, nombre: tiposPrecios.nombre }).from(tiposPrecios)
+	]);
+	const idMoneda = new Map(monedasDb.map((m) => [m.codigo, m.id]));
+	const idPrecio = new Map(preciosDb.map((p) => [p.nombre, p.id]));
+
+	const pares = MONEDAS_TIPOS_PRECIO_SEED.flatMap(({ moneda, tipoPrecio }) => {
+		const monedaId = idMoneda.get(moneda);
+		const tipoPrecioId = idPrecio.get(tipoPrecio);
+		if (monedaId === undefined || tipoPrecioId === undefined) return [];
+		return [{ monedaId, tipoPrecioId }];
+	});
+
+	if (pares.length === 0) return;
+	await db.insert(monedasTiposPrecio).values(pares).onConflictDoNothing();
 }
 
 /** Inserta los catálogos de Importaciones.xlsx y los grupos de facturación. */
@@ -141,6 +214,8 @@ export async function seedearCatalogos(): Promise<void> {
 		.values(TIPOS_GESTION_FACTURACION_SEED)
 		.onConflictDoNothing({ target: tiposGestionFacturacion.nombre });
 	await db.insert(gruposFacturacion).values(GRUPOS_FACTURACION_SEED).onConflictDoNothing({ target: gruposFacturacion.nombre });
+	// Depende de que monedas y tipos de precio ya estén insertados arriba.
+	await seedearMonedasTiposPrecio();
 	// Serie de la planilla de multifacturación: por defecto "A".
 	await db.insert(configuracionFacturacion).values({ id: 1, serie: 'A' }).onConflictDoNothing();
 }
