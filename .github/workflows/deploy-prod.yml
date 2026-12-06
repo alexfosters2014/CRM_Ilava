@@ -1,0 +1,48 @@
+name: Deploy production
+
+on:
+  push:
+    branches: [main]
+    # Los cambios de workflows no ameritan reconstruir producción.
+    paths-ignore:
+      - '.github/**'
+  workflow_dispatch:
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Runner self-hosted instalado en la VM de producción.
+    runs-on: [self-hosted, linux, x64, crm-prod]
+    timeout-minutes: 60
+    steps:
+      - name: Actualizar checkout de producción
+        run: |
+          cd /opt/crm
+          git fetch origin main
+          git reset --hard origin/main
+          git log -1 --oneline
+
+      - name: Reconstruir y levantar contenedores
+        run: |
+          cd /opt/crm
+          ./infra/deploy-prod.sh --build
+
+      - name: Verificar salud
+        run: |
+          cd /opt/crm
+          for intento in $(seq 1 12); do
+            if CRM_SALUD_LOG=/tmp/crm-salud-deploy.log ./scripts/salud-crm.sh; then
+              echo "Salud OK"
+              exit 0
+            fi
+            echo "Intento ${intento}/12 falló; esperando 5s..."
+            sleep 5
+          done
+          echo "El CRM no respondió 200 después del deploy"
+          exit 1
