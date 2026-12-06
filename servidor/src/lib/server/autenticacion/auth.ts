@@ -48,6 +48,13 @@ export const auth = betterAuth({
 		// que el navegador las descarte fuera de localhost. Se deriva del baseURL,
 		// así en un despliegue https quedan Secure automáticamente.
 		useSecureCookies: BETTER_AUTH_URL?.startsWith('https://') ?? false,
+		// Detrás de Cloudflare Tunnel la IP del cliente no llega como socket:
+		// sin esto, el rate limit de Better Auth cae en un bucket compartido y
+		// un solo cliente podría bloquear a todos. cloudflared agrega
+		// `cf-connecting-ip`; el proxy del frontend, `x-forwarded-for`.
+		ipAddress: {
+			ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for']
+		},
 		defaultCookieAttributes: {
 			httpOnly: true,
 			sameSite: 'lax',
