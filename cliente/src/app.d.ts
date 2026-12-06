@@ -1,7 +1,7 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
-	// Versión de la aplicación, inyectada por Vite (define) desde cliente/package.json.
+	// Versión de la aplicación, inyectada por Vite (define) desde cliente/VERSION.
 	const __APP_VERSION__: string;
 
 	namespace App {

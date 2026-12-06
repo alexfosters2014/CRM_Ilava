@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  # Necesario para commitear el bump de versión en main.
+  contents: write
 
 jobs:
   deploy:
@@ -27,6 +28,48 @@ jobs:
           git fetch origin main
           git reset --hard origin/main
           git log -1 --oneline
+
+      - name: Versionar release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd /opt/crm
+
+          # Si este push ya fijó la versión a mano (cambio importante),
+          # se respeta ese número y no se autoincrementa.
+          antes="${{ github.event.before }}"
+          if [ -n "$antes" ] && [ "$antes" != "0000000000000000000000000000000000000000" ]; then
+            rango="$antes HEAD"
+          else
+            rango="HEAD^ HEAD"
+          fi
+          if [ -f cliente/VERSION ] && git diff $rango -- cliente/VERSION | grep -qE '^[+-][0-9]'; then
+            echo "Versión fijada manualmente: v$(tr -d ' \n' < cliente/VERSION)"
+            exit 0
+          fi
+
+          nueva="$(bash ./scripts/bump-version.sh)"
+          echo "Versión a desplegar: v$nueva"
+
+          git add cliente/VERSION
+          git -c user.name="crm-bot" -c user.email="crm-bot@users.noreply.github.com" \
+            commit -m "chore(release): v$nueva [skip ci]"
+
+          pusheado=false
+          for intento in 1 2 3; do
+            if git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; then
+              pusheado=true
+              break
+            fi
+            echo "Push del bump rechazado; reintentando ($intento/3)..."
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; echo "No se pudo rebasar el bump de versión"; exit 1; }
+            sleep 3
+          done
+          if [ "$pusheado" != "true" ]; then
+            echo "No se pudo pushear el bump de versión a main"
+            exit 1
+          fi
 
       - name: Reconstruir y levantar contenedores
         run: |
