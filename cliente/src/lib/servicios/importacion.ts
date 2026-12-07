@@ -26,6 +26,8 @@ export interface FilaImportacion {
 	idCompra?: string | null;
 	vencimiento?: string | null;
 	idCliente?: string | null;
+	/** Etiqueta de destino del servicio que resuelve los mails (por nombre). */
+	etiqueta?: string | null;
 }
 
 export interface FilaServicio {
@@ -115,7 +117,12 @@ const CAMPOS_PLANTILLA: Record<string, keyof FilaImportacion> = {
 	'efactura: id compra': 'idCompra',
 	'ute fecha vencimiento:': 'vencimiento',
 	'ute fecha vencimiento': 'vencimiento',
-	'informacion adicional': 'informacionAdicional'
+	'informacion adicional': 'informacionAdicional',
+	/** Etiqueta de destino del servicio (opcional; debe existir en el servicio). */
+	'etiqueta': 'etiqueta',
+	'etiqueta de envio': 'etiqueta',
+	'etiqueta envio': 'etiqueta',
+	'destino': 'etiqueta'
 };
 
 /** Hojas de la plantilla de servicios: solo la primera se importa. */
@@ -315,7 +322,8 @@ export async function leerPlantillasDesdeExcel(archivo: File): Promise<FilaImpor
 			informacionAdicional: aTexto(fila.informacionAdicional) || null,
 			idCompra: aTexto(fila.idCompra) || null,
 			vencimiento: aFecha(fila.vencimiento),
-			idCliente: aTexto(fila.idCliente) || null
+			idCliente: aTexto(fila.idCliente) || null,
+			etiqueta: aTexto(fila.etiqueta) || null
 		});
 	}
 

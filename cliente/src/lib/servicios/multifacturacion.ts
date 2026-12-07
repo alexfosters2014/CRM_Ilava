@@ -5,7 +5,7 @@ import { formatearFecha } from './fechas.ts';
 /**
  * Capa: Servicios (frontend) — planilla de multifacturación.
  *
- * Genera el mismo `.xlsx` que se importa (17 columnas, una fila por línea) para
+ * Genera el mismo `.xlsx` que se importa (18 columnas, una fila por línea) para
  * alimentar al facturador externo. Los datos que son del documento —contacto,
  * fecha, serie, número, moneda, comprobante, precio, adenda, ID cliente y los
  * cuatro auxiliares— se repiten en cada línea de la factura.
@@ -31,7 +31,8 @@ export const ENCABEZADOS_MULTIFACTURACION = [
 	'EFactura: ID Compra',
 	'UTE fecha vencimiento:',
 	'Detalle',
-	'Información Adicional'
+	'Información Adicional',
+	'Etiqueta'
 ] as const;
 
 export type CeldaMultifacturacion = string | number;
@@ -79,7 +80,9 @@ export function construirFilas(
 			idCompra: texto(factura.idCompra),
 			vencimiento: formatearFecha(factura.uteVencimiento),
 			detalleAuxiliar: texto(factura.detalleAuxiliar),
-			informacionAdicional: texto(factura.informacionAdicional)
+			informacionAdicional: texto(factura.informacionAdicional),
+			// Destino del envío: se completa a mano en la planilla.
+			etiqueta: ''
 		};
 
 		for (const linea of factura.lineas) {
@@ -100,7 +103,8 @@ export function construirFilas(
 				filaBase.idCompra,
 				filaBase.vencimiento,
 				filaBase.detalleAuxiliar,
-				filaBase.informacionAdicional
+				filaBase.informacionAdicional,
+				filaBase.etiqueta
 			]);
 		}
 
@@ -130,7 +134,8 @@ export function construirLibro(filas: CeldaMultifacturacion[][]): XLSX.WorkBook 
 		{ wch: 18 },
 		{ wch: 20 },
 		{ wch: 26 },
-		{ wch: 26 }
+		{ wch: 26 },
+		{ wch: 16 }
 	];
 
 	const libro = XLSX.utils.book_new();
@@ -163,6 +168,7 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		'',
 		'',
 		'',
+		'',
 		''
 	],
 	[
@@ -178,6 +184,7 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		1,
 		214.4,
 		'Servicio correspondiente a {{mes-anio}}',
+		'',
 		'',
 		'',
 		'',
@@ -201,6 +208,7 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		'',
 		'',
 		'',
+		'',
 		''
 	],
 	[
@@ -220,11 +228,12 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		'OC-123',
 		'15/12/2026',
 		'',
-		'Información adicional de la factura'
+		'Información adicional de la factura',
+		''
 	]
 ];
 
-/** Libro de plantilla: los 17 encabezados y cuatro filas de ejemplo. */
+/** Libro de plantilla: los 18 encabezados y cuatro filas de ejemplo. */
 export function construirLibroPlantilla(): XLSX.WorkBook {
 	return construirLibro(FILAS_EJEMPLO_PLANTILLA);
 }

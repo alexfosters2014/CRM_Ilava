@@ -539,6 +539,28 @@
 		borradorEnvio = (campo === 'etiqueta' ? plantilla.etiquetaEnvio : plantilla.correoEnvio) ?? '';
 	}
 
+	/**
+	 * Cambia la etiqueta de la plantilla. Es una referencia al servicio: los
+	 * mails se resuelven al preparar el envío, no se copian acá.
+	 */
+	async function cambiarEtiquetaEnvio(plantilla: PlantillaListado, valor: string) {
+		const etiquetaId = valor === '' ? null : Number(valor);
+		if (etiquetaId === plantilla.etiquetaId) return;
+		error = null;
+		try {
+			await actualizarPlantilla(plantilla.id, { etiquetaId });
+			const etiqueta = plantilla.etiquetasServicio.find((item) => item.id === etiquetaId);
+			aplicarCambioLocal(plantilla.id, {
+				etiquetaId,
+				etiquetaEnvio: etiqueta?.nombre ?? null
+			});
+			await cargar(true);
+		} catch (e) {
+			error = (e as Error).message;
+			await cargar(true);
+		}
+	}
+
 	async function guardarEnvio(plantilla: PlantillaListado) {
 		const destino = editandoEnvio;
 		if (!destino || destino.id !== plantilla.id) return;
@@ -1031,29 +1053,23 @@
 													{plantilla.idCliente ?? 'Sin ID'}
 												</button>
 											{/if}
-											{#if editandoEnvio?.id === plantilla.id && editandoEnvio.campo === 'etiqueta'}
-												<input
-													class="chip chip-cliente entrada-id"
-													type="text"
-													bind:value={borradorEnvio}
-													placeholder="Etiqueta (ej. MELO)"
-													onblur={() => guardarEnvio(plantilla)}
-													onkeydown={(evento) => {
-														if (evento.key === 'Enter') guardarEnvio(plantilla);
-														if (evento.key === 'Escape') editandoEnvio = null;
-													}}
-													aria-label={`Etiqueta de envío de ${plantilla.contactoFacturacion}`}
-												/>
-											{:else}
-												<button
-													type="button"
-													class="chip chip-cliente"
-													onclick={() => empezarEnvio(plantilla, 'etiqueta')}
-													title="Etiqueta del destino de envío (opcional)"
-												>
-													{plantilla.etiquetaEnvio ?? 'Sin etiqueta'}
-												</button>
-											{/if}
+											<select
+												class="chip chip-cliente chip-etiqueta"
+												value={plantilla.etiquetaId ?? ''}
+												onchange={(evento) => cambiarEtiquetaEnvio(plantilla, evento.currentTarget.value)}
+												title="Etiqueta del servicio que define los mails del envío"
+												aria-label={`Etiqueta de envío de ${plantilla.contactoFacturacion}`}
+											>
+												<option value="">Mails del servicio</option>
+												{#each plantilla.etiquetasServicio as etiqueta (etiqueta.id)}
+													<option
+														value={etiqueta.id}
+														disabled={!etiqueta.activo && etiqueta.id !== plantilla.etiquetaId}
+													>
+														{etiqueta.nombre}{etiqueta.activo ? '' : ' (inactiva)'}
+													</option>
+												{/each}
+											</select>
 											{#if editandoEnvio?.id === plantilla.id && editandoEnvio.campo === 'correo'}
 												<input
 													class="chip chip-cliente entrada-id"
@@ -1513,7 +1529,7 @@
 					<span class="importar-icono">{@html iconos.descargar}</span>
 					<span>
 						<strong>Descargar plantilla</strong>
-						<small>Los 17 encabezados y 4 filas de ejemplo para completar.</small>
+						<small>Los 18 encabezados y 4 filas de ejemplo para completar.</small>
 					</span>
 				</button>
 				<button
@@ -1643,6 +1659,7 @@
 		cursor: pointer;
 	}
 	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
+	.chip-etiqueta { max-width: 9.5rem; padding: .18rem .35rem; font-size: .62rem; font-weight: 700; cursor: pointer; }
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.lista-omitidos { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow: auto; }
 	.lista-omitidos li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem .55rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .55rem; font-size: .72rem; }

@@ -64,10 +64,11 @@ const linea = (id: number, codigo: string, detalle: string | null) => ({
 });
 
 describe('construirFilas', () => {
-	it('usa los 17 encabezados del modelo', () => {
-		expect(ENCABEZADOS_MULTIFACTURACION).toHaveLength(17);
+	it('usa los 18 encabezados del modelo', () => {
+		expect(ENCABEZADOS_MULTIFACTURACION).toHaveLength(18);
 		expect(ENCABEZADOS_MULTIFACTURACION[0]).toBe('Contacto: nombre');
 		expect(ENCABEZADOS_MULTIFACTURACION[16]).toBe('Información Adicional');
+		expect(ENCABEZADOS_MULTIFACTURACION[17]).toBe('Etiqueta');
 	});
 
 	it('numera por factura, empezando en 1, y agrupa sus líneas', () => {

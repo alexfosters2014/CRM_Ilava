@@ -45,12 +45,26 @@ export interface EmailServicio {
 	email: string;
 	uso: UsoEmail;
 	activo: boolean;
+	/** Destino al que pertenece el mail. */
+	etiquetaId: number;
+}
+
+/** Etiqueta de destino del servicio (MELO, RIVERA...). */
+export interface EtiquetaServicio {
+	id: number;
+	servicioId: number;
+	nombre: string;
+	orden: number;
+	activo: boolean;
+	/** Mails activos que cuelgan de la etiqueta. */
+	mails: number;
 }
 
 export interface EmailsServicio {
 	servicioId: number;
 	modo: ModoEmails;
 	emails: EmailServicio[];
+	etiquetas: EtiquetaServicio[];
 }
 
 export interface ResumenAltaEmails {
@@ -58,6 +72,8 @@ export interface ResumenAltaEmails {
 	existentes: number;
 	reactivados: number;
 	compartidos: number;
+	/** Mails que ya existían y cambiaron de etiqueta. */
+	movidos: number;
 	emails: string[];
 }
 
@@ -287,12 +303,13 @@ export async function listarEmailsServicio(servicioId: number): Promise<EmailsSe
 export async function agregarEmailsServicio(
 	servicioId: number,
 	emails: string,
-	uso: UsoEmail = 'COBRANZA'
-): Promise<ResumenAltaEmails & { uso: UsoEmail }> {
+	uso: UsoEmail = 'COBRANZA',
+	etiquetaId?: number | null
+): Promise<ResumenAltaEmails & { uso: UsoEmail; etiquetaId: number }> {
 	const res = await fetch('/api/emails', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ servicioId, emails, uso })
+		body: JSON.stringify({ servicioId, emails, uso, etiquetaId })
 	});
 	const respuesta = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo agregar el email');
@@ -307,6 +324,18 @@ export async function cambiarUsoEmail(id: number, uso: UsoEmail): Promise<EmailS
 	});
 	const respuesta = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo cambiar el destino');
+	return respuesta;
+}
+
+/** Mueve un mail a otra etiqueta del mismo servicio. */
+export async function cambiarEtiquetaEmail(id: number, etiquetaId: number): Promise<EmailServicio> {
+	const res = await fetch(`/api/emails/${id}`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ etiquetaId })
+	});
+	const respuesta = await res.json().catch(() => ({}));
+	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo cambiar la etiqueta');
 	return respuesta;
 }
 
@@ -339,6 +368,41 @@ export async function unificarEmailsServicio(servicioId: number): Promise<{ actu
 	});
 	const respuesta = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudieron unificar los listados');
+	return respuesta;
+}
+
+export async function listarEtiquetasServicio(servicioId: number): Promise<EtiquetaServicio[]> {
+	const res = await fetch(`/api/servicios/${servicioId}/etiquetas`, { cache: 'no-store' });
+	if (!res.ok) throw new Error('No se pudieron cargar las etiquetas');
+	return res.json();
+}
+
+export async function crearEtiquetaServicio(
+	servicioId: number,
+	nombre: string
+): Promise<EtiquetaServicio> {
+	const res = await fetch(`/api/servicios/${servicioId}/etiquetas`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ nombre })
+	});
+	const respuesta = await res.json().catch(() => ({}));
+	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo crear la etiqueta');
+	return respuesta;
+}
+
+export async function actualizarEtiquetaServicio(
+	servicioId: number,
+	etiquetaId: number,
+	cambios: { nombre?: string; activo?: boolean }
+): Promise<EtiquetaServicio> {
+	const res = await fetch(`/api/servicios/${servicioId}/etiquetas/${etiquetaId}`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(cambios)
+	});
+	const respuesta = await res.json().catch(() => ({}));
+	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo actualizar la etiqueta');
 	return respuesta;
 }
 
