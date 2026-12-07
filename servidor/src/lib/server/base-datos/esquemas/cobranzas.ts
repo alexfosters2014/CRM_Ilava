@@ -10,7 +10,8 @@ import {
 	serial,
 	text,
 	timestamp,
-	unique
+	unique,
+	varchar
 } from 'drizzle-orm/pg-core';
 import { servicios } from './servicios.ts';
 import { cuentasCorreo, cuentasCorreoAlias, enviosCobranza } from './correo.ts';
@@ -90,11 +91,48 @@ export const comprobantesCobranza = pgTable(
  * quitar un mail se refleja en ambos procesos sin sincronización posible.
  * El "modo" del servicio (compartido / separado / mixto) se deriva del conjunto.
  */
+/**
+ * Etiquetas de destino de un servicio.
+ *
+ * Un servicio puede facturar y cobrar a varios destinos (por ejemplo UTEC con
+ * MELO / MONTEVIDEO / RIVERA). Cada etiqueta es un destino con nombre propio y
+ * agrupa sus mails. Viven en el servicio, no en la plantilla: borrar la
+ * plantilla del mes no se lleva los destinatarios, y reactivar un servicio los
+ * conserva.
+ *
+ * Nunca se borran: se desactivan, así las facturas y plantillas que las
+ * referencian siguen siendo válidas.
+ */
+export const serviciosEtiquetas = pgTable(
+	'servicios_etiquetas',
+	{
+		id: serial('id').primaryKey(),
+		servicioId: integer('servicio_id')
+			.notNull()
+			.references(() => servicios.id, { onDelete: 'cascade' }),
+		nombre: varchar('nombre', { length: 40 }).notNull(),
+		orden: integer('orden').notNull().default(0),
+		activo: boolean('activo').notNull().default(true),
+		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [
+		// La migración crea el índice sobre lower(btrim(nombre)) para que
+		// "MELO" y "Melo " sean la misma etiqueta; acá se declara la unicidad
+		// lógica para los tipos.
+		unique('servicios_etiquetas_servicio_nombre_uq').on(table.servicioId, table.nombre)
+	]
+);
+
 export const serviciosEmails = pgTable(
 	'servicios_emails',
 	{
 		id: serial('id').primaryKey(),
 		servicioId: integer('servicio_id').notNull().references(() => servicios.id, { onDelete: 'cascade' }),
+		/** Destino al que pertenece el mail. Nunca null: todo servicio tiene "General". */
+		etiquetaId: integer('etiqueta_id')
+			.notNull()
+			.references(() => serviciosEtiquetas.id, { onDelete: 'restrict' }),
 		email: text('email').notNull(),
 		uso: text('uso').$type<UsoEmail>().notNull().default('COBRANZA'),
 		activo: boolean('activo').notNull().default(true),

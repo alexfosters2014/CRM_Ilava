@@ -18,6 +18,7 @@ import {
 	tiposPrecios
 } from './catalogos.ts';
 import { servicios } from './servicios.ts';
+import { serviciosEtiquetas } from './cobranzas.ts';
 
 /**
  * Tabla: plantillas
@@ -63,6 +64,10 @@ export const plantillas = pgTable(
 		// lleva su etiqueta y sus destinatarios. Vacío = hereda del servicio.
 		/** Nombre corto del destino, ej. "MELO" (UTEC). */
 		etiquetaEnvio: varchar('etiqueta_envio', { length: 40 }),
+		/** Etiqueta del servicio a la que apunta la plantilla (fuente de los mails). */
+		etiquetaId: integer('etiqueta_id').references(() => serviciosEtiquetas.id, {
+			onDelete: 'set null'
+		}),
 		/** Mails separados por `;`. Null = usa los de facturación del servicio. */
 		correoEnvio: text('correo_envio'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
