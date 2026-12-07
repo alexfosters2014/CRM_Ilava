@@ -31,7 +31,9 @@ export const filaImportacionSchema = z.object({
 	informacionAdicional: z.string().nullish(),
 	idCompra: z.string().trim().nullish(),
 	vencimiento: fechaIso.nullish(),
-	idCliente: z.string().trim().regex(/^\d*$/, 'El ID de cliente debe ser numérico').nullish()
+	idCliente: z.string().trim().regex(/^\d*$/, 'El ID de cliente debe ser numérico').nullish(),
+	/** Etiqueta del servicio que resuelve los mails del envío (por nombre). */
+	etiqueta: z.string().trim().max(40).nullish()
 });
 
 /** Body completo de POST /api/plantillas/importar. */
@@ -81,6 +83,7 @@ export const actualizarPlantillaSchema = z
 		informacionAdicional: z.string().nullish(),
 		llevaAdjuntos: z.boolean().optional(),
 		etiquetaEnvio: z.string().trim().max(40).nullish(),
+		etiquetaId: z.number().int().positive().nullish(),
 		correoEnvio: correoEnvioSchema
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');

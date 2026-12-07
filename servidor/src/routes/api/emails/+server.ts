@@ -15,9 +15,10 @@ export const GET: RequestHandler = async ({ url }) => {
 
 /**
  * POST /api/emails
- * Body: { servicioId, emails: "luis@x.com; marta@y.com", uso? }
+ * Body: { servicioId, emails: "luis@x.com; marta@y.com", uso?, etiquetaId? }
  *
  * `uso` debe ser COMPARTIDO, FACTURACION o COBRANZA (por defecto COBRANZA).
+ * `etiquetaId` elige el destino dentro del servicio; sin él van a "General".
  * Acepta varios separados por `;`, `,` o salto de línea.
  */
 export const POST: RequestHandler = async ({ request }) => {
@@ -27,6 +28,13 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ error: 'servicioId inválido' }, { status: 400 });
 	}
 	const uso = esUsoEmail(cuerpo?.uso) ? cuerpo.uso : 'COBRANZA';
+	const etiquetaId =
+		cuerpo?.etiquetaId === undefined || cuerpo?.etiquetaId === null
+			? undefined
+			: Number(cuerpo.etiquetaId);
+	if (etiquetaId !== undefined && (!Number.isInteger(etiquetaId) || etiquetaId <= 0)) {
+		return json({ error: 'etiquetaId inválido' }, { status: 400 });
+	}
 	const crudo: string = Array.isArray(cuerpo?.emails)
 		? cuerpo.emails.join(';')
 		: String(cuerpo?.emails ?? cuerpo?.email ?? '');
@@ -39,7 +47,8 @@ export const POST: RequestHandler = async ({ request }) => {
 			servicioId,
 			emails,
 			uso,
-			await usuarioDePeticion(request, cuerpo?.usuario)
+			await usuarioDePeticion(request, cuerpo?.usuario),
+			etiquetaId
 		);
 		return json({ ...resultado, uso }, { status: 201 });
 	} catch (error) {

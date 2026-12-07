@@ -7,10 +7,12 @@ import {
 	plantillas,
 	plantillasLineas,
 	servicios,
+	serviciosEtiquetas,
 	tiposComprobantes,
 	tiposPrecios
 } from '../base-datos/index.ts';
 import { normalizarOpcional, normalizarTexto } from '../servicios/normalizar.ts';
+import { claveEtiqueta, normalizarNombreEtiqueta } from '../servicios/etiquetas.ts';
 import { resolverArticulo } from '../servicios/articulos.ts';
 import { ErrorCatalogosFaltantes, faltantesCatalogosPlantillas } from '../servicios/importaciones.ts';
 import type { FilaImportacion } from '../validaciones/plantillas.ts';
@@ -67,7 +69,11 @@ export interface PlantillaListado {
 	llevaAdjuntos: boolean;
 	/** Destino propio del comprobante; null = hereda los mails del servicio. */
 	etiquetaEnvio: string | null;
+	/** Etiqueta del servicio que resuelve los mails del envío. */
+	etiquetaId: number | null;
 	correoEnvio: string | null;
+	/** Etiquetas disponibles del servicio (para el selector de la pantalla). */
+	etiquetasServicio: { id: number; nombre: string; activo: boolean }[];
 	lineas: LineaListado[];
 }
 
@@ -109,6 +115,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			informacionAdicional: plantillas.informacionAdicional,
 			llevaAdjuntos: plantillas.llevaAdjuntos,
 			etiquetaEnvio: plantillas.etiquetaEnvio,
+			etiquetaId: plantillas.etiquetaId,
 			correoEnvio: plantillas.correoEnvio,
 			grupoId: servicios.grupoId,
 			grupoNombre: gruposFacturacion.nombre,
@@ -171,6 +178,28 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 		lineasPorPlantilla.set(linea.plantillaId, lista);
 	}
 
+	const etiquetas = await db
+		.select({
+			id: serviciosEtiquetas.id,
+			servicioId: serviciosEtiquetas.servicioId,
+			nombre: serviciosEtiquetas.nombre,
+			activo: serviciosEtiquetas.activo
+		})
+		.from(serviciosEtiquetas)
+		.where(
+			inArray(
+				serviciosEtiquetas.servicioId,
+				[...new Set(filasPlantillas.map((fila) => fila.servicioId))]
+			)
+		)
+		.orderBy(asc(serviciosEtiquetas.orden), asc(serviciosEtiquetas.nombre));
+	const etiquetasPorServicio = new Map<number, { id: number; nombre: string; activo: boolean }[]>();
+	for (const etiqueta of etiquetas) {
+		const lista = etiquetasPorServicio.get(etiqueta.servicioId) ?? [];
+		lista.push({ id: etiqueta.id, nombre: etiqueta.nombre, activo: etiqueta.activo });
+		etiquetasPorServicio.set(etiqueta.servicioId, lista);
+	}
+
 	const grupos = new Map<number, GrupoListado>();
 	for (const fila of filasPlantillas) {
 		const plantilla: PlantillaListado = {
@@ -194,7 +223,9 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			informacionAdicional: fila.informacionAdicional,
 			llevaAdjuntos: fila.llevaAdjuntos,
 			etiquetaEnvio: fila.etiquetaEnvio,
+			etiquetaId: fila.etiquetaId,
 			correoEnvio: fila.correoEnvio,
+			etiquetasServicio: etiquetasPorServicio.get(fila.servicioId) ?? [],
 			lineas: lineasPorPlantilla.get(fila.id) ?? []
 		};
 
@@ -281,6 +312,39 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 			});
 		}
 
+		// Etiquetas de cada servicio: la planilla las referencia por nombre y
+		// no se auto-crean (misma política que los catálogos).
+		const etiquetasDb = await tx
+			.select({
+				id: serviciosEtiquetas.id,
+				servicioId: serviciosEtiquetas.servicioId,
+				nombre: serviciosEtiquetas.nombre,
+				activo: serviciosEtiquetas.activo
+			})
+			.from(serviciosEtiquetas)
+			.where(inArray(serviciosEtiquetas.servicioId, serviciosDb.map((servicio) => servicio.id)))
+			.orderBy(asc(serviciosEtiquetas.orden), asc(serviciosEtiquetas.nombre));
+		const etiquetasPorServicio = new Map<number, { id: number; nombre: string; activo: boolean }[]>();
+		for (const etiqueta of etiquetasDb) {
+			const lista = etiquetasPorServicio.get(etiqueta.servicioId) ?? [];
+			lista.push({ id: etiqueta.id, nombre: etiqueta.nombre, activo: etiqueta.activo });
+			etiquetasPorServicio.set(etiqueta.servicioId, lista);
+		}
+		const etiquetasInvalidas: string[] = [];
+		/** `null` = sin etiqueta; `undefined` = la planilla pidió una inexistente. */
+		const resolverEtiqueta = (
+			nombre: string | null | undefined,
+			servicioId: number
+		): { id: number; nombre: string } | null | undefined => {
+			const limpio = normalizarNombreEtiqueta(nombre);
+			if (!limpio) return null;
+			const encontrada = (etiquetasPorServicio.get(servicioId) ?? []).find(
+				(etiqueta) => claveEtiqueta(etiqueta.nombre) === claveEtiqueta(limpio)
+			);
+			if (!encontrada || !encontrada.activo) return undefined;
+			return { id: encontrada.id, nombre: encontrada.nombre };
+		};
+
 		// Acumulador por identidad de plantilla (servicio + agrupador).
 		const porPlantilla = new Map<
 			string,
@@ -314,6 +378,12 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 			const articuloId = articulosPorCodigo.get(claveArticulo)!;
 			const agrupador = fila.agrupador.trim();
 
+			const etiqueta = resolverEtiqueta(fila.etiqueta, servicio.id);
+			if (etiqueta === undefined) {
+				etiquetasInvalidas.push(`${fila.etiqueta} (${contacto})`);
+				continue;
+			}
+
 			const cabecera = {
 				servicioId: servicio.id,
 				agrupador,
@@ -324,6 +394,8 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 				tipoPrecioId: preciosMap.get(normalizarTexto((fila.tipoPrecio ?? '').trim())) ?? null,
 				idCliente: fila.idCliente ? Number(fila.idCliente) : null,
 				comentarioGeneral: fila.comentario?.trim() || null,
+				etiquetaId: etiqueta?.id ?? null,
+				etiquetaEnvio: etiqueta?.nombre ?? null,
 				// Los auxiliares son del documento: se toma el primer valor no vacío
 				// de las filas que componen la misma plantilla.
 				idCompra: fila.idCompra?.trim() || null,
@@ -343,15 +415,30 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 			const clavePlantilla = `${servicio.id}|${agrupador}`;
 			const acumulada = porPlantilla.get(clavePlantilla);
 			if (acumulada) {
+				if (
+					acumulada.cabecera.etiquetaId &&
+					cabecera.etiquetaId &&
+					acumulada.cabecera.etiquetaId !== cabecera.etiquetaId
+				) {
+					throw new ErrorCatalogosFaltantes({
+						etiqueta: [`${contacto}: la misma plantilla tiene dos etiquetas distintas`]
+					});
+				}
 				acumulada.lineas.push(linea);
 				// La primera fila con dato completa el auxiliar del documento.
 				acumulada.cabecera.comentarioGeneral ??= cabecera.comentarioGeneral;
 				acumulada.cabecera.idCompra ??= cabecera.idCompra;
 				acumulada.cabecera.uteVencimiento ??= cabecera.uteVencimiento;
 				acumulada.cabecera.informacionAdicional ??= cabecera.informacionAdicional;
+				acumulada.cabecera.etiquetaId ??= cabecera.etiquetaId;
+				acumulada.cabecera.etiquetaEnvio ??= cabecera.etiquetaEnvio;
 			} else {
 				porPlantilla.set(clavePlantilla, { cabecera, lineas: [linea] });
 			}
+		}
+
+		if (etiquetasInvalidas.length > 0) {
+			throw new ErrorCatalogosFaltantes({ etiqueta: [...new Set(etiquetasInvalidas)] });
 		}
 
 		// Persistencia: una plantilla por clave; si ya existía se le reemplazan
@@ -384,9 +471,16 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 				resumen.plantillasReutilizadas += 1;
 
 				if (plantillaId) {
+					// Si la planilla no trae etiqueta, no se pisa la que ya tenía:
+					// reimportar el mes sin la columna no borra destinos.
+					const { etiquetaId: _etiquetaId, etiquetaEnvio: _etiquetaEnvio, ...sinEtiqueta } =
+						cabecera;
 					await tx
 						.update(plantillas)
-						.set({ ...cabecera, eliminadoEn: null })
+						.set({
+							...(cabecera.etiquetaId ? cabecera : sinEtiqueta),
+							eliminadoEn: null
+						})
 						.where(eq(plantillas.id, plantillaId));
 					await tx.delete(plantillasLineas).where(eq(plantillasLineas.plantillaId, plantillaId));
 				}
@@ -426,12 +520,45 @@ export async function actualizarPlantilla(
 		informacionAdicional?: string | null;
 		llevaAdjuntos?: boolean;
 		etiquetaEnvio?: string | null;
+		etiquetaId?: number | null;
 		correoEnvio?: string | null;
 	}
 ): Promise<boolean> {
+	const cambiosFinales = { ...cambios };
+
+	// La etiqueta tiene que ser del servicio de la plantilla: evita cruzar
+	// destinos entre clientes distintos.
+	if (cambios.etiquetaId !== undefined) {
+		const [plantilla] = await db
+			.select({ servicioId: plantillas.servicioId })
+			.from(plantillas)
+			.where(and(eq(plantillas.id, id), isNull(plantillas.eliminadoEn)))
+			.limit(1);
+		if (!plantilla) return false;
+
+		if (cambios.etiquetaId === null) {
+			cambiosFinales.etiquetaEnvio = null;
+		} else {
+			const [etiqueta] = await db
+				.select({ id: serviciosEtiquetas.id, nombre: serviciosEtiquetas.nombre, activo: serviciosEtiquetas.activo })
+				.from(serviciosEtiquetas)
+				.where(
+					and(
+						eq(serviciosEtiquetas.id, cambios.etiquetaId),
+						eq(serviciosEtiquetas.servicioId, plantilla.servicioId)
+					)
+				)
+				.limit(1);
+			if (!etiqueta) throw new ErrorPlantilla('La etiqueta elegida no pertenece al servicio');
+			if (!etiqueta.activo) throw new ErrorPlantilla('La etiqueta elegida está desactivada');
+			// El texto acompaña a la etiqueta para las pantallas y el histórico.
+			cambiosFinales.etiquetaEnvio = etiqueta.nombre;
+		}
+	}
+
 	const [actualizada] = await db
 		.update(plantillas)
-		.set({ ...cambios, actualizadoEn: new Date() })
+		.set({ ...cambiosFinales, actualizadoEn: new Date() })
 		.where(and(eq(plantillas.id, id), isNull(plantillas.eliminadoEn)))
 		.returning({ id: plantillas.id });
 

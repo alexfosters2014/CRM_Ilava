@@ -38,6 +38,10 @@ export interface FilaParaEnvio {
 	facturaDestinoId: number | null;
 	servicioId: number | null;
 	etiquetaEnvio: string | null;
+	/** Etiqueta del servicio que resuelve los mails (null = mails del servicio). */
+	etiquetaId: number | null;
+	/** Nombre de la etiqueta resuelta, listo para mostrar. */
+	etiquetaNombre: string | null;
 	correoEnvio: string | null;
 	serie: string | null;
 	numero: string | null;
@@ -54,6 +58,8 @@ export async function filasParaEnvio(loteCapturaId: number): Promise<FilaParaEnv
 			coalesce(lcf.factura_id, lcf.factura_anulada_id) as "facturaDestinoId",
 			coalesce(fac.servicio_id, anu.servicio_id) as "servicioId",
 			coalesce(fac.etiqueta_envio, anu.etiqueta_envio) as "etiquetaEnvio",
+			coalesce(fac.etiqueta_id, anu.etiqueta_id) as "etiquetaId",
+			coalesce(ef.nombre, ea.nombre) as "etiquetaNombre",
 			coalesce(fac.correo_envio, anu.correo_envio) as "correoEnvio",
 			lcf.serie as "serie",
 			lcf.numero as "numero",
@@ -63,6 +69,8 @@ export async function filasParaEnvio(loteCapturaId: number): Promise<FilaParaEnv
 		from lote_captura_filas lcf
 		left join facturas fac on fac.id = lcf.factura_id
 		left join facturas anu on anu.id = lcf.factura_anulada_id
+		left join servicios_etiquetas ef on ef.id = fac.etiqueta_id
+		left join servicios_etiquetas ea on ea.id = anu.etiqueta_id
 		where lcf.lote_id = ${loteCapturaId}
 		order by lcf.id
 	`);
@@ -84,7 +92,11 @@ export async function serviciosParaEnvio(ids: number[]): Promise<Map<number, Ser
 		.where(inArray(servicios.id, ids));
 
 	const mails = await db
-		.select({ servicioId: serviciosEmails.servicioId, email: serviciosEmails.email })
+		.select({
+			servicioId: serviciosEmails.servicioId,
+			etiquetaId: serviciosEmails.etiquetaId,
+			email: serviciosEmails.email
+		})
 		.from(serviciosEmails)
 		.where(
 			and(
@@ -96,11 +108,19 @@ export async function serviciosParaEnvio(ids: number[]): Promise<Map<number, Ser
 		.orderBy(asc(serviciosEmails.email));
 
 	for (const fila of filas) {
+		const delServicio = mails.filter((mail) => mail.servicioId === fila.id);
+		const porEtiqueta = new Map<number, string[]>();
+		for (const mail of delServicio) {
+			const lista = porEtiqueta.get(mail.etiquetaId) ?? [];
+			lista.push(mail.email);
+			porEtiqueta.set(mail.etiquetaId, lista);
+		}
 		mapa.set(fila.id, {
 			id: fila.id,
 			nombre: fila.nombre,
 			envioFactura: fila.envioFactura,
-			mails: mails.filter((mail) => mail.servicioId === fila.id).map((mail) => mail.email)
+			mails: delServicio.map((mail) => mail.email),
+			mailsPorEtiqueta: porEtiqueta
 		});
 	}
 	return mapa;

@@ -37,6 +37,7 @@ import {
 	plantillas,
 	servicios,
 	serviciosEmails,
+	serviciosEtiquetas,
 	tiposCliente,
 	tiposGestion,
 	tiposGestionFacturacion
@@ -89,12 +90,37 @@ async function crearServicio(
 		})
 		.returning({ id: servicios.id });
 
+	const [general] = await db
+		.insert(serviciosEtiquetas)
+		.values({ servicioId: servicio.id, nombre: 'General', orden: 0 })
+		.returning({ id: serviciosEtiquetas.id });
+
 	if (mails.length > 0) {
-		await db
-			.insert(serviciosEmails)
-			.values(mails.map((email) => ({ servicioId: servicio.id, email, uso: 'FACTURACION' as const })));
+		await db.insert(serviciosEmails).values(
+			mails.map((email) => ({
+				servicioId: servicio.id,
+				etiquetaId: general.id,
+				email,
+				uso: 'FACTURACION' as const
+			}))
+		);
 	}
 	return servicio.id;
+}
+
+async function crearEtiqueta(servicioId: number, nombre: string): Promise<number> {
+	const [etiqueta] = await db
+		.insert(serviciosEtiquetas)
+		.values({ servicioId, nombre, orden: 10 })
+		.onConflictDoNothing()
+		.returning({ id: serviciosEtiquetas.id });
+	if (etiqueta) return etiqueta.id;
+	const [existente] = await db
+		.select({ id: serviciosEtiquetas.id })
+		.from(serviciosEtiquetas)
+		.where(and(eq(serviciosEtiquetas.servicioId, servicioId), eq(serviciosEtiquetas.nombre, nombre)))
+		.limit(1);
+	return existente.id;
 }
 
 async function crearFactura(datos: {
@@ -104,12 +130,14 @@ async function crearFactura(datos: {
 	etiqueta?: string;
 	correo?: string;
 }): Promise<number> {
+	const etiquetaId = datos.etiqueta ? await crearEtiqueta(datos.servicioId, datos.etiqueta) : null;
 	const [plantilla] = await db
 		.insert(plantillas)
 		.values({
 			servicioId: datos.servicioId,
 			agrupador: `AGR-${datos.numero}`,
 			etiquetaEnvio: datos.etiqueta ?? null,
+			etiquetaId,
 			correoEnvio: datos.correo ?? null
 		})
 		.returning({ id: plantillas.id });
@@ -131,6 +159,7 @@ async function crearFactura(datos: {
 			serie: 'A',
 			numero: datos.numero,
 			etiquetaEnvio: datos.etiqueta ?? null,
+			etiquetaId,
 			correoEnvio: datos.correo ?? null
 		})
 		.returning({ id: facturas.id });

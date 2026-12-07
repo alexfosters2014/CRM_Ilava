@@ -19,6 +19,7 @@ import {
 	validarFilasServicios
 } from '../servicios/importaciones.ts';
 import { ErrorCatalogosFaltantes, ErrorFilasInvalidas } from '../servicios/importaciones.ts';
+import { etiquetaGeneralPara } from './etiquetas-servicio.ts';
 import type { FilaServicio } from '../validaciones/servicios.ts';
 
 /**
@@ -227,8 +228,9 @@ export async function importarServicios(filas: FilaServicio[]): Promise<ResumenI
 
 			const mails = emailsDeFila(fila);
 			if (mails.length > 0) {
+				const etiquetaId = await etiquetaGeneralPara(creado.id, tx);
 				await tx.insert(serviciosEmails).values(
-					mails.map((email) => ({ servicioId: creado.id, email, uso: 'COBRANZA' as const }))
+					mails.map((email) => ({ servicioId: creado.id, etiquetaId, email, uso: 'COBRANZA' as const }))
 				);
 				emails += mails.length;
 			}

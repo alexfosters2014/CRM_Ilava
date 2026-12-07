@@ -31,6 +31,8 @@ export interface FacturaEnvio {
 	servicioId: number;
 	/** Snapshot del destino propio de la plantilla (null = hereda del servicio). */
 	etiquetaEnvio: string | null;
+	/** Etiqueta del servicio que resuelve los mails (null = mails del servicio). */
+	etiquetaId: number | null;
 	correoEnvio: string | null;
 	serie: string | null;
 	numero: string | null;
@@ -44,8 +46,10 @@ export interface ServicioEnvio {
 	id: number;
 	nombre: string;
 	envioFactura: EnvioFacturaCliente;
-	/** Mails activos de FACTURACION/COMPARTIDO del servicio. */
+	/** Mails activos de FACTURACION/COMPARTIDO del servicio (unión de etiquetas). */
 	mails: string[];
+	/** Mails por etiqueta: la etiqueta de la factura manda sobre la unión. */
+	mailsPorEtiqueta: Map<number, string[]>;
 }
 
 export type EstadoInicialEnvio = 'PENDIENTE' | 'SIN_MAIL' | 'INCOMPLETO' | 'OMITIDO';
@@ -84,10 +88,24 @@ export function hashDestino(mails: string[]): string {
 	return createHash('sha256').update(clave).digest('hex');
 }
 
-/** Destino efectivo: el de la factura (plantilla) o, si no tiene, el del servicio. */
-export function destinoEfectivo(factura: Pick<FacturaEnvio, 'correoEnvio'>, servicio: ServicioEnvio): string[] {
+/**
+ * Destino efectivo: el correo propio de la factura (override de la plantilla),
+ * si no los mails de su etiqueta, y si la etiqueta no tiene mails, la unión del
+ * servicio. El fallback evita dejar un cliente sin factura por una etiqueta
+ * vacía; el motivo del SIN_MAIL lo deja visible en la pantalla.
+ */
+export function destinoEfectivo(
+	factura: Pick<FacturaEnvio, 'correoEnvio' | 'etiquetaId'>,
+	servicio: ServicioEnvio
+): string[] {
 	const propio = normalizarDestinos(factura.correoEnvio);
-	return propio.length > 0 ? propio : normalizarEmails(servicio.mails);
+	if (propio.length > 0) return propio;
+	if (factura.etiquetaId !== null && factura.etiquetaId !== undefined) {
+		const deEtiqueta = servicio.mailsPorEtiqueta.get(factura.etiquetaId) ?? [];
+		const normalizados = normalizarEmails(deEtiqueta);
+		if (normalizados.length > 0) return normalizados;
+	}
+	return normalizarEmails(servicio.mails);
 }
 
 /** Etiqueta visible del destino: la de la plantilla o el nombre del servicio. */
@@ -156,7 +174,9 @@ export function agruparEnvios(
 			grupo.motivo = 'El servicio está marcado NO ENVIAR (DGI directo)';
 		} else if (grupo.destinatarios.length === 0) {
 			grupo.estadoInicial = 'SIN_MAIL';
-			grupo.motivo = 'El servicio no tiene mails de facturación';
+			grupo.motivo = grupo.etiqueta
+				? `Sin mails de facturación en la etiqueta ${grupo.etiqueta} ni en el servicio`
+				: 'El servicio no tiene mails de facturación';
 		} else if (grupo.facturas.some((factura) => !factura.pdfDisponible)) {
 			grupo.estadoInicial = 'INCOMPLETO';
 			grupo.motivo = 'Falta el PDF de captura de algún comprobante';
