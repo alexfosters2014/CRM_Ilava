@@ -8,9 +8,10 @@ mensaje globales, overrides por fila, estados en vivo y reintento de fallidos.
 
 ## Estado de implementación (06/12/2026)
 
-- **Implementado:** migración `0061`, esquemas, agrupación por servicio + destino, borrador de envío,
-  cola con estados y reintentos, endpoints, componente de envío en Captura, chips de destino en
-  Plantillas y switch "Enviar por mail" en Servicios.
+- **Implementado:** migración `0061` (+ `0062` del alias del remitente), esquemas, agrupación por
+  servicio + destino, borrador de envío, cola con estados y reintentos, endpoints, componente de envío
+  en Captura, chips de destino en Plantillas y switch "Enviar por mail" en Servicios. El remitente es
+  configurable por envío con default global y `Reply-To` a la casilla que envía.
 - **Verificado:** `svelte-check` sin errores en servidor y cliente, 227 tests del servidor (14 nuevos),
   72 tests del cliente, build de producción de ambos, migración `0061` aplicada sobre PostgreSQL 17
   (62 migraciones) y prueba de integración 6/6 contra base real con Drive y SMTP mockeados.
@@ -150,6 +151,16 @@ Si no hay filas (la captura no se usó), el cambio es trivial.
 6. **Incierto:** un grupo que quedó `ENVIANDO` por reinicio pasa a `INCIERTO`; no se reintenta solo.
 
 ---
+
+## Remitente global y por envío (implementado)
+
+- El remitente se compone de **cuenta SMTP + alias opcional**. La cuenta autentica; el alias es el
+  `From` visible. Las respuestas van a la **casilla que autenticó** (`Reply-To`).
+- Default **global** en Configuración → Facturación (`correo_cuenta_id` + `correo_alias_id`).
+- En la pantalla de envío, el selector **“Enviar desde”** lista las cuentas y alias activos; el cambio
+  vale solo para ese lote y queda congelado en él.
+- Dos identidades pueden compartir el mismo `From` (por ejemplo `finanzas@`) si están en cuentas
+  distintas: se distinguen por `cuentaId + aliasId`, nunca por el email.
 
 ## Backend
 

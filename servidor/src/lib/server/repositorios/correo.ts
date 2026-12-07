@@ -1,6 +1,11 @@
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { createTransport } from 'nodemailer';
-import { cuentasCorreo, cuentasCorreoAlias, db } from '../base-datos/index.ts';
+import {
+	configuracionFacturacion,
+	cuentasCorreo,
+	cuentasCorreoAlias,
+	db
+} from '../base-datos/index.ts';
 import { cifrarCredencial, descifrarCredencial } from '../autenticacion/cifrado.ts';
 import { clasificarErrorCorreo, type ErrorCorreoClasificado } from '../servicios/correo-errores.ts';
 
@@ -209,6 +214,8 @@ export interface EnvioConCuenta {
 	html?: string;
 	cc?: string[];
 	bcc?: string[];
+	/** Respuestas a esta dirección; en facturas apunta a la casilla que envía. */
+	replyTo?: string | null;
 	adjuntos?: { filename: string; content: Buffer; contentType: string }[];
 }
 
@@ -282,6 +289,7 @@ export async function enviarConCuenta(datos: EnvioConCuenta): Promise<string> {
 			// (los destinatarios efectivos se registran abajo, incluidos CC/CCO)
 			from: `"${nombre}" <${email}>`,
 			to: datos.para.join(', '),
+			...(datos.replyTo ? { replyTo: datos.replyTo } : {}),
 			...(datos.cc?.length ? { cc: datos.cc.join(', ') } : {}),
 			...(datos.bcc?.length ? { bcc: datos.bcc.join(', ') } : {}),
 			...(datos.adjuntos?.length ? { attachments: datos.adjuntos } : {}),
@@ -305,6 +313,128 @@ export async function enviarConCuenta(datos: EnvioConCuenta): Promise<string> {
 	} finally {
 		transporteEnvio.close();
 	}
+}
+
+// ---------- Identidades de envío (cuenta + alias) ----------
+
+/**
+ * Una identidad de envío SMTP: la cuenta que autentica y, opcionalmente, un
+ * alias que va en el encabezado From. El alias no cambia la credencial.
+ */
+export interface IdentidadCorreo {
+	cuentaId: number;
+	aliasId: number | null;
+	/** Dirección que se muestra en el From. */
+	email: string;
+	nombre: string;
+	cuentaNombre: string;
+	/** Casilla que autentica el envío y recibe las respuestas. */
+	cuentaEmail: string;
+	/** La cuenta está marcada como predeterminada global. */
+	predeterminadaCuenta: boolean;
+}
+
+/** Cuentas activas con su mail principal y sus alias activos. */
+export async function listarIdentidadesCorreo(): Promise<IdentidadCorreo[]> {
+	const cuentas = await db
+		.select({
+			id: cuentasCorreo.id,
+			nombre: cuentasCorreo.nombre,
+			email: cuentasCorreo.email,
+			predeterminada: cuentasCorreo.predeterminada
+		})
+		.from(cuentasCorreo)
+		.where(eq(cuentasCorreo.activo, true))
+		.orderBy(asc(cuentasCorreo.nombre));
+
+	const alias = await db
+		.select({
+			id: cuentasCorreoAlias.id,
+			cuentaId: cuentasCorreoAlias.cuentaId,
+			email: cuentasCorreoAlias.email,
+			nombreVisible: cuentasCorreoAlias.nombreVisible
+		})
+		.from(cuentasCorreoAlias)
+		.where(eq(cuentasCorreoAlias.activo, true))
+		.orderBy(asc(cuentasCorreoAlias.email));
+
+	const identidades: IdentidadCorreo[] = [];
+	for (const cuenta of cuentas) {
+		identidades.push({
+			cuentaId: cuenta.id,
+			aliasId: null,
+			email: cuenta.email,
+			nombre: cuenta.nombre,
+			cuentaNombre: cuenta.nombre,
+			cuentaEmail: cuenta.email,
+			predeterminadaCuenta: cuenta.predeterminada
+		});
+		for (const item of alias.filter((fila) => fila.cuentaId === cuenta.id)) {
+			identidades.push({
+				cuentaId: cuenta.id,
+				aliasId: item.id,
+				email: item.email,
+				nombre: item.nombreVisible?.trim() || cuenta.nombre,
+				cuentaNombre: cuenta.nombre,
+				cuentaEmail: cuenta.email,
+				predeterminadaCuenta: false
+			});
+		}
+	}
+	return identidades;
+}
+
+/** Busca una identidad válida (cuenta activa y alias de esa cuenta). */
+export async function buscarIdentidadCorreo(
+	cuentaId: number,
+	aliasId: number | null
+): Promise<IdentidadCorreo | null> {
+	const identidades = await listarIdentidadesCorreo();
+	return (
+		identidades.find(
+			(identidad) => identidad.cuentaId === cuentaId && identidad.aliasId === (aliasId ?? null)
+		) ?? null
+	);
+}
+
+/**
+ * Remitente por defecto del envío de comprobantes:
+ * 1) lo configurado en Configuración → Facturación (cuenta + alias);
+ * 2) si el alias ya no existe, el mail principal de esa cuenta;
+ * 3) la cuenta marcada `predeterminada`;
+ * 4) la primera identidad disponible.
+ */
+export async function remitentePredeterminado(): Promise<IdentidadCorreo | null> {
+	const [config] = await db
+		.select({
+			cuentaId: configuracionFacturacion.correoCuentaId,
+			aliasId: configuracionFacturacion.correoAliasId
+		})
+		.from(configuracionFacturacion)
+		.where(eq(configuracionFacturacion.id, 1))
+		.limit(1);
+
+	const identidades = await listarIdentidadesCorreo();
+	if (identidades.length === 0) return null;
+
+	if (config?.cuentaId) {
+		const exacta = identidades.find(
+			(identidad) =>
+				identidad.cuentaId === config.cuentaId && identidad.aliasId === (config.aliasId ?? null)
+		);
+		if (exacta) return exacta;
+
+		const principal = identidades.find(
+			(identidad) => identidad.cuentaId === config.cuentaId && identidad.aliasId === null
+		);
+		if (principal) return principal;
+	}
+
+	return (
+		identidades.find(
+			(identidad) => identidad.predeterminadaCuenta && identidad.aliasId === null
+		) ?? identidades[0]
+	);
 }
 
 /** Envía un correo de prueba y devuelve el error SMTP real si falla. */

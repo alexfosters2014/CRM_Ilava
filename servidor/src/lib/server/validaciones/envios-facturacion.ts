@@ -10,7 +10,8 @@ import { emailsInvalidos } from '../servicios/emails.ts';
 export const prepararEnvioSchema = z.object({
 	asunto: z.string().trim().max(300, 'El asunto admite hasta 300 caracteres').nullish(),
 	mensaje: z.string().trim().max(8000, 'El mensaje admite hasta 8000 caracteres').nullish(),
-	cuentaId: z.number().int().positive('La cuenta de correo es inválida').nullish()
+	cuentaId: z.number().int().positive('La cuenta de correo es inválida').nullish(),
+	aliasId: z.number().int().positive('El alias de correo es inválido').nullish()
 });
 
 /** Override de un envío: destinatarios, asunto y mensaje. */

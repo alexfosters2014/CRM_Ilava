@@ -104,6 +104,9 @@ export async function enviarGrupo(envioId: number): Promise<ResultadoEnvio> {
 			para: datos.envio.destinatarios,
 			asunto,
 			texto: mensaje,
+			// El From puede ser un alias compartido; las respuestas vuelven a la
+			// casilla que realmente autenticó el envío.
+			replyTo: datos.lote.cuentaEmail,
 			adjuntos
 		});
 		const intentos = await enviosRepo.sumarIntento(envioId);

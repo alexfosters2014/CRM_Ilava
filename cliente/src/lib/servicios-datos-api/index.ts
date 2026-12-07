@@ -30,7 +30,9 @@ export {
 	actualizarEnvio,
 	enviarLoteEnvio,
 	guardarMensajeLote,
+	guardarRemitenteLote,
 	obtenerEnvioDeLote,
+	obtenerIdentidadesEnvio,
 	obtenerLoteEnvio,
 	prepararEnvio,
 	reintentarEnvio,
@@ -44,6 +46,8 @@ export type {
 	EnvioVista,
 	EstadoEnvioFactura,
 	EstadoLoteEnvio,
+	IdentidadEnvio,
+	IdentidadesEnvio,
 	LoteEnvioVista
 } from './envios-facturacion.ts';
 

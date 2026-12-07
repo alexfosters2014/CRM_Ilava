@@ -546,17 +546,26 @@
 	let zureoAviso = $state('');
 	let zureoError = $state('');
 
-	// Cuenta SMTP para el envío selectivo de comprobantes.
+	// Cuenta y alias SMTP para el envío selectivo de comprobantes.
 	let correoCuentaId = $state<number | null>(null);
 	let correoCuentaOriginal = $state<number | null>(null);
-	let cuentasCorreoActivas = $state<{ id: number; nombre: string; email: string }[]>([]);
+	let correoAliasId = $state<number | null>(null);
+	let correoAliasOriginal = $state<number | null>(null);
+	let cuentasCorreoActivas = $state<
+		{ id: number; nombre: string; email: string; alias: { id: number; email: string; nombreVisible: string | null }[] }[]
+	>([]);
+
+	let aliasDeCuenta = $derived(
+		cuentasCorreoActivas.find((cuenta) => cuenta.id === correoCuentaId)?.alias ?? []
+	);
 
 	let hayCambiosZureo = $derived(
 		zureoUrl.trim() !== zureoOriginal.url ||
 			zureoRut.trim() !== zureoOriginal.rut ||
 			zureoUsuario.trim() !== zureoOriginal.usuario ||
 			zureoPassword.length > 0 ||
-			correoCuentaId !== correoCuentaOriginal
+			correoCuentaId !== correoCuentaOriginal ||
+			correoAliasId !== correoAliasOriginal
 	);
 
 	// Tema de la interfaz: por navegador, oscuro por defecto.
@@ -622,6 +631,8 @@
 			const facturacionDetalle = await obtenerConfiguracionFacturacion();
 			correoCuentaId = facturacionDetalle.correoCuentaId ?? null;
 			correoCuentaOriginal = correoCuentaId;
+			correoAliasId = facturacionDetalle.correoAliasId ?? null;
+			correoAliasOriginal = correoAliasId;
 			cuentasCorreoActivas = facturacionDetalle.cuentasCorreoActivas ?? [];
 		} catch (e) {
 			error = (e as Error).message;
@@ -908,6 +919,7 @@
 				zureoRut: zureoRut.trim() || null,
 				zureoUsuario: zureoUsuario.trim() || null,
 				correoCuentaId,
+				correoAliasId,
 				...(zureoPassword ? { zureoPassword } : {})
 			});
 			zureoOriginal = {
@@ -917,6 +929,7 @@
 				passwordConfigurada: zureoPasswordConfigurada || zureoPassword.length > 0
 			};
 			correoCuentaOriginal = correoCuentaId;
+			correoAliasOriginal = correoAliasId;
 			if (zureoPassword) zureoPasswordConfigurada = true;
 			zureoPassword = '';
 			zureoAviso = 'Accesos Zureo guardados';
@@ -1340,15 +1353,27 @@
 
 			<h3 class="texto-ayuda" style="margin:1.4rem 0 0;font-weight:700">Envío de comprobantes</h3>
 			<p class="texto-ayuda">
-				Cuenta SMTP con la que salen los comprobantes que no entrega la DGI directo (e-Tickets sin
-				RUT). Si no elegís ninguna, los envíos quedan pendientes con error.
+				Remitente por defecto de los comprobantes: la cuenta SMTP que autentica y, si
+				corresponde, el alias que se muestra en el From. Cada envío puede cambiarlo desde la
+				pantalla de Captura; las respuestas vuelven a la casilla que envió.
 			</p>
 			<label class="campo">
 				<span>Cuenta SMTP</span>
-				<select bind:value={correoCuentaId}>
+				<select bind:value={correoCuentaId} onchange={() => (correoAliasId = null)}>
 					<option value={null}>— Sin cuenta configurada —</option>
 					{#each cuentasCorreoActivas as cuenta (cuenta.id)}
 						<option value={cuenta.id}>{cuenta.nombre} · {cuenta.email}</option>
+					{/each}
+				</select>
+			</label>
+			<label class="campo">
+				<span>Alias del remitente (opcional)</span>
+				<select bind:value={correoAliasId} disabled={!correoCuentaId}>
+					<option value={null}>— Mail principal de la cuenta —</option>
+					{#each aliasDeCuenta as alias (alias.id)}
+						<option value={alias.id}>
+							{alias.nombreVisible ?? alias.email} · {alias.email}
+						</option>
 					{/each}
 				</select>
 			</label>
@@ -1366,7 +1391,7 @@
 					</button>
 				{/if}
 				<button type="button" class="btn-primario" onclick={guardarZureo} disabled={guardandoZureo}>
-					{guardandoZureo ? 'Guardando…' : 'Guardar accesos Zureo'}
+					{guardandoZureo ? 'Guardando…' : 'Guardar configuración de envío'}
 				</button>
 			</div>
 		</div>

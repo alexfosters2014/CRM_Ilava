@@ -1,5 +1,9 @@
 import { capturaRepositorio } from '../../repositorios/index.ts';
 import { obtenerConfiguracionFacturacion } from '../../repositorios/configuracion.ts';
+import {
+	buscarIdentidadCorreo,
+	remitentePredeterminado
+} from '../../repositorios/correo.ts';
 import * as enviosRepo from '../../repositorios/envios-facturacion.ts';
 import {
 	agruparEnvios,
@@ -36,6 +40,7 @@ export async function prepararEnvio(datos: {
 	asunto?: string | null;
 	mensaje?: string | null;
 	cuentaId?: number | null;
+	aliasId?: number | null;
 	usuarioId: string | null;
 }): Promise<ResultadoPreparacion> {
 	const detalle = await capturaRepositorio.obtenerLote(datos.loteCapturaId);
@@ -49,8 +54,19 @@ export async function prepararEnvio(datos: {
 	const configuracion = await obtenerConfiguracionFacturacion();
 	const asunto = datos.asunto?.trim() || configuracion.asuntoEnvio || ASUNTO_ENVIO_DEFAULT;
 	const mensaje = datos.mensaje?.trim() || configuracion.mensajeEnvio || MENSAJE_ENVIO_DEFAULT;
-	const cuentaId =
-		datos.cuentaId === undefined ? configuracion.correoCuentaId : datos.cuentaId;
+
+	// Remitente: si la pantalla eligió uno, se valida; si no, el default global.
+	let remitente;
+	if (datos.cuentaId !== undefined || datos.aliasId !== undefined) {
+		remitente = await buscarIdentidadCorreo(datos.cuentaId ?? 0, datos.aliasId ?? null);
+		if (!remitente) {
+			throw new enviosRepo.ErrorEnvioFacturacion(
+				'Elegí un remitente válido: la cuenta o el alias no están activos'
+			);
+		}
+	} else {
+		remitente = await remitentePredeterminado();
+	}
 
 	const filas = await enviosRepo.filasParaEnvio(datos.loteCapturaId);
 	const servicioIds = [
@@ -112,7 +128,8 @@ export async function prepararEnvio(datos: {
 		loteCapturaId: datos.loteCapturaId,
 		asunto,
 		mensaje,
-		cuentaId: cuentaId ?? null,
+		cuentaId: remitente?.cuentaId ?? null,
+		aliasId: remitente?.aliasId ?? null,
 		usuarioId: datos.usuarioId
 	});
 

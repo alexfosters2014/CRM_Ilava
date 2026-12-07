@@ -1,11 +1,16 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../repositorios/correo.ts', () => ({
-	ErrorEnvioCorreo: class ErrorEnvioCorreo extends Error {},
-	enviarConCuenta: vi.fn(async () => 'msg-test-1'),
-	verificarCuentaCorreo: vi.fn(async () => ({ ok: true }))
-}));
+vi.mock('../../repositorios/correo.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../../repositorios/correo.ts')>();
+	return {
+		...actual,
+		// Solo se reemplaza el transporte: la resolución de identidades y la
+		// validación de cuenta/alias siguen siendo las reales contra la base.
+		enviarConCuenta: vi.fn(async () => 'msg-test-1'),
+		ErrorEnvioCorreo: class ErrorEnvioCorreo extends Error {}
+	};
+});
 
 vi.mock('../drive.ts', () => ({
 	clienteDriveActivo: vi.fn(async () => ({
@@ -18,6 +23,7 @@ vi.mock('../drive.ts', () => ({
 import {
 	cerrarBaseDatos,
 	cuentasCorreo,
+	cuentasCorreoAlias,
 	db,
 	documentos,
 	emisionFacturas,
@@ -61,6 +67,7 @@ let catalogo: {
 let conexionId: number;
 let carpetaId: number;
 let cuentaId: number;
+let aliasId: number;
 let loteCapturaId: number;
 let emisionId: number;
 
@@ -223,6 +230,16 @@ beforeAll(async () => {
 		.returning({ id: cuentasCorreo.id });
 	cuentaId = cuenta.id;
 
+	const [alias] = await db
+		.insert(cuentasCorreoAlias)
+		.values({
+			cuentaId,
+			email: 'finanzas@vector.test',
+			nombreVisible: 'Finanzas Alexis'
+		})
+		.returning({ id: cuentasCorreoAlias.id });
+	aliasId = alias.id;
+
 	const polkof = await crearServicio('POLKOF SA', [
 		'admin@polakof.com.uy',
 		'facturas@polakof.com.uy'
@@ -315,11 +332,16 @@ describe('envío de comprobantes de punta a punta', () => {
 		const resultado = await prepararEnvio({
 			loteCapturaId,
 			cuentaId,
+			aliasId,
 			asunto: 'Comprobantes {{periodo}} — test',
 			mensaje: 'Hola {{contacto}}: van {{cantidad}} comprobantes.',
 			usuarioId: null
 		});
 		loteEnvioId = resultado.loteId;
+
+		const lote = await enviosRepo.obtenerLote(resultado.loteId);
+		expect(lote?.cuentaId).toBe(cuentaId);
+		expect(lote?.aliasId).toBe(aliasId);
 
 		expect(resultado.grupos).toBe(6);
 		expect(resultado.comprobantes).toBe(8);
@@ -401,6 +423,9 @@ describe('envío de comprobantes de punta a punta', () => {
 		expect(llamada.asunto).toContain('2026-11');
 		expect(llamada.texto).toContain('POLKOF SA');
 		expect(llamada.para).toEqual(['admin@polakof.com.uy', 'facturas@polakof.com.uy']);
+		// El From es el alias; las respuestas vuelven a la casilla que envía.
+		expect(llamada.aliasId).toBe(aliasId);
+		expect(llamada.replyTo).toBe('envios@vector.test');
 
 		const grupo = (await enviosRepo.gruposDelLote(loteEnvioId)).find(
 			(item) => item.id === envioId

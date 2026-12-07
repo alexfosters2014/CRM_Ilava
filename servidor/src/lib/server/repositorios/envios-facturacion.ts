@@ -208,6 +208,7 @@ export async function crearBorrador(datos: {
 	asunto: string;
 	mensaje: string;
 	cuentaId: number | null;
+	aliasId: number | null;
 	usuarioId: string | null;
 }): Promise<LoteEnvioResumen> {
 	const existente = await obtenerLoteDeCaptura(datos.loteCapturaId);
@@ -221,7 +222,8 @@ export async function crearBorrador(datos: {
 			.set({
 				asunto: datos.asunto,
 				mensaje: datos.mensaje,
-				cuentaId: datos.cuentaId
+				cuentaId: datos.cuentaId,
+				aliasId: datos.aliasId
 			})
 			.where(eq(lotesEnvioFacturacion.id, existente.id))
 			.returning();
@@ -236,6 +238,7 @@ export async function crearBorrador(datos: {
 			asunto: datos.asunto,
 			mensaje: datos.mensaje,
 			cuentaId: datos.cuentaId,
+			aliasId: datos.aliasId,
 			creadoPor: datos.usuarioId
 		})
 		.returning();
@@ -253,7 +256,12 @@ export async function asignarCuenta(id: number, cuentaId: number): Promise<void>
 /** Actualiza solo el asunto/mensaje global de un borrador. */
 export async function actualizarMensajeLote(
 	id: number,
-	datos: { asunto?: string; mensaje?: string }
+	datos: {
+		asunto?: string;
+		mensaje?: string;
+		cuentaId?: number;
+		aliasId?: number | null;
+	}
 ): Promise<boolean> {
 	const [lote] = await db
 		.update(lotesEnvioFacturacion)
@@ -600,6 +608,8 @@ export interface DatosEnvio {
 		mensaje: string;
 		cuentaId: number | null;
 		aliasId: number | null;
+		/** Casilla que autentica: recibe las respuestas. */
+		cuentaEmail: string | null;
 	};
 	comprobantes: {
 		id: number;
@@ -630,6 +640,7 @@ export async function datosParaEnviar(envioId: number): Promise<DatosEnvio | nul
 			l.mensaje as "loteMensaje",
 			l.cuenta_id as "cuentaId",
 			l.alias_id as "aliasId",
+			(select email from cuentas_correo where id = l.cuenta_id) as "cuentaEmail",
 			(select max(f.periodo) from envios_facturacion_comprobantes c
 				join facturas f on f.id = c.factura_id where c.envio_id = e.id) as "periodo"
 		from envios_facturacion e
@@ -652,6 +663,7 @@ export async function datosParaEnviar(envioId: number): Promise<DatosEnvio | nul
 				loteMensaje: string;
 				cuentaId: number | null;
 				aliasId: number | null;
+				cuentaEmail: string | null;
 				periodo: string | null;
 		  }
 		| undefined;
@@ -707,7 +719,8 @@ export async function datosParaEnviar(envioId: number): Promise<DatosEnvio | nul
 			asunto: fila.loteAsunto,
 			mensaje: fila.loteMensaje,
 			cuentaId: fila.cuentaId,
-			aliasId: fila.aliasId
+			aliasId: fila.aliasId,
+			cuentaEmail: fila.cuentaEmail
 		},
 		comprobantes,
 		adjuntos

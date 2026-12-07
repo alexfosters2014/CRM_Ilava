@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { enviosFacturacionRepositorio } from '#lib/server/repositorios/index.ts';
+import { buscarIdentidadCorreo } from '#lib/server/repositorios/correo.ts';
 import { prepararEnvioSchema } from '#lib/server/validaciones/envios-facturacion.ts';
 import type { RequestHandler } from './$types';
 
@@ -41,9 +42,24 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 		);
 	}
 
+	let remitente: { cuentaId: number; aliasId: number | null } | null = null;
+	if (validacion.data.cuentaId !== undefined || validacion.data.aliasId !== undefined) {
+		remitente = await buscarIdentidadCorreo(
+			validacion.data.cuentaId ?? 0,
+			validacion.data.aliasId ?? null
+		);
+		if (!remitente) {
+			return json(
+				{ error: 'Elegí un remitente válido: la cuenta o el alias no están activos' },
+				{ status: 400 }
+			);
+		}
+	}
+
 	const actualizado = await enviosFacturacionRepositorio.actualizarMensajeLote(id, {
 		...(validacion.data.asunto ? { asunto: validacion.data.asunto } : {}),
-		...(validacion.data.mensaje ? { mensaje: validacion.data.mensaje } : {})
+		...(validacion.data.mensaje ? { mensaje: validacion.data.mensaje } : {}),
+		...(remitente ? { cuentaId: remitente.cuentaId, aliasId: remitente.aliasId } : {})
 	});
 	if (!actualizado) {
 		return json({ error: 'El lote no existe o ya no es un borrador' }, { status: 409 });

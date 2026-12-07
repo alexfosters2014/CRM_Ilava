@@ -4,13 +4,16 @@
 		actualizarEnvio,
 		enviarLoteEnvio,
 		guardarMensajeLote,
+		guardarRemitenteLote,
 		obtenerEnvioDeLote,
+		obtenerIdentidadesEnvio,
 		prepararEnvio,
 		reintentarEnvio,
 		reintentarFallidosLote,
 		type DetalleEnvio,
 		type EnvioVista,
-		type EstadoEnvioFactura
+		type EstadoEnvioFactura,
+		type IdentidadEnvio
 	} from '#lib/servicios-datos-api/index.ts';
 
 	interface Props {
@@ -35,6 +38,9 @@
 	let draftMail = $state('');
 	let draftAsunto = $state('');
 	let draftMensaje = $state('');
+
+	let identidades = $state<IdentidadEnvio[]>([]);
+	let remitenteKey = $state('');
 
 	let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -119,10 +125,30 @@
 		}, 2600);
 	}
 
+	function claveIdentidad(identidad: IdentidadEnvio): string {
+		return `${identidad.cuentaId}:${identidad.aliasId ?? ''}`;
+	}
+
+	function identidadSeleccionada(): IdentidadEnvio | undefined {
+		return identidades.find((identidad) => claveIdentidad(identidad) === remitenteKey);
+	}
+
 	async function cargar(silencioso = false) {
 		if (!silencioso) cargando = true;
 		try {
-			detalle = await obtenerEnvioDeLote(loteCapturaId);
+			const [nuevoDetalle, lista] = await Promise.all([
+				obtenerEnvioDeLote(loteCapturaId),
+				obtenerIdentidadesEnvio().catch(() => null)
+			]);
+			detalle = nuevoDetalle;
+			if (lista) identidades = lista.identidades;
+
+			if (detalle.lote?.cuentaId) {
+				remitenteKey = `${detalle.lote.cuentaId}:${detalle.lote.aliasId ?? ''}`;
+			} else if (lista?.predeterminada) {
+				remitenteKey = claveIdentidad(lista.predeterminada);
+			}
+
 			if (detalle.lote && !composerTocado) {
 				asunto = detalle.lote.asunto;
 				mensaje = detalle.lote.mensaje;
@@ -136,20 +162,45 @@
 		}
 	}
 
+	async function cambiarRemitente(valor: string) {
+		remitenteKey = valor;
+		const identidad = identidades.find((item) => claveIdentidad(item) === valor);
+		if (!identidad || !lote || lote.estado !== 'BORRADOR') return;
+
+		trabajando = true;
+		error = null;
+		try {
+			detalle = await guardarRemitenteLote(lote.id, {
+				cuentaId: identidad.cuentaId,
+				aliasId: identidad.aliasId
+			});
+			aviso = `Se enviará desde ${identidad.nombre}.`;
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			trabajando = false;
+		}
+	}
+
 	async function preparar() {
 		if (trabajando) return;
 		trabajando = true;
 		error = null;
 		aviso = null;
 		try {
+			const seleccionada = identidadSeleccionada();
 			const respuesta = await prepararEnvio(loteCapturaId, {
 				...(asunto.trim() ? { asunto: asunto.trim() } : {}),
-				...(mensaje.trim() ? { mensaje: mensaje.trim() } : {})
+				...(mensaje.trim() ? { mensaje: mensaje.trim() } : {}),
+				...(seleccionada
+					? { cuentaId: seleccionada.cuentaId, aliasId: seleccionada.aliasId }
+					: {})
 			});
 			detalle = { lote: respuesta.lote, grupos: respuesta.grupos };
 			if (respuesta.lote) {
 				asunto = respuesta.lote.asunto;
 				mensaje = respuesta.lote.mensaje;
+				remitenteKey = `${respuesta.lote.cuentaId ?? ''}:${respuesta.lote.aliasId ?? ''}`;
 			}
 			composerTocado = false;
 			aviso = `Envíos preparados: ${respuesta.grupos.length} mails.`;
@@ -371,6 +422,29 @@
 
 	<div class="composer" class:bloqueado={bloqueado}>
 		<label>
+			<span>Enviar desde</span>
+			{#if identidades.length > 0}
+				<select
+					value={remitenteKey}
+					disabled={bloqueado}
+					onchange={(evento) => cambiarRemitente(evento.currentTarget.value)}
+				>
+					{#each identidades as identidad (claveIdentidad(identidad))}
+						<option value={claveIdentidad(identidad)}>
+							{identidad.nombre} — {identidad.email} · casilla {identidad.cuentaEmail}
+						</option>
+					{/each}
+				</select>
+				<small class="nota-remitente">
+					Las respuestas vuelven a {identidadSeleccionada()?.cuentaEmail ?? 'la casilla de envío'}.
+				</small>
+			{:else}
+				<p class="nota">
+					No hay cuentas SMTP activas. Configuralas en Configuración → Correo.
+				</p>
+			{/if}
+		</label>
+		<label>
 			<span>Asunto</span>
 			<input
 				type="text"
@@ -422,7 +496,12 @@
 			{#if cargando}
 				<span class="cargando">Cargando…</span>
 			{:else if !lote}
-				<button type="button" class="btn" onclick={preparar} disabled={trabajando}>
+				<button
+					type="button"
+					class="btn"
+					onclick={preparar}
+					disabled={trabajando || identidades.length === 0}
+				>
 					{trabajando ? 'Preparando…' : 'Preparar envíos'}
 				</button>
 			{:else if lote.estado === 'BORRADOR'}
@@ -786,6 +865,7 @@
 		color: var(--texto-suave);
 	}
 	.composer input,
+	.composer select,
 	.composer textarea {
 		width: 100%;
 		border: 1px solid var(--borde);
@@ -801,10 +881,15 @@
 		line-height: 1.5;
 	}
 	.composer input:focus,
+	.composer select:focus,
 	.composer textarea:focus {
 		outline: none;
 		border-color: var(--primario-borde);
 		box-shadow: 0 0 0 3px var(--primario-tenue);
+	}
+	.nota-remitente {
+		font-size: 0.68rem;
+		color: var(--texto-suave);
 	}
 	.nota {
 		margin: 0;

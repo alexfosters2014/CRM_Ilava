@@ -68,10 +68,27 @@ export interface DetalleEnvio {
 	grupos: EnvioVista[];
 }
 
+export interface IdentidadEnvio {
+	cuentaId: number;
+	aliasId: number | null;
+	email: string;
+	nombre: string;
+	cuentaNombre: string;
+	/** Casilla que autentica el envío y recibe las respuestas. */
+	cuentaEmail: string;
+	predeterminadaCuenta: boolean;
+}
+
+export interface IdentidadesEnvio {
+	identidades: IdentidadEnvio[];
+	predeterminada: IdentidadEnvio | null;
+}
+
 export interface DatosPrepararEnvio {
 	asunto?: string;
 	mensaje?: string;
 	cuentaId?: number | null;
+	aliasId?: number | null;
 }
 
 export interface CambiosEnvio {
@@ -118,6 +135,27 @@ export async function actualizarEnvio(id: number, cambios: CambiosEnvio): Promis
 		body: JSON.stringify(cambios)
 	});
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo guardar el envío'));
+}
+
+/** Remitentes SMTP disponibles y el default global. */
+export async function obtenerIdentidadesEnvio(): Promise<IdentidadesEnvio> {
+	const res = await fetch('/api/envios-facturacion/identidades', { cache: 'no-store' });
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudieron cargar los remitentes'));
+	return (await res.json()) as IdentidadesEnvio;
+}
+
+/** Cambia el remitente de un lote en borrador. */
+export async function guardarRemitenteLote(
+	loteId: number,
+	datos: { cuentaId: number; aliasId: number | null }
+): Promise<DetalleEnvio> {
+	const res = await fetch(`/api/envios-facturacion/lote/${loteId}`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(datos)
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo cambiar el remitente'));
+	return (await res.json()) as DetalleEnvio;
 }
 
 export async function guardarMensajeLote(

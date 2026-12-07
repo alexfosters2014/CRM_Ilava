@@ -212,6 +212,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/envios-facturacion/[id]/reintentar": [
     "captura",
   ],
+  "/api/envios-facturacion/identidades": [
+    "captura",
+  ],
   "/api/envios-facturacion/lote/[id]": [
     "captura",
   ],
