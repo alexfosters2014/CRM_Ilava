@@ -12,9 +12,11 @@ mensaje globales, overrides por fila, estados en vivo y reintento de fallidos.
   cola con estados y reintentos, endpoints, componente de envío en Captura, chips de destino en
   Plantillas y switch "Enviar por mail" en Servicios.
 - **Verificado:** `svelte-check` sin errores en servidor y cliente, 227 tests del servidor (14 nuevos),
-  72 tests del cliente, y build de producción de ambos.
-- **Sin verificar todavía:** la migración contra un PostgreSQL real (no había base ni daemon de Docker
-  disponibles en la máquina) y un envío real por SMTP/Drive.
+  72 tests del cliente, build de producción de ambos, migración `0061` aplicada sobre PostgreSQL 17
+  (62 migraciones) y prueba de integración 6/6 contra base real con Drive y SMTP mockeados.
+- **Sin verificar todavía:** un envío real por SMTP/Drive.
+- **Prueba de integración:** `npx vitest run --config vitest.integration.config.ts` con `DATABASE_URL`
+  apuntando a una base de prueba (el archivo `envio.integra.test.ts` está excluido de `npm test`).
 - **Supuesto vigente:** los comprobantes de UTEC son 3 plantillas distintas. Si fueran una plantilla con
   3 líneas, el destino tendría que bajar a la línea.
 
