@@ -322,6 +322,8 @@ export async function facturasDeEmision(emisionId: number) {
 			orden: emisionFacturas.orden,
 			contactoFacturacion: facturas.contactoFacturacion,
 			numeracion: facturas.numeracion,
+			// Neto esperado por el matcher: suma de las líneas del snapshot.
+			neto: sql<number>`coalesce((select sum(${facturaLineas.cantidad} * ${facturaLineas.importeUnitario}) from ${facturaLineas} where ${facturaLineas.facturaId} = ${facturas.id}), 0)`.mapWith(Number),
 			moneda: facturas.moneda,
 			tipoComprobante: facturas.tipoComprobante,
 			tipoAbreviatura: tiposComprobantes.abreviatura,

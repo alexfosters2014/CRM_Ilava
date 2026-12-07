@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { capturaRepositorio } from '../../repositorios/index.ts';
+import { capturaRepositorio, serviciosRepositorio } from '../../repositorios/index.ts';
 import { obtenerAccesosZureo } from '../../repositorios/configuracion.ts';
 import {
 	matchearDiario,
@@ -12,6 +12,7 @@ import { almacenCarpetasDrizzle } from '../../repositorios/drive-carpetas.ts';
 import { repositorioDocumentosDrizzle } from '../../repositorios/documentos.ts';
 import { obtenerConexionDriveActiva } from '../../repositorios/drive.ts';
 import { clienteDriveActivo } from '../drive.ts';
+import { normalizarRut } from '../normalizar.ts';
 import { subirDocumento } from '../documentos-archivos.ts';
 import { existeEntidadDocumento } from '../documentos-entidades.ts';
 import { procesarEnvios } from './envio.ts';
@@ -221,13 +222,17 @@ async function monitorearJob(
 			orden: fila.orden ?? 0,
 			contactoFacturacion: fila.contactoFacturacion,
 			numeracion: fila.numeracion,
+			neto: fila.neto,
 			moneda: fila.moneda,
 			tipoAbreviatura: fila.tipoZureoAbreviatura ?? fila.tipoAbreviatura,
 			comentarioGeneral: fila.comentarioGeneral
 		})
 	);
 
-	const resultados = matchearDiario(diarioCrudo.filas, facturas);
+	// RUT que el maestro comparte entre sucursales: el matcher no puede usarlo
+	// solo para decidir a cuál pertenece un comprobante.
+	const rutsCompartidos = await serviciosRepositorio.numeracionesCompartidas();
+	const resultados = matchearDiario(diarioCrudo.filas, facturas, { rutsCompartidos });
 
 	// ALCANCE: solo las facturas de la emisión; las notas de crédito solo si
 	// anulan una factura del lote. Todo lo demás del diario se ignora.
@@ -340,6 +345,12 @@ async function monitorearJob(
 	await capturaRepositorio.actualizarDescargas(loteId, descargas);
 
 	// ---- Guardado masivo: numeración + estados (una transacción por fase) ----
+	// Regla de envío: un comprobante con numeración (RUT/CI) va directo por DGI y
+	// no se manda por mail. Se mira la factura, no el nivel del matcher: el nombre
+	// puede resolver el match aunque el comprobante tenga RUT.
+	const facturasConNumeracion = new Set(
+		facturas.filter((factura) => normalizarRut(factura.numeracion)).map((factura) => factura.facturaId)
+	);
 	const cambiosNumeracion = resultados
 		.filter((r) => r.facturaId !== null || (r.esNotaCredito && r.facturaAnuladaId !== null))
 		.map((r) => {
@@ -350,10 +361,11 @@ async function monitorearJob(
 				facturaId: r.facturaId,
 				serie: r.serie,
 				numero: r.numero,
-				// Regla AUTO: e-Factura con RUT (nivel RUT del matcher) → DGI directo.
-				estadoEnvio: (r.esNotaCredito || r.matchTipo === 'RUT' ? 'NO_ENVIA' : 'PENDIENTE') as
-					| 'NO_ENVIA'
-					| 'PENDIENTE',
+				estadoEnvio: (
+					r.esNotaCredito || (r.facturaId !== null && facturasConNumeracion.has(r.facturaId))
+						? 'NO_ENVIA'
+						: 'PENDIENTE'
+				) as 'NO_ENVIA' | 'PENDIENTE',
 				esNotaCredito: r.esNotaCredito,
 				anuladaPorNota: r.anuladaPorNota ?? null
 			};
