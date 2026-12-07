@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
+	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import {
 		actualizarEnvio,
@@ -224,6 +225,29 @@
 		borradorAsunto = asunto;
 		borradorMensaje = mensaje;
 		modalGlobal = true;
+	}
+
+	/**
+	 * Vuelve a leer los servicios y regenera los grupos del borrador.
+	 * Necesario cuando se cargaron o cambiaron mails de facturación después de
+	 * preparar: el borrador es una foto y no se actualiza solo.
+	 */
+	async function rehacerBorrador() {
+		if (trabajando || !lote) return;
+		const conAjustes = grupos.some(
+			(grupo) => grupo.asunto !== null || grupo.mensaje !== null || grupo.destinatariosOverride
+		);
+		if (conAjustes) {
+			const confirmado = await confirmar({
+				titulo: 'Rehacer borrador',
+				mensaje:
+					'Se vuelven a leer los mails y destinos de los servicios. Se pierden los ajustes por fila de este borrador.',
+				etiquetaConfirmar: 'Rehacer',
+				tono: 'peligro'
+			});
+			if (!confirmado) return;
+		}
+		await preparar();
 	}
 
 	async function guardarCompositor() {
@@ -533,6 +557,15 @@
 			{:else if lote.estado === 'BORRADOR'}
 				<button
 					type="button"
+					class="btn sec"
+					onclick={rehacerBorrador}
+					disabled={trabajando || identidades.length === 0}
+					title="Volver a leer los mails y destinos de los servicios"
+				>
+					Rehacer borrador
+				</button>
+				<button
+					type="button"
 					class="btn"
 					onclick={enviar}
 					disabled={trabajando || contadores.pendientes === 0}
@@ -768,7 +801,10 @@
 					<b>{grupo.servicio}</b>
 					<span class="estado {grupo.estado.toLowerCase()}">{ETIQUETAS[grupo.estado]}</span>
 					{#if grupo.estado === 'SIN_MAIL'}
-						<p>No tiene mails de facturación. Editá el destino y guardá.</p>
+						<p>
+							No tiene mails de facturación. Cargalos en Servicios y rehacé el borrador, o
+							editá el destino acá.
+						</p>
 					{:else}
 						<p>Falta el PDF de algún comprobante. Resolvelo en la captura y reencolá.</p>
 					{/if}
