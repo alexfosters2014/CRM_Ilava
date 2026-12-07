@@ -507,10 +507,10 @@ export function construirLibroPlantillaServiciosFaltantes(
 		['1. Completá una fila por cada servicio listado; no cambies la columna ID.'],
 		['2. La columna "Mails de cobranza" es opcional.'],
 		['3. Separá varios mails con punto y coma (;). También se aceptan comas y saltos de línea.'],
-		['4. En "Número RUT / CI" va el número; en "Tipo de documento" elegí RUT, CEDULA u OTROS.'],
+		['4. Si el servicio tiene RUT/CI, poné el número en "Número RUT / CI" y elegí RUT, CEDULA u OTROS en "Tipo de documento".'],
 		['5. Si un mail tiene formato inválido, la importación se rechaza completa.'],
 		['6. Los mails se guardan con destino Cobranza al crear el servicio.'],
-		['7. Si el servicio no tiene número, dejá vacíos "Número RUT / CI" y "Tipo de documento": queda como SIN_NUMERACION.']
+		['7. Consumidor final o servicio sin documento: dejá vacíos "Número RUT / CI" y "Tipo de documento": queda como SIN_NUMERACION.']
 	];
 	const libro = XLSX.utils.book_new();
 	XLSX.utils.book_append_sheet(libro, hojaServicios, 'Servicios a crear');
@@ -633,8 +633,6 @@ export async function leerServiciosFaltantesDesdeExcel(archivo: File): Promise<R
 		const campos = [
 			['ID', id],
 			['Servicio / contacto', contacto],
-			['Número RUT / CI', numeracion],
-			['Tipo de documento', tipo],
 			['Grupo', grupo],
 			['Tipo de gestión', tipoGestion],
 			['Tipo de cliente', tipoCliente],
@@ -643,6 +641,14 @@ export async function leerServiciosFaltantesDesdeExcel(archivo: File): Promise<R
 		] as const;
 		for (const [nombre, valor] of campos) {
 			if (!valor) errores.push({ fila: filaExcel, mensaje: `Falta completar "${nombre}"` });
+		}
+		// RUT/CI es opcional: los consumidores finales no llevan documento.
+		// Si hay número tiene que haber tipo, y viceversa.
+		if (numeracion && !tipo) {
+			errores.push({ fila: filaExcel, mensaje: 'Falta el tipo de documento para el número RUT / CI' });
+		}
+		if (tipo && !numeracion) {
+			errores.push({ fila: filaExcel, mensaje: 'El tipo de documento requiere un número RUT / CI' });
 		}
 		if (tipo && !['RUT', 'CEDULA', 'OTROS'].includes(tipo.toUpperCase())) {
 			errores.push({ fila: filaExcel, mensaje: `Tipo de documento inválido: ${tipo}` });

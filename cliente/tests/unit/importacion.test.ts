@@ -91,6 +91,63 @@ describe('leerPlantillasDesdeExcel', () => {
 		]);
 	});
 
+	it('permite servicios sin RUT/CI (consumidor final)', async () => {
+		const libro = XLSX.utils.book_new();
+		const hoja = XLSX.utils.json_to_sheet([
+			{
+				ID: 1,
+				'Servicio / contacto': 'CONSUMIDOR FINAL',
+				'Mails de cobranza': '',
+				'Número RUT / CI': '',
+				'Tipo de documento': '',
+				Grupo: 'INDIVIDUAL',
+				'Tipo de gestión': 'NORMAL',
+				'Tipo de cliente': 'PERSONAL',
+				'Modalidad de cobranza': 'TRANSFERENCIA',
+				'Gestión de facturación': 'NORMAL'
+			}
+		]);
+		XLSX.utils.book_append_sheet(libro, hoja, 'Servicios a crear');
+		const bytes = XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' });
+		const resultado = await leerServiciosFaltantesDesdeExcel(new File([bytes], 'servicios-faltantes.xlsx'));
+		expect(resultado.errores).toEqual([]);
+		expect(resultado.filas[0].numeracion).toBe('');
+		expect(resultado.filas[0].tipo).toBe('');
+	});
+
+	it('exige tipo cuando hay número y número cuando hay tipo', async () => {
+		const libro = XLSX.utils.book_new();
+		const hoja = XLSX.utils.json_to_sheet([
+			{
+				ID: 1,
+				'Servicio / contacto': 'SOLO NUMERO',
+				'Número RUT / CI': '12345678',
+				Grupo: 'INDIVIDUAL',
+				'Tipo de gestión': 'NORMAL',
+				'Tipo de cliente': 'EMPRESA',
+				'Modalidad de cobranza': 'TRANSFERENCIA',
+				'Gestión de facturación': 'NORMAL'
+			},
+			{
+				ID: 2,
+				'Servicio / contacto': 'SOLO TIPO',
+				'Tipo de documento': 'RUT',
+				Grupo: 'INDIVIDUAL',
+				'Tipo de gestión': 'NORMAL',
+				'Tipo de cliente': 'EMPRESA',
+				'Modalidad de cobranza': 'TRANSFERENCIA',
+				'Gestión de facturación': 'NORMAL'
+			}
+		]);
+		XLSX.utils.book_append_sheet(libro, hoja, 'Servicios a crear');
+		const bytes = XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' });
+		const resultado = await leerServiciosFaltantesDesdeExcel(new File([bytes], 'servicios-faltantes.xlsx'));
+		expect(resultado.errores).toEqual([
+			{ fila: 2, mensaje: 'Falta el tipo de documento para el número RUT / CI' },
+			{ fila: 3, mensaje: 'El tipo de documento requiere un número RUT / CI' }
+		]);
+	});
+
 	it('descarga la planilla de faltantes con la columna de mails y sus instrucciones', () => {
 		const libro = construirLibroPlantillaServiciosFaltantes(['SERVICIO UNO'], []);
 		const encabezados = XLSX.utils.sheet_to_json<string[]>(libro.Sheets['Servicios a crear'], { header: 1 });
