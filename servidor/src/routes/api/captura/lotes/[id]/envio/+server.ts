@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import { usuarioDePeticion } from '#lib/server/autenticacion/usuario.ts';
 import { enviosFacturacionRepositorio } from '#lib/server/repositorios/index.ts';
 import { ErrorEnvioFacturacion } from '#lib/server/repositorios/envios-facturacion.ts';
 import { prepararEnvio } from '#lib/server/servicios/envio-facturas/preparar.ts';
@@ -27,7 +26,7 @@ export const GET: RequestHandler = async ({ params }) => {
 	return json({ lote, grupos });
 };
 
-export const POST: RequestHandler = async ({ params, request }) => {
+export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const loteCapturaId = idValido(params.id);
 	if (!loteCapturaId) return json({ error: 'Lote inválido' }, { status: 400 });
 
@@ -56,7 +55,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		const resultado = await prepararEnvio({
 			loteCapturaId,
 			...validacion.data,
-			usuarioId: (await usuarioDePeticion(request, null)) ?? null
+			// `creado_por` referencia user.id: la identidad sale de la sesión, no
+			// del mail (usuarioDePeticion devuelve email/nombre para auditoría).
+			usuarioId: locals.usuario?.id ?? null
 		});
 
 		const lote = await enviosFacturacionRepositorio.obtenerLote(resultado.loteId);
