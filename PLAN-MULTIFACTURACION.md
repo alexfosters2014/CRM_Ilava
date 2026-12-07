@@ -45,7 +45,7 @@ EMISIÓN E-001  ── se crea `emisiones` ──►  las facturas entran a la C
    │                  de descarga → Diario de ventas.xlsx
    ├─ 2 · PARSEAR     293 filas → separar notas de crédito (neto negativo / tipo Ne*)
    ├─ 3 · MATCHEAR    SOLO contra las facturas de E-001 (filas ajenas se ignoran)
-   │                  RUT → CONTACTO → COMENTARIO → ORDEN → sin par ⇒ REVISAR
+   │                  CONTACTO → RUT → COMENTARIO → ORDEN → sin par ⇒ REVISAR
    ├─ 4 · PDFS        misma sesión: Reimprimir → PDF fiscal validado (pypdf)
    │
    │   El CRM (no el worker):
@@ -109,11 +109,13 @@ EMISIÓN E-001  ── se crea `emisiones` ──►  las facturas entran a la C
 
 | Nivel | Criterio | Resultado |
 |---|---|---|
-| 1 · RUT | (`Identificador` normalizado —solo dígitos—, tipo, moneda, neto ±0,01) con cardinalidad 1:1 | directo |
-| 2 · CONTACTO | filas sin RUT: (contacto, tipo, moneda, neto ±0,01) con cardinalidad 1:1 | directo |
+| 1 · CONTACTO | (contacto normalizado, tipo, moneda, neto ±0,01) con cardinalidad 1:1 | directo. Es la identidad de la sucursal. |
+| 2 · RUT | (RUT solo dígitos, tipo, moneda, neto ±0,01) con cardinalidad 1:1, **solo si hay un candidato con el nombre del servicio o el RUT no es compartido** | directo. Respaldo cuando el nombre de Zureo difiere del maestro. |
 | 3 · COMENTARIO | grupo dudoso: comentario normalizado (mayúsculas, espacios colapsados) contra el comentario general de nuestra factura | desempata cuando difieren |
 | 4 · ORDEN | k filas y k facturas idénticas en todos los criterios | biyección determinista: diario ordenado por `Número` ascendente ↔ orden manual de la Bandeja (o el orden vigente del lote); la UI muestra el grupo para intercambiar |
-| — · REVISAR | conteos que no cierran, tipos que no coinciden, netos sin par, facturas nuestras sin fila en el diario | revisión manual, nunca matcheo silencioso |
+| — · REVISAR | conteos que no cierran, tipos que no coinciden, netos sin par, RUT compartido con nombre distinto, facturas nuestras sin fila en el diario | revisión manual, nunca matcheo silencioso |
+
+**RUT compartido entre sucursales.** Un mismo contribuyente puede tener varios contactos de facturación con el mismo RUT (TATA MALDONADO, TATA TREINTA Y TRES, TATA): el facturador externo lo permite y `contacto_facturacion` sigue siendo único. `numeracionesCompartidas()` detecta esos RUT y el matcher no acepta un RUT compartido si ningún candidato tiene el nombre del servicio: manda a `REVISAR` en vez de adivinar (ni por RUT, ni por comentario, ni por orden). El importe neto es un filtro duro (comparado en centavos): un comprobante de otro importe nunca se acepta.
 
 Evidencia del diario real: 10 grupos con más de una factura de la misma (contacto, tipo, neto). El caso más duro: **CRISTAL VIEW (SOLANAS), 4 e-Tickets de neto 21.168,68 con comentario idéntico** → solo lo resuelve ORDEN (y como son idénticas, cualquier biyección es correcta; la UI permite reordenar por auditoría). En el resto de los grupos el comentario difiere (certificado, sala, casa, local, OC) y desempata.
 
@@ -172,7 +174,7 @@ Entrada: el 30/11/2026 la Bandeja genera la **emisión E-001 con 293 facturas**;
 
 1. **Iniciar (t≈0)**: el usuario abre la pantalla de la cola, pide fechas 30/11 → 30/11 y pulsa **Iniciar proceso**. El job arranca en segundo plano; el usuario se va a Cobranza a seguir trabajando.
 2. **Diario (t≈20-40 s)**: el worker abre sesión (único login), Diario de ventas, Consultar, icono de descarga → `Diario de ventas.xlsx`. La consola de actividad lo muestra en vivo.
-3. **Matchear (t≈1 min, sesión abierta)**: el CRM parsea 293 filas → 280 normales + 13 NC. RUT resuelve ~270 1:1; 10 sin RUT bajan a CONTACTO; COMENTARIO desempata 9 de los 10 grupos duplicados; CRISTAL VIEW ×4 queda en ORDEN (grupo visible en la UI). Las 13 NC se parsean («ANULA FACTURA A-41118») → originales `ANULADA`. Facturas nuestras sin fila en el diario (falladas en Zureo) → REVISAR.
+3. **Matchear (t≈1 min, sesión abierta)**: el CRM parsea 293 filas → 280 normales + 13 NC. El CONTACTO resuelve la mayoría 1:1; las filas cuyo nombre en Zureo difiere del maestro caen al RUT (con neto ±0,01); COMENTARIO desempata los grupos duplicados; CRISTAL VIEW ×4 queda en ORDEN (grupo visible en la UI). Las 13 NC se parsean («ANULA FACTURA A-41118») → originales `ANULADA`. Facturas nuestras sin fila en el diario, o con tipo/neto que no coincide, o con RUT compartido y nombre distinto → REVISAR.
 4. **PDFs (t≈15-25 min, MISMA sesión)**: el worker continúa con el navegador abierto y descarga los 293 números → OK, reintentos y relanzamiento de fallidas.
 5. **Guardar masivo (t≈2-3 s de base)**: 1 transacción con inserts multi-fila para numeración/estados (291 filas), estados de archivo y envío en fases; PDFs a `CRM/Comprobantes/2026-11` con `doc_id`/`url`/`hash`.
 6. **Envío (t≈10 min)**: `AUTO` → e-Factura con RUT `NO_ENVIA` (DGI directo); e-Ticket sin RUT `ENVIA` → cola Gmail con el PDF + adjuntos definidos.

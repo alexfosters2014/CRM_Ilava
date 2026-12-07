@@ -24,6 +24,17 @@ export function normalizarOpcional(valor: string | null | undefined): string | u
 	return limpio === '' ? undefined : normalizarTexto(limpio);
 }
 
+/**
+ * Identificador (RUT/CI) reducido a solo dígitos.
+ *
+ * `21.000.000-1`, `210000001` y `210000001 ` comparan igual. Se usa tanto para
+ * matchear el diario de Zureo como para detectar numeraciones compartidas entre
+ * servicios: la comparación nunca depende del formato de captura.
+ */
+export function normalizarRut(valor: string | null | undefined): string {
+	return (valor ?? '').toString().replace(/\D/g, '');
+}
+
 /** Convierte un número serial de Excel (días desde 1899-12-30) a `YYYY-MM-DD`. */
 export function serialExcelAFecha(serial: number): string | undefined {
 	if (!Number.isFinite(serial) || serial <= 0) return undefined;

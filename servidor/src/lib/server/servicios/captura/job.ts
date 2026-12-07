@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { capturaRepositorio } from '../../repositorios/index.ts';
+import { capturaRepositorio, serviciosRepositorio } from '../../repositorios/index.ts';
 import { obtenerAccesosZureo } from '../../repositorios/configuracion.ts';
 import {
 	matchearDiario,
@@ -221,13 +221,17 @@ async function monitorearJob(
 			orden: fila.orden ?? 0,
 			contactoFacturacion: fila.contactoFacturacion,
 			numeracion: fila.numeracion,
+			neto: fila.neto,
 			moneda: fila.moneda,
 			tipoAbreviatura: fila.tipoZureoAbreviatura ?? fila.tipoAbreviatura,
 			comentarioGeneral: fila.comentarioGeneral
 		})
 	);
 
-	const resultados = matchearDiario(diarioCrudo.filas, facturas);
+	// RUT que el maestro comparte entre sucursales: el matcher no puede usarlo
+	// solo para decidir a cuál pertenece un comprobante.
+	const rutsCompartidos = await serviciosRepositorio.numeracionesCompartidas();
+	const resultados = matchearDiario(diarioCrudo.filas, facturas, { rutsCompartidos });
 
 	// ALCANCE: solo las facturas de la emisión; las notas de crédito solo si
 	// anulan una factura del lote. Todo lo demás del diario se ignora.
