@@ -1,4 +1,4 @@
-import { asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
 import {
 	db,
 	gruposCobranza,
@@ -10,7 +10,7 @@ import {
 	tiposGestion,
 	tiposGestionFacturacion
 } from '../base-datos/index.ts';
-import { normalizarTexto } from '../servicios/normalizar.ts';
+import { normalizarRut, normalizarTexto } from '../servicios/normalizar.ts';
 import {
 	detectarDuplicadosEnArchivo,
 	emailsDeFila,
@@ -94,6 +94,34 @@ export async function listarServicios(): Promise<ServicioListado[]> {
 		.orderBy(asc(servicios.contactoFacturacion));
 
 	return filas;
+}
+
+/**
+ * Numeraciones (RUT/CI) que identifican a más de un servicio vivo.
+ *
+ * Dos sucursales del mismo contribuyente (TATA MALDONADO / TATA TREINTA Y TRES)
+ * comparten RUT y el sistema de facturación externo las trata como contactos
+ * distintos. Para el matcher del diario el RUT solo no alcanza en esos casos:
+ * se devuelve el set para exigir el nombre de facturación o mandar a REVISAR.
+ *
+ * La comparación es sobre dígitos, igual que en el matcher.
+ */
+export async function numeracionesCompartidas(): Promise<Set<string>> {
+	const filas = await db
+		.select({ numeracion: servicios.numeracion })
+		.from(servicios)
+		.where(and(isNull(servicios.eliminadoEn), isNotNull(servicios.numeracion)));
+
+	const conteos = new Map<string, number>();
+	for (const fila of filas) {
+		const clave = normalizarRut(fila.numeracion);
+		if (!clave) continue;
+		conteos.set(clave, (conteos.get(clave) ?? 0) + 1);
+	}
+
+	return new Set(
+		[...conteos.entries()].filter(([, total]) => total > 1).map(([clave]) => clave)
+	);
 }
 
 /** Importa los servicios del archivo: valida, no duplica y no auto-crea catálogos. */

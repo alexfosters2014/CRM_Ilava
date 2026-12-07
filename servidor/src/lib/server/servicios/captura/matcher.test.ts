@@ -15,6 +15,7 @@ const FACTURA = (
 	orden: facturaId,
 	contactoFacturacion: 'GALYNER SA',
 	numeracion: '213633280016',
+	neto: 1000,
 	moneda: '$',
 	tipoAbreviatura: 'EFVC',
 	comentarioGeneral: 'SERVICIO DE VIGILANCIA PRIVADA CORRESPONDIENTE AL MES DE NOVIEMBRE 2026',
@@ -57,10 +58,10 @@ describe('tiposZureoAceptados', () => {
 });
 
 describe('matchearDiario', () => {
-	it('matchea 1:1 por RUT', () => {
+	it('matchea 1:1 y el nombre de facturación resuelve primero', () => {
 		const resultados = matchearDiario([FILA()], [FACTURA(1)]);
 		expect(resultados).toHaveLength(1);
-		expect(resultados[0].matchTipo).toBe('RUT');
+		expect(resultados[0].matchTipo).toBe('CONTACTO');
 		expect(resultados[0].serie).toBe('A');
 		expect(resultados[0].numero).toBe('41136');
 		expect(resultados[0].facturaId).toBe(1);
@@ -144,5 +145,97 @@ describe('matchearDiario', () => {
 		expect(resultados[0].facturaId).toBe(1);
 		expect(resultados[0].matchTipo).toBe('REVISAR');
 		expect(resultados.some((r) => r.n === 'A-50001')).toBe(false);
+	});
+});
+
+describe('importe neto y RUT compartido entre sucursales', () => {
+	const RUT = '210000000001';
+
+	const sucursal = (n: string, contacto: string, neto: number) =>
+		FILA({ n, c: contacto, r: RUT, net: neto, t: 'eF VCre', m: '$', co: '' });
+
+	const facturaSucursal = (id: number, contacto: string, neto: number) =>
+		FACTURA(id, {
+			contactoFacturacion: contacto,
+			numeracion: RUT,
+			neto,
+			tipoAbreviatura: 'VTA CRED',
+			comentarioGeneral: ''
+		});
+
+	it('dos sucursales del mismo RUT se resuelven por nombre aunque el neto sea distinto', () => {
+		const resultados = matchearDiario(
+			[
+				sucursal('A-50001', 'TATA MALDONADO', 5000),
+				sucursal('A-50002', 'TATA TREINTA Y TRES', 8500)
+			],
+			[
+				facturaSucursal(1, 'TATA MALDONADO', 5000),
+				facturaSucursal(2, 'TATA TREINTA Y TRES', 8500)
+			],
+			{ rutsCompartidos: new Set([RUT]) }
+		);
+		const porFactura = new Map(resultados.map((r) => [r.facturaId, r]));
+		expect(porFactura.get(1)?.n).toBe('A-50001');
+		expect(porFactura.get(1)?.matchTipo).toBe('CONTACTO');
+		expect(porFactura.get(2)?.n).toBe('A-50002');
+	});
+
+	it('con RUT compartido y nombre del diario distinto no adivina', () => {
+		const resultados = matchearDiario(
+			[sucursal('A-50001', 'TATA MALDONADO', 5000)],
+			[facturaSucursal(1, 'TATA', 5000)],
+			{ rutsCompartidos: new Set([RUT]) }
+		);
+		expect(resultados[0].matchTipo).toBe('REVISAR');
+		expect(resultados[0].motivo).toContain('RUT compartido');
+	});
+
+	it('el neto evita quedarse con el comprobante de otro cliente', () => {
+		const resultados = matchearDiario(
+			[sucursal('A-50001', 'BETA SA', 4800)],
+			[facturaSucursal(1, 'ALFA SA', 5000)]
+		);
+		expect(resultados[0].matchTipo).toBe('REVISAR');
+		expect(resultados[0].motivo).toContain('importe neto');
+	});
+
+	it('con RUT compartido y mismo neto, un nombre distinto no alcanza', () => {
+		const resultados = matchearDiario(
+			[sucursal('A-50001', 'BETA SA', 5000)],
+			[facturaSucursal(1, 'ALFA SA', 5000)],
+			{ rutsCompartidos: new Set([RUT]) }
+		);
+		expect(resultados[0].matchTipo).toBe('REVISAR');
+		expect(resultados[0].motivo).toContain('RUT compartido');
+	});
+
+	it('con dos sucursales del mismo RUT y nombre ajeno no reparte por orden', () => {
+		const resultados = matchearDiario(
+			[
+				sucursal('A-50001', 'TATA MALDONADO', 5000),
+				sucursal('A-50002', 'TATA TREINTA Y TRES', 5000)
+			],
+			[facturaSucursal(1, 'TATA CENTRO', 5000)],
+			{ rutsCompartidos: new Set([RUT]) }
+		);
+		expect(resultados[0].matchTipo).toBe('REVISAR');
+		expect(resultados[0].motivo).toContain('RUT compartido');
+	});
+
+	it('tolera un centavo de diferencia por redondeo', () => {
+		const resultados = matchearDiario(
+			[sucursal('A-50001', 'TATA MALDONADO', 5000.01)],
+			[facturaSucursal(1, 'TATA MALDONADO', 5000)]
+		);
+		expect(resultados[0].matchTipo).toBe('CONTACTO');
+	});
+
+	it('cae al RUT cuando el nombre del diario difiere y el RUT es único', () => {
+		const resultados = matchearDiario(
+			[sucursal('A-50001', 'GALYNER SA (SUCURSAL)', 5000)],
+			[facturaSucursal(1, 'GALYNER SA', 5000)]
+		);
+		expect(resultados[0].matchTipo).toBe('RUT');
 	});
 });
