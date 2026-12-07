@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
+	import { iconos } from '#lib/componentes/iconos.ts';
 	import {
 		actualizarEnvio,
 		enviarLoteEnvio,
@@ -32,6 +34,12 @@
 	let asunto = $state('');
 	let mensaje = $state('');
 	let composerTocado = $state(false);
+
+	// Modal "Confeccionar mail global": edita el asunto y el mensaje que heredan
+	// todos los envíos. Sin lote todavía, queda como borrador en memoria.
+	let modalGlobal = $state(false);
+	let borradorAsunto = $state('');
+	let borradorMensaje = $state('');
 
 	let abierto = $state<number | null>(null);
 	let editando = $state<number | null>(null);
@@ -212,19 +220,38 @@
 		}
 	}
 
-	async function guardarMensaje() {
-		if (!lote || trabajando) return;
+	function abrirCompositor() {
+		borradorAsunto = asunto;
+		borradorMensaje = mensaje;
+		modalGlobal = true;
+	}
+
+	async function guardarCompositor() {
+		if (trabajando) return;
+		// Sin lote de envío todavía: el borrador se persiste al "Preparar envíos".
+		if (!lote) {
+			asunto = borradorAsunto;
+			mensaje = borradorMensaje;
+			composerTocado = true;
+			modalGlobal = false;
+			return;
+		}
+		if (lote.estado !== 'BORRADOR') return;
+
 		trabajando = true;
 		error = null;
 		aviso = null;
 		try {
 			const respuesta = await guardarMensajeLote(lote.id, {
-				...(asunto.trim() ? { asunto: asunto.trim() } : {}),
-				...(mensaje.trim() ? { mensaje: mensaje.trim() } : {})
+				...(borradorAsunto.trim() ? { asunto: borradorAsunto.trim() } : {}),
+				...(borradorMensaje.trim() ? { mensaje: borradorMensaje.trim() } : {})
 			});
 			detalle = respuesta;
+			asunto = respuesta.lote?.asunto ?? '';
+			mensaje = respuesta.lote?.mensaje ?? '';
 			composerTocado = false;
-			aviso = 'Mensaje global guardado.';
+			modalGlobal = false;
+			aviso = 'Mail global guardado.';
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -394,25 +421,6 @@
 </script>
 
 <section class="envio">
-	<header class="envio-cab">
-		<div>
-			<h3>Envío de comprobantes</h3>
-			<p>
-				Un mail por servicio y destino. Revisá el asunto y el mensaje globales; cada fila
-				puede sobrescribir asunto, mensaje y destinatarios.
-			</p>
-		</div>
-		{#if lote}
-			<span class="estado-lote {lote.estado.toLowerCase()}">
-				{lote.estado === 'BORRADOR'
-					? 'Borrador'
-					: lote.estado === 'ENVIANDO'
-						? 'Enviando…'
-						: 'Terminado'}
-			</span>
-		{/if}
-	</header>
-
 	{#if error}
 		<p class="aviso error">{error}</p>
 	{/if}
@@ -420,8 +428,33 @@
 		<p class="aviso ok">{aviso}</p>
 	{/if}
 
-	<div class="composer" class:bloqueado={bloqueado}>
-		<label>
+	<div class="mail-global" class:bloqueado>
+		<header class="mail-global-cab">
+			<div>
+				<span class="mail-global-titulo">
+					<span class="rotulo">Mail global</span>
+					{#if lote}
+						<span class="estado-lote {lote.estado.toLowerCase()}">
+							{lote.estado === 'BORRADOR'
+								? 'Borrador'
+								: lote.estado === 'ENVIANDO'
+									? 'Enviando…'
+									: 'Terminado'}
+						</span>
+					{/if}
+				</span>
+				<p class="nota">
+					Un mail por servicio y destino. Cada fila puede sobrescribir asunto, mensaje y
+					destinatarios.
+				</p>
+			</div>
+			<button type="button" class="btn sec" onclick={abrirCompositor} disabled={bloqueado}>
+				{@html iconos.correo}
+				<span>Confeccionar mail global</span>
+			</button>
+		</header>
+
+		<label class="remitente">
 			<span>Enviar desde</span>
 			{#if identidades.length > 0}
 				<select
@@ -439,38 +472,31 @@
 					Las respuestas vuelven a {identidadSeleccionada()?.cuentaEmail ?? 'la casilla de envío'}.
 				</small>
 			{:else}
-				<p class="nota">
-					No hay cuentas SMTP activas. Configuralas en Configuración → Correo.
-				</p>
+				<p class="nota">No hay cuentas SMTP activas. Configuralas en Configuración → Correo.</p>
 			{/if}
 		</label>
-		<label>
-			<span>Asunto</span>
-			<input
-				type="text"
-				bind:value={asunto}
-				disabled={bloqueado}
-				oninput={() => (composerTocado = true)}
-				placeholder={'Comprobantes {{periodo}} — Vector Seguridad S.A.'}
-			/>
-		</label>
-		<label>
-			<span>Mensaje</span>
-			<textarea
-				rows="6"
-				bind:value={mensaje}
-				disabled={bloqueado}
-				oninput={() => (composerTocado = true)}
-				placeholder={'Hola {{contacto}}: …'}
-			></textarea>
-		</label>
-		<p class="nota">
-			Variables: <code>&#123;&#123;contacto&#125;&#125;</code>,
-			<code>&#123;&#123;periodo&#125;&#125;</code>,
-			<code>&#123;&#123;cantidad&#125;&#125;</code>,
-			<code>&#123;&#123;comprobantes&#125;&#125;</code>. Si dejás asunto o mensaje vacíos al
-			preparar, se usan los configurados en Configuración → Facturación.
-		</p>
+
+		<div class="mail-global-datos">
+			<div>
+				<span class="rotulo">Asunto</span>
+				<p class:sin={!asunto}>{asunto || 'Sin confeccionar'}</p>
+			</div>
+			<div>
+				<span class="rotulo">Mensaje</span>
+				{#if mensaje}
+					<pre>{mensaje}</pre>
+				{:else}
+					<p class="sin">Sin confeccionar</p>
+				{/if}
+			</div>
+		</div>
+
+		{#if !lote}
+			<p class="nota">
+				Si dejás asunto o mensaje vacíos al preparar, se usan los configurados en
+				Configuración → Facturación.
+			</p>
+		{/if}
 	</div>
 
 	<div class="resumen">
@@ -505,11 +531,6 @@
 					{trabajando ? 'Preparando…' : 'Preparar envíos'}
 				</button>
 			{:else if lote.estado === 'BORRADOR'}
-				{#if composerTocado}
-					<button type="button" class="btn sec" onclick={guardarMensaje} disabled={trabajando}>
-						Guardar mensaje
-					</button>
-				{/if}
 				<button
 					type="button"
 					class="btn"
@@ -790,30 +811,62 @@
 	{/if}
 </section>
 
+{#if modalGlobal}
+	<ModalPanel
+		titulo="Confeccionar mail global"
+		subtitulo="Asunto y mensaje para todos los envíos de esta emisión. Cada fila puede sobrescribirlos."
+		etiqueta="ENVÍO POR MAIL"
+		compacto
+		onCerrar={() => (modalGlobal = false)}
+	>
+		<div class="compositor">
+			<label>
+				<span>Asunto</span>
+				<input
+					type="text"
+					bind:value={borradorAsunto}
+					placeholder={'Comprobantes {{periodo}} — Vector Seguridad S.A.'}
+				/>
+			</label>
+			<label>
+				<span>Mensaje</span>
+				<textarea
+					rows="10"
+					bind:value={borradorMensaje}
+					placeholder={'Hola {{contacto}}: …'}
+				></textarea>
+			</label>
+			<p class="nota">
+				Variables: <code>&#123;&#123;contacto&#125;&#125;</code>,
+				<code>&#123;&#123;periodo&#125;&#125;</code>,
+				<code>&#123;&#123;cantidad&#125;&#125;</code>,
+				<code>&#123;&#123;comprobantes&#125;&#125;</code>. Si dejás asunto o mensaje vacíos,
+				se usan los configurados en Configuración → Facturación.
+			</p>
+		</div>
+		{#snippet acciones()}
+			<button type="button" class="btn sec" onclick={() => (modalGlobal = false)}>
+				Cancelar
+			</button>
+			<button type="button" class="btn" onclick={guardarCompositor} disabled={trabajando}>
+				{trabajando ? 'Guardando…' : lote ? 'Guardar' : 'Usar este mensaje'}
+			</button>
+		{/snippet}
+	</ModalPanel>
+{/if}
+
 <style>
 	.envio {
-		border-top: 1px solid var(--borde-suave);
-		padding-top: 0.9rem;
-		margin-top: 0.9rem;
+		padding: 0.9rem 1.15rem 1.1rem;
 		display: grid;
 		gap: 0.8rem;
 	}
-	.envio-cab {
+	.mail-global-titulo {
 		display: flex;
-		align-items: flex-start;
-		gap: 0.8rem;
-	}
-	.envio-cab h3 {
-		margin: 0;
-		font-size: 0.95rem;
-	}
-	.envio-cab p {
-		margin: 0.15rem 0 0;
-		font-size: 0.76rem;
-		color: var(--texto-suave);
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.estado-lote {
-		margin-left: auto;
 		font-size: 0.68rem;
 		font-weight: 700;
 		padding: 0.15rem 0.55rem;
@@ -846,27 +899,44 @@
 		color: var(--exito-texto);
 		border: 1px solid var(--exito-borde);
 	}
-	.composer {
+	.mail-global {
 		display: grid;
-		gap: 0.6rem;
+		gap: 0.65rem;
+		border: 1px solid var(--borde-suave);
+		border-radius: 0.6rem;
+		padding: 0.75rem 0.85rem;
+		background: var(--superficie);
 	}
-	.composer.bloqueado {
-		opacity: 0.75;
+	.mail-global.bloqueado {
+		opacity: 0.8;
 	}
-	.composer label {
+	.mail-global-cab {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+	}
+	.rotulo {
+		font-size: 0.62rem;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--texto-suave);
+	}
+	.remitente {
 		display: grid;
 		gap: 0.25rem;
 	}
-	.composer label span {
+	.remitente span,
+	.compositor span {
 		font-size: 0.65rem;
 		font-weight: 800;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
 		color: var(--texto-suave);
 	}
-	.composer input,
-	.composer select,
-	.composer textarea {
+	.remitente select {
 		width: 100%;
 		border: 1px solid var(--borde);
 		border-radius: 0.45rem;
@@ -876,13 +946,62 @@
 		background: var(--superficie);
 		color: var(--texto);
 	}
-	.composer textarea {
+	.remitente select:focus {
+		outline: none;
+		border-color: var(--primario-borde);
+		box-shadow: 0 0 0 3px var(--primario-tenue);
+	}
+	.mail-global-datos {
+		display: grid;
+		gap: 0.5rem;
+		border-top: 1px solid var(--borde-suave);
+		padding-top: 0.55rem;
+	}
+	.mail-global-datos > div {
+		display: grid;
+		gap: 0.15rem;
+	}
+	.mail-global-datos p,
+	.mail-global-datos pre {
+		margin: 0;
+		font-size: 0.82rem;
+		line-height: 1.45;
+		color: var(--texto);
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+	.mail-global-datos pre {
+		font-family: inherit;
+	}
+	.mail-global-datos .sin {
+		color: var(--texto-suave);
+		font-style: italic;
+	}
+	.compositor {
+		display: grid;
+		gap: 0.7rem;
+	}
+	.compositor label {
+		display: grid;
+		gap: 0.25rem;
+	}
+	.compositor input,
+	.compositor textarea {
+		width: 100%;
+		border: 1px solid var(--borde);
+		border-radius: 0.45rem;
+		padding: 0.5rem 0.6rem;
+		font: inherit;
+		font-size: 0.85rem;
+		background: var(--superficie);
+		color: var(--texto);
+	}
+	.compositor textarea {
 		resize: vertical;
 		line-height: 1.5;
 	}
-	.composer input:focus,
-	.composer select:focus,
-	.composer textarea:focus {
+	.compositor input:focus,
+	.compositor textarea:focus {
 		outline: none;
 		border-color: var(--primario-borde);
 		box-shadow: 0 0 0 3px var(--primario-tenue);
@@ -941,6 +1060,9 @@
 		flex-wrap: wrap;
 	}
 	.btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 		font: inherit;
 		font-size: 0.78rem;
 		font-weight: 700;

@@ -65,6 +65,12 @@
 	// Resolución manual: intercambio de numeración entre dos filas.
 	let filaSeleccionada = $state<number | null>(null);
 
+	// Paso visible por emisión: proceso de comprobantes o envío por mail.
+	// Al cerrarse el lote, el paso por defecto es el envío: la cadena siempre
+	// termina en el objetivo, que es mandar los mails con lo capturado.
+	type PasoCaptura = 'proceso' | 'envio';
+	let pasos = $state<Record<number, PasoCaptura>>({});
+
 	let timer: ReturnType<typeof setInterval> | null = null;
 	let timerCola: ReturnType<typeof setInterval> | null = null;
 	let refrescandoCola = false;
@@ -115,6 +121,15 @@
 		}
 		if (estado === 'En cola') return '';
 		return 'corriendo';
+	}
+
+	/** Paso visible: si el usuario no eligió, un lote cerrado abre en el envío. */
+	function pasoDe(emisionId: number, estado: string): PasoCaptura {
+		return pasos[emisionId] ?? (estado === 'CERRADO' ? 'envio' : 'proceso');
+	}
+
+	function irAPaso(emisionId: number, paso: PasoCaptura) {
+		pasos[emisionId] = paso;
 	}
 
 	function fmtMonto(valor: number, moneda: string): string {
@@ -620,6 +635,7 @@
 			{@const detalle = detalles[fila.emisionId]}
 			{@const facturas = facturasDe(fila)}
 			{@const estado = detalle?.lote.estado ?? fila.estado}
+			{@const paso = pasoDe(fila.emisionId, estado)}
 			{@const contadores = contadoresDe(fila)}
 			{@const lineas = lineasConsola(fila)}
 			{@const corriendo = ESTADOS_CORRIENDO.has(estado)}
@@ -670,186 +686,220 @@
 					{/if}
 				</header>
 
-				<div class="tabla-scroll">
-					<div class="tabla-facturas" role="table" aria-label={`Facturas de la emisión E-${fila.emisionId}`}>
-						<div class="tabla-cabecera" role="row">
-							<span role="columnheader">Cliente</span>
-							<span role="columnheader">Tipo</span>
-							<span role="columnheader">Moneda</span>
-							<span class="num" role="columnheader">Ítems</span>
-							<span class="num" role="columnheader">Neto</span>
-							<span role="columnheader">Comprobante</span>
-							<span role="columnheader">Estado</span>
-							<span role="columnheader">PDF</span>
-							<span role="columnheader">Archivos</span>
-							<span role="columnheader"></span>
-						</div>
-						{#each facturas as factura, indice (factura.facturaId)}
-							{@const conteo = conteosDocumentos[factura.facturaId]}
-							<div class="fila" class:par={indice % 2 === 1} role="row">
-								<span class="celda cliente" role="cell" title={factura.contacto}>
-									{factura.contacto}
-								</span>
-								<span class="celda" role="cell">{factura.tipoComprobante ?? '—'}</span>
-								<span class="celda" role="cell">
-									<span class="moneda-chip">{factura.moneda}</span>
-								</span>
-								<span class="celda num" role="cell">{factura.items}</span>
-								<span class="celda num neto" role="cell">{fmtMonto(factura.neto, factura.moneda)}</span>
-								<span class="celda mono comprobante" role="cell">
-									<span class="serie">{factura.serie ?? '—'}</span>
-									<b>{factura.numero ?? '—'}</b>
-								</span>
-								<span class="celda" role="cell">
-									<span class="insignia {claseProceso(factura.estadoProceso)}">
-										{factura.estadoProceso}
+				<nav class="pasos" aria-label={`Pasos de la emisión E-${fila.emisionId}`}>
+					<button
+						type="button"
+						class="paso"
+						class:activo={paso === 'proceso'}
+						onclick={() => irAPaso(fila.emisionId, 'proceso')}
+					>
+						<span class="paso-numero">1</span>
+						<span class="paso-texto">Proceso de comprobantes</span>
+					</button>
+					<span class="paso-conector" aria-hidden="true"></span>
+					<button
+						type="button"
+						class="paso"
+						class:activo={paso === 'envio'}
+						disabled={estado !== 'CERRADO'}
+						title={estado !== 'CERRADO' ? 'Disponible cuando el proceso termine' : 'Envío por mail'}
+						onclick={() => irAPaso(fila.emisionId, 'envio')}
+					>
+						<span class="paso-numero">2</span>
+						<span class="paso-texto">Envío por mail</span>
+					</button>
+				</nav>
+
+				{#if paso === 'proceso'}
+					<div class="tabla-scroll">
+						<div class="tabla-facturas" role="table" aria-label={`Facturas de la emisión E-${fila.emisionId}`}>
+							<div class="tabla-cabecera" role="row">
+								<span role="columnheader">Cliente</span>
+								<span role="columnheader">Tipo</span>
+								<span role="columnheader">Moneda</span>
+								<span class="num" role="columnheader">Ítems</span>
+								<span class="num" role="columnheader">Neto</span>
+								<span role="columnheader">Comprobante</span>
+								<span role="columnheader">Estado</span>
+								<span role="columnheader">PDF</span>
+								<span role="columnheader">Archivos</span>
+								<span role="columnheader"></span>
+							</div>
+							{#each facturas as factura, indice (factura.facturaId)}
+								{@const conteo = conteosDocumentos[factura.facturaId]}
+								<div class="fila" class:par={indice % 2 === 1} role="row">
+									<span class="celda cliente" role="cell" title={factura.contacto}>
+										{factura.contacto}
 									</span>
-									{#if factura.detalleEstado}
-										<small class="detalle-estado">{factura.detalleEstado}</small>
-									{/if}
-								</span>
-								<span class="celda" role="cell">
-									{#if factura.documentoId}
-										<span class="pdf-botones">
-											<a
-												class="enlace-pdf"
-												href={`/api/documentos/${factura.documentoId}/archivo`}
-												target="_blank"
-												rel="noopener noreferrer"
-											>
-												{@html iconos.ojo}<span>PDF</span>
-											</a>
-											{#if factura.driveFileId}
+									<span class="celda" role="cell">{factura.tipoComprobante ?? '—'}</span>
+									<span class="celda" role="cell">
+										<span class="moneda-chip">{factura.moneda}</span>
+									</span>
+									<span class="celda num" role="cell">{factura.items}</span>
+									<span class="celda num neto" role="cell">{fmtMonto(factura.neto, factura.moneda)}</span>
+									<span class="celda mono comprobante" role="cell">
+										<span class="serie">{factura.serie ?? '—'}</span>
+										<b>{factura.numero ?? '—'}</b>
+									</span>
+									<span class="celda" role="cell">
+										<span class="insignia {claseProceso(factura.estadoProceso)}">
+											{factura.estadoProceso}
+										</span>
+										{#if factura.detalleEstado}
+											<small class="detalle-estado">{factura.detalleEstado}</small>
+										{/if}
+									</span>
+									<span class="celda" role="cell">
+										{#if factura.documentoId}
+											<span class="pdf-botones">
 												<a
-													class="enlace-pdf drive"
-													href={`https://drive.google.com/file/d/${factura.driveFileId}/view`}
+													class="enlace-pdf"
+													href={`/api/documentos/${factura.documentoId}/archivo`}
 													target="_blank"
 													rel="noopener noreferrer"
-													title="Abrir el archivo en Google Drive (requiere la cuenta conectada)"
 												>
-													{@html iconos.exterior}<span>Drive</span>
+													{@html iconos.ojo}<span>PDF</span>
 												</a>
-											{/if}
-										</span>
-									{:else}
-										<span class="sin-pdf">—</span>
-									{/if}
-								</span>
-								<span class="celda" role="cell">
-									<button
-										type="button"
-										class="btn-archivos"
-										class:pendiente={factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
-										title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Abrir para cargar, ver o marcar archivos.'}`}
-										onclick={() => (archivosFactura = factura)}
-									>
-										{@html iconos.clip}
-										<b>{conteo?.total ?? 0}</b>
-										{#if factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
-											<span class="alerta-adjunto">!</span>
+												{#if factura.driveFileId}
+													<a
+														class="enlace-pdf drive"
+														href={`https://drive.google.com/file/d/${factura.driveFileId}/view`}
+														target="_blank"
+														rel="noopener noreferrer"
+														title="Abrir el archivo en Google Drive (requiere la cuenta conectada)"
+													>
+														{@html iconos.exterior}<span>Drive</span>
+													</a>
+												{/if}
+											</span>
+										{:else}
+											<span class="sin-pdf">—</span>
 										{/if}
-									</button>
-								</span>
-								<span class="celda" role="cell">
-									{#if factura.filaId !== null && factura.matchTipo === 'REVISAR'}
+									</span>
+									<span class="celda" role="cell">
 										<button
 											type="button"
-											class="btn-secundario compacto resolver"
-											title="Ingresar serie, número y adjuntar el PDF"
-											onclick={() => detalle && abrirRevision(detalle.lote.id, factura)}
+											class="btn-archivos"
+											class:pendiente={factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
+											title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Abrir para cargar, ver o marcar archivos.'}`}
+											onclick={() => (archivosFactura = factura)}
 										>
-											{@html iconos.lapiz}<span>Resolver</span>
-										</button>
-									{:else if factura.filaId !== null && factura.matchTipo === 'ORDEN'}
-										<button
-											type="button"
-											class="btn-secundario compacto"
-											class:activa={filaSeleccionada === factura.filaId}
-											onclick={() => intercambiar(fila.emisionId, factura.filaId as number)}
-										>
-											{#if filaSeleccionada === factura.filaId}
-												Elegí la otra…
-											{:else}
-												{@html iconos.orden}<span>Intercambiar</span>
+											{@html iconos.clip}
+											<b>{conteo?.total ?? 0}</b>
+											{#if factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
+												<span class="alerta-adjunto">!</span>
 											{/if}
 										</button>
-									{/if}
-								</span>
-							</div>
-						{:else}
-							<div class="fila-vacia">Sin facturas cargadas para esta emisión.</div>
-						{/each}
+									</span>
+									<span class="celda" role="cell">
+										{#if factura.filaId !== null && factura.matchTipo === 'REVISAR'}
+											<button
+												type="button"
+												class="btn-secundario compacto resolver"
+												title="Ingresar serie, número y adjuntar el PDF"
+												onclick={() => detalle && abrirRevision(detalle.lote.id, factura)}
+											>
+												{@html iconos.lapiz}<span>Resolver</span>
+											</button>
+										{:else if factura.filaId !== null && factura.matchTipo === 'ORDEN'}
+											<button
+												type="button"
+												class="btn-secundario compacto"
+												class:activa={filaSeleccionada === factura.filaId}
+												onclick={() => intercambiar(fila.emisionId, factura.filaId as number)}
+											>
+												{#if filaSeleccionada === factura.filaId}
+													Elegí la otra…
+												{:else}
+													{@html iconos.orden}<span>Intercambiar</span>
+												{/if}
+											</button>
+										{/if}
+									</span>
+								</div>
+							{:else}
+								<div class="fila-vacia">Sin facturas cargadas para esta emisión.</div>
+							{/each}
+						</div>
 					</div>
-				</div>
 
-				<div class="emision-pie">
-					<p class="totales">
-						<span><b>{facturas.length}</b> facturas</span>
-						<span class="separador">·</span>
-						<span><b>{totalItems(facturas)}</b> ítems</span>
-						<span class="separador">·</span>
-						<span>neto <b>{fmtMonto(totalNeto(facturas), facturas[0]?.moneda ?? '$')}</b></span>
-					</p>
-					<div class="acciones-pie">
-						{#if detalle && detalle.lote.estado !== 'ESPERA'}
-							<p class="rango-usado">
-								<span>Diario</span>
-								<b>{fmtFecha(detalle.lote.fechaDesde)}</b>
-								<span>→</span>
-								<b>{fmtFecha(detalle.lote.fechaHasta ?? detalle.lote.fechaDesde)}</b>
-							</p>
-						{:else}
-							<button
-								type="button"
-								class="btn-primario btn-iniciar"
-								aria-haspopup="dialog"
-								onclick={() => abrirModalFechas(fila)}
-								disabled={iniciando === fila.emisionId || faltanRequisitos}
-								title={faltanRequisitos ? 'Configurá Zureo y conectá Drive para iniciar' : 'Procesar el lote'}
-							>
-								<span class="icono-boton">
-									{@html iniciando === fila.emisionId ? iconos.reloj : iconos.rayo}
-								</span>
-								{iniciando === fila.emisionId ? 'Iniciando…' : 'Procesar lote'}
-							</button>
-						{/if}
+					<div class="emision-pie">
+						<p class="totales">
+							<span><b>{facturas.length}</b> facturas</span>
+							<span class="separador">·</span>
+							<span><b>{totalItems(facturas)}</b> ítems</span>
+							<span class="separador">·</span>
+							<span>neto <b>{fmtMonto(totalNeto(facturas), facturas[0]?.moneda ?? '$')}</b></span>
+						</p>
+						<div class="acciones-pie">
+							{#if detalle && detalle.lote.estado !== 'ESPERA'}
+								<p class="rango-usado">
+									<span>Diario</span>
+									<b>{fmtFecha(detalle.lote.fechaDesde)}</b>
+									<span>→</span>
+									<b>{fmtFecha(detalle.lote.fechaHasta ?? detalle.lote.fechaDesde)}</b>
+								</p>
+							{:else}
+								<button
+									type="button"
+									class="btn-primario btn-iniciar"
+									aria-haspopup="dialog"
+									onclick={() => abrirModalFechas(fila)}
+									disabled={iniciando === fila.emisionId || faltanRequisitos}
+									title={faltanRequisitos ? 'Configurá Zureo y conectá Drive para iniciar' : 'Procesar el lote'}
+								>
+									<span class="icono-boton">
+										{@html iniciando === fila.emisionId ? iconos.reloj : iconos.rayo}
+									</span>
+									{iniciando === fila.emisionId ? 'Iniciando…' : 'Procesar lote'}
+								</button>
+							{/if}
+							{#if estado === 'CERRADO'}
+								<button
+									type="button"
+									class="btn-primario"
+									onclick={() => irAPaso(fila.emisionId, 'envio')}
+								>
+									<span class="icono-boton">{@html iconos.enviar}</span>
+									Continuar al envío
+								</button>
+							{/if}
+						</div>
 					</div>
-				</div>
 
-				{#if detalle && estado === 'CERRADO'}
-					<EnvioComprobantes loteCapturaId={detalle.lote.id} emisionId={fila.emisionId} />
-				{/if}
-
-				{#if detalle?.lote.error}
-					<div class="aviso error">
-						<span class="aviso-icono">{@html iconos.alerta}</span>
-						<p>{detalle.lote.error}</p>
-					</div>
-				{/if}
-
-				<div class="actividad">
-					<header class="actividad-cab">
-						<span class="actividad-titulo">
-							<span class="punto-vivo" class:latir={corriendo} aria-hidden="true"></span>
-							Actividad
-							{#if corriendo}<span class="en-vivo">en vivo</span>{/if}
-						</span>
-						{#if conActividad}
-							<span class="actividad-meta">{lineas.length} líneas</span>
-						{/if}
-					</header>
-					{#if conActividad}
-						<pre class="consola" use:seguirConsola={fila.emisionId}>{#each lineas as linea}<span class="linea {linea.clase}">{#if linea.hora}<span class="hora">{linea.hora}</span> {/if}{linea.texto}</span>{/each}</pre>
-					{:else}
-						<div class="actividad-vacia">
-							<span class="actividad-vacia-icono">{@html iconos.reloj}</span>
-							<p>
-								Sin actividad todavía. Al iniciar el proceso vas a ver acá el login en
-								Zureo, el diario, el matcheo y los PDFs.
-							</p>
+					{#if detalle?.lote.error}
+						<div class="aviso error">
+							<span class="aviso-icono">{@html iconos.alerta}</span>
+							<p>{detalle.lote.error}</p>
 						</div>
 					{/if}
-				</div>
+
+					<div class="actividad">
+						<header class="actividad-cab">
+							<span class="actividad-titulo">
+								<span class="punto-vivo" class:latir={corriendo} aria-hidden="true"></span>
+								Actividad
+								{#if corriendo}<span class="en-vivo">en vivo</span>{/if}
+							</span>
+							{#if conActividad}
+								<span class="actividad-meta">{lineas.length} líneas</span>
+							{/if}
+						</header>
+						{#if conActividad}
+							<pre class="consola" use:seguirConsola={fila.emisionId}>{#each lineas as linea}<span class="linea {linea.clase}">{#if linea.hora}<span class="hora">{linea.hora}</span> {/if}{linea.texto}</span>{/each}</pre>
+						{:else}
+							<div class="actividad-vacia">
+								<span class="actividad-vacia-icono">{@html iconos.reloj}</span>
+								<p>
+									Sin actividad todavía. Al iniciar el proceso vas a ver acá el login en
+									Zureo, el diario, el matcheo y los PDFs.
+								</p>
+							</div>
+						{/if}
+					</div>
+				{:else if detalle}
+					<EnvioComprobantes loteCapturaId={detalle.lote.id} emisionId={fila.emisionId} />
+				{/if}
 			</article>
 		{/each}
 	{/if}
@@ -1496,6 +1546,58 @@
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
+	}
+
+	/* Cadena de la emisión: captura → envío por mail. */
+	.pasos {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.55rem 1.15rem;
+		border-bottom: 1px solid var(--borde-suave);
+		background: var(--superficie-suave);
+	}
+	.paso {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--texto-suave);
+		font: inherit;
+		font-size: 0.74rem;
+		font-weight: 700;
+		padding: 0.3rem 0.6rem;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.paso:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.paso.activo {
+		background: var(--superficie);
+		border-color: var(--borde);
+		color: var(--texto);
+	}
+	.paso-numero {
+		display: grid;
+		place-items: center;
+		width: 1.25rem;
+		height: 1.25rem;
+		border-radius: 999px;
+		background: var(--superficie-alta);
+		font-size: 0.66rem;
+		font-weight: 800;
+	}
+	.paso.activo .paso-numero {
+		background: var(--primario);
+		color: var(--texto-inverso);
+	}
+	.paso-conector {
+		flex: 0 1 3rem;
+		height: 1px;
+		background: var(--borde);
 	}
 
 	/* Tabla de facturas */
