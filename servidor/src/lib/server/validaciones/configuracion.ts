@@ -105,7 +105,11 @@ export const configuracionFacturacionSchema = z
 			.string()
 			.max(100, 'La contraseña admite hasta 100 caracteres')
 			.nullish(),
-		correoCuentaId: z.number().int().positive('La cuenta de correo es inválida').nullish()
+		correoCuentaId: z.number().int().positive('La cuenta de correo es inválida').nullish(),
+		correoAliasId: z.number().int().positive('El alias de correo es inválido').nullish(),
+		// Defaults del composer de envío de comprobantes.
+		asuntoEnvio: z.string().trim().max(300, 'El asunto admite hasta 300 caracteres').nullish(),
+		mensajeEnvio: z.string().trim().max(8000, 'El mensaje admite hasta 8000 caracteres').nullish()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para guardar');
 

@@ -27,6 +27,31 @@ export type {
 } from './captura.ts';
 
 export {
+	actualizarEnvio,
+	enviarLoteEnvio,
+	guardarMensajeLote,
+	guardarRemitenteLote,
+	obtenerEnvioDeLote,
+	obtenerIdentidadesEnvio,
+	obtenerLoteEnvio,
+	prepararEnvio,
+	reintentarEnvio,
+	reintentarFallidosLote
+} from './envios-facturacion.ts';
+export type {
+	CambiosEnvio,
+	ComprobanteEnvioVista,
+	DatosPrepararEnvio,
+	DetalleEnvio,
+	EnvioVista,
+	EstadoEnvioFactura,
+	EstadoLoteEnvio,
+	IdentidadEnvio,
+	IdentidadesEnvio,
+	LoteEnvioVista
+} from './envios-facturacion.ts';
+
+export {
 	authClient,
 	enviarCodigo,
 	entrarConCodigo,

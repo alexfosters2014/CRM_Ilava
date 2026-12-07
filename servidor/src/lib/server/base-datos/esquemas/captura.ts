@@ -3,16 +3,20 @@ import {
 	date,
 	index,
 	integer,
+	jsonb,
 	numeric,
 	pgTable,
 	serial,
 	text,
 	timestamp,
+	uniqueIndex,
 	varchar
 } from 'drizzle-orm/pg-core';
 import { user } from './auth.ts';
+import { cuentasCorreo, cuentasCorreoAlias } from './correo.ts';
 import { facturas } from './facturas.ts';
 import { documentos } from './documentos.ts';
+import { servicios } from './servicios.ts';
 
 /**
  * Captura de emisión (Fase 2 post-multifacturación).
@@ -49,8 +53,28 @@ export type MatchTipo = (typeof MATCH_TIPOS)[number];
 export const ESTADOS_DESCARGA = ['PENDIENTE', 'DESCARGADO', 'FALLIDO', 'NO_ENCONTRADA'] as const;
 export type EstadoDescarga = (typeof ESTADOS_DESCARGA)[number];
 
-export const ESTADOS_ENVIO_CAPTURA = ['NO_ENVIA', 'PENDIENTE', 'ENVIADO', 'FALLIDO'] as const;
-export type EstadoEnvioCaptura = (typeof ESTADOS_ENVIO_CAPTURA)[number];
+/** Estado del lote de envío: borrador editable, en curso o terminado. */
+export const ESTADOS_LOTE_ENVIO = ['BORRADOR', 'ENVIANDO', 'CERRADO'] as const;
+export type EstadoLoteEnvio = (typeof ESTADOS_LOTE_ENVIO)[number];
+
+/**
+ * Estado de un envío (un mail = un servicio + un destino).
+ *
+ * `INCIERTO` marca un envío que quedó en vuelo cuando el servidor se reinició:
+ * no se reintenta solo para no duplicar el correo.
+ */
+export const ESTADOS_ENVIO_FACTURA = [
+	'PENDIENTE',
+	'CONFECCIONANDO',
+	'ENVIANDO',
+	'ENVIADO',
+	'FALLIDO',
+	'INCIERTO',
+	'SIN_MAIL',
+	'INCOMPLETO',
+	'OMITIDO'
+] as const;
+export type EstadoEnvioFactura = (typeof ESTADOS_ENVIO_FACTURA)[number];
 
 /**
  * Tabla: emisiones
@@ -120,6 +144,146 @@ export const lotesCaptura = pgTable(
 );
 
 /**
+ * Tabla: lotes_envio_facturacion
+ *
+ * Un lote por cada lote de captura cerrado. Guarda el asunto y el mensaje
+ * globales (los overrides viven en cada envío) y el estado del proceso.
+ */
+export const lotesEnvioFacturacion = pgTable(
+	'lotes_envio_facturacion',
+	{
+		id: serial('id').primaryKey(),
+		emisionId: integer('emision_id')
+			.notNull()
+			.references(() => emisiones.id, { onDelete: 'cascade' }),
+		loteCapturaId: integer('lote_captura_id').references(() => lotesCaptura.id, {
+			onDelete: 'set null'
+		}),
+		cuentaId: integer('cuenta_id').references(() => cuentasCorreo.id, { onDelete: 'set null' }),
+		aliasId: integer('alias_id').references(() => cuentasCorreoAlias.id, { onDelete: 'set null' }),
+		asunto: text('asunto').notNull(),
+		mensaje: text('mensaje').notNull(),
+		estado: varchar('estado', { length: 20 }).$type<EstadoLoteEnvio>().notNull().default('BORRADOR'),
+		total: integer('total').notNull().default(0),
+		creadoPor: text('creado_por').references(() => user.id, { onDelete: 'set null' }),
+		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+		iniciadoEn: timestamp('iniciado_en', { withTimezone: true }),
+		finalizadoEn: timestamp('finalizado_en', { withTimezone: true })
+	},
+	(t) => [
+		index('lotes_envio_facturacion_emision_idx').on(t.emisionId),
+		index('lotes_envio_facturacion_estado_idx').on(t.estado),
+		index('lotes_envio_facturacion_lote_captura_idx').on(t.loteCapturaId)
+	]
+);
+
+/**
+ * Tabla: envios_facturacion
+ *
+ * Un mail: un servicio con un destino efectivo y todos sus comprobantes.
+ * `asunto`/`mensaje` nulos significan "usa el global"; al enviar se congelan
+ * en `asunto_final`/`mensaje_final` para auditar.
+ */
+export const enviosFacturacion = pgTable(
+	'envios_facturacion',
+	{
+		id: serial('id').primaryKey(),
+		loteEnvioId: integer('lote_envio_id')
+			.notNull()
+			.references(() => lotesEnvioFacturacion.id, { onDelete: 'cascade' }),
+		servicioId: integer('servicio_id')
+			.notNull()
+			.references(() => servicios.id),
+		/** Hash de los mails normalizados y ordenados: identifica el destino. */
+		destinoHash: varchar('destino_hash', { length: 64 }).notNull(),
+		etiqueta: varchar('etiqueta', { length: 40 }),
+		destinatarios: jsonb('destinatarios').$type<string[]>().notNull(),
+		/** Destino heredado al preparar: permite "volver al servicio". */
+		destinatariosBase: jsonb('destinatarios_base').$type<string[]>().notNull(),
+		destinatariosOverride: boolean('destinatarios_override').notNull().default(false),
+		/** Excluido a mano de este lote (no toca el maestro del servicio). */
+		excluidaManual: boolean('excluida_manual').notNull().default(false),
+		asunto: text('asunto'),
+		mensaje: text('mensaje'),
+		asuntoFinal: text('asunto_final'),
+		mensajeFinal: text('mensaje_final'),
+		estado: varchar('estado', { length: 20 })
+			.$type<EstadoEnvioFactura>()
+			.notNull()
+			.default('PENDIENTE'),
+		mensajeId: text('mensaje_id'),
+		intentos: integer('intentos').notNull().default(0),
+		error: text('error'),
+		errorTipo: text('error_tipo'),
+		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+		enviadoEn: timestamp('enviado_en', { withTimezone: true })
+	},
+	(t) => [
+		uniqueIndex('envios_facturacion_lote_servicio_destino_uq').on(
+			t.loteEnvioId,
+			t.servicioId,
+			t.destinoHash
+		),
+		index('envios_facturacion_lote_idx').on(t.loteEnvioId),
+		index('envios_facturacion_servicio_idx').on(t.servicioId),
+		index('envios_facturacion_estado_idx').on(t.estado)
+	]
+);
+
+/** Comprobantes incluidos (u omitidos) en un envío. Evidencia y dedupe. */
+export const enviosFacturacionComprobantes = pgTable(
+	'envios_facturacion_comprobantes',
+	{
+		id: serial('id').primaryKey(),
+		envioId: integer('envio_id')
+			.notNull()
+			.references(() => enviosFacturacion.id, { onDelete: 'cascade' }),
+		facturaId: integer('factura_id').references(() => facturas.id, { onDelete: 'set null' }),
+		serie: varchar('serie', { length: 20 }),
+		numero: varchar('numero', { length: 40 }),
+		documentoId: integer('documento_id').references(() => documentos.id, {
+			onDelete: 'set null'
+		}),
+		incluida: boolean('incluida').notNull().default(true),
+		motivoOmision: text('motivo_omision'),
+		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('envios_facturacion_comprobantes_envio_factura_uq').on(t.envioId, t.facturaId),
+		index('envios_facturacion_comprobantes_envio_idx').on(t.envioId),
+		index('envios_facturacion_comprobantes_serie_numero_idx').on(t.serie, t.numero)
+	]
+);
+
+/**
+ * Tabla: envios_facturacion_adjuntos
+ *
+ * Archivos que viajan en un envío: el PDF capturado de cada comprobante y los
+ * documentos manuales marcados para envío. Se congela al preparar el borrador.
+ */
+export const enviosFacturacionAdjuntos = pgTable(
+	'envios_facturacion_adjuntos',
+	{
+		id: serial('id').primaryKey(),
+		envioId: integer('envio_id')
+			.notNull()
+			.references(() => enviosFacturacion.id, { onDelete: 'cascade' }),
+		documentoId: integer('documento_id').references(() => documentos.id, {
+			onDelete: 'set null'
+		}),
+		nombre: varchar('nombre', { length: 255 }).notNull(),
+		mime: varchar('mime', { length: 120 }).notNull().default('application/pdf'),
+		bytes: integer('bytes').notNull().default(0),
+		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('envios_facturacion_adjuntos_envio_documento_uq').on(t.envioId, t.documentoId),
+		index('envios_facturacion_adjuntos_envio_idx').on(t.envioId)
+	]
+);
+
+/**
  * Tabla: lote_captura_filas
  *
  * Una fila por comprobante del diario del lote: evidencia del match, estados
@@ -148,8 +312,11 @@ export const loteCapturaFilas = pgTable(
 			onDelete: 'set null'
 		}),
 		documentoId: integer('documento_id').references(() => documentos.id, { onDelete: 'set null' }),
+		/** Envío (mail) al que pertenece el comprobante. */
+		envioId: integer('envio_id').references(() => enviosFacturacion.id, { onDelete: 'set null' }),
+		/** false = el comprobante no viajó en ese mail (servicio NUNCA o NC). */
+		incluidaEnvio: boolean('incluida_envio').notNull().default(true),
 		estadoDescarga: varchar('estado_descarga', { length: 20 }).notNull().default('PENDIENTE'),
-		estadoEnvio: varchar('estado_envio', { length: 20 }),
 		error: text('error'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
 		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow()
@@ -168,3 +335,11 @@ export type LoteCaptura = typeof lotesCaptura.$inferSelect;
 export type LoteCapturaNueva = typeof lotesCaptura.$inferInsert;
 export type LoteCapturaFila = typeof loteCapturaFilas.$inferSelect;
 export type LoteCapturaFilaNueva = typeof loteCapturaFilas.$inferInsert;
+export type LoteEnvioFacturacion = typeof lotesEnvioFacturacion.$inferSelect;
+export type LoteEnvioFacturacionNuevo = typeof lotesEnvioFacturacion.$inferInsert;
+export type EnvioFacturacion = typeof enviosFacturacion.$inferSelect;
+export type EnvioFacturacionNuevo = typeof enviosFacturacion.$inferInsert;
+export type EnvioFacturacionComprobante = typeof enviosFacturacionComprobantes.$inferSelect;
+export type EnvioFacturacionComprobanteNuevo = typeof enviosFacturacionComprobantes.$inferInsert;
+export type EnvioFacturacionAdjunto = typeof enviosFacturacionAdjuntos.$inferSelect;
+export type EnvioFacturacionAdjuntoNuevo = typeof enviosFacturacionAdjuntos.$inferInsert;

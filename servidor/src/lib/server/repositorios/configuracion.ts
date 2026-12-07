@@ -5,6 +5,7 @@ import {
 	configuracionFacturacion,
 	configuracionVisual,
 	cuentasCorreo,
+	cuentasCorreoAlias,
 	db,
 	gruposCobranza,
 	gruposFacturacion,
@@ -426,6 +427,11 @@ export interface ConfiguracionFacturacion {
 	zureoPasswordConfigurada: boolean;
 	/** Cuenta SMTP para el envío selectivo de comprobantes. */
 	correoCuentaId: number | null;
+	/** Alias opcional del remitente por defecto (null = mail principal). */
+	correoAliasId: number | null;
+	/** Asunto y mensaje por defecto del envío masivo de comprobantes. */
+	asuntoEnvio: string | null;
+	mensajeEnvio: string | null;
 }
 
 const SERIE_POR_DEFECTO = 'A';
@@ -441,7 +447,10 @@ export async function obtenerConfiguracionFacturacion(): Promise<ConfiguracionFa
 			zureoRut: configuracionFacturacion.zureoRut,
 			zureoUsuario: configuracionFacturacion.zureoUsuario,
 			zureoPasswordCifrada: configuracionFacturacion.zureoPasswordCifrada,
-			correoCuentaId: configuracionFacturacion.correoCuentaId
+			correoCuentaId: configuracionFacturacion.correoCuentaId,
+			correoAliasId: configuracionFacturacion.correoAliasId,
+			asuntoEnvio: configuracionFacturacion.asuntoEnvio,
+			mensajeEnvio: configuracionFacturacion.mensajeEnvio
 		})
 		.from(configuracionFacturacion)
 		.where(eq(configuracionFacturacion.id, 1))
@@ -455,7 +464,10 @@ export async function obtenerConfiguracionFacturacion(): Promise<ConfiguracionFa
 		zureoRut: fila?.zureoRut ?? null,
 		zureoUsuario: fila?.zureoUsuario ?? null,
 		zureoPasswordConfigurada: Boolean(fila?.zureoPasswordCifrada),
-		correoCuentaId: fila?.correoCuentaId ?? null
+		correoCuentaId: fila?.correoCuentaId ?? null,
+		correoAliasId: fila?.correoAliasId ?? null,
+		asuntoEnvio: fila?.asuntoEnvio ?? null,
+		mensajeEnvio: fila?.mensajeEnvio ?? null
 	};
 }
 
@@ -480,7 +492,10 @@ export async function actualizarConfiguracionFacturacion(
 			zureoRut: datos.zureoRut ?? null,
 			zureoUsuario: datos.zureoUsuario ?? null,
 			zureoPasswordCifrada: zureoPasswordCifrada ?? null,
-			correoCuentaId: datos.correoCuentaId ?? null
+			correoCuentaId: datos.correoCuentaId ?? null,
+			correoAliasId: datos.correoAliasId ?? null,
+			asuntoEnvio: datos.asuntoEnvio ?? null,
+			mensajeEnvio: datos.mensajeEnvio ?? null
 		})
 		.onConflictDoUpdate({
 			target: configuracionFacturacion.id,
@@ -493,21 +508,46 @@ export async function actualizarConfiguracionFacturacion(
 				...(datos.zureoUsuario !== undefined ? { zureoUsuario: datos.zureoUsuario } : {}),
 				...(zureoPasswordCifrada !== undefined ? { zureoPasswordCifrada } : {}),
 				...(datos.correoCuentaId !== undefined ? { correoCuentaId: datos.correoCuentaId } : {}),
+				...(datos.correoAliasId !== undefined ? { correoAliasId: datos.correoAliasId } : {}),
+				...(datos.asuntoEnvio !== undefined ? { asuntoEnvio: datos.asuntoEnvio } : {}),
+				...(datos.mensajeEnvio !== undefined ? { mensajeEnvio: datos.mensajeEnvio } : {}),
 				actualizadoEn: new Date()
 			}
 		});
 }
 
-/** Cuentas SMTP activas, para elegir la del envío de comprobantes. */
-export async function listarCuentasCorreoActivas(): Promise<
-	{ id: number; nombre: string; email: string }[]
-> {
+export interface CuentaCorreoActiva {
+	id: number;
+	nombre: string;
+	email: string;
+	alias: { id: number; email: string; nombreVisible: string | null }[];
+}
+
+/** Cuentas SMTP activas con sus alias, para elegir el remitente por defecto. */
+export async function listarCuentasCorreoActivas(): Promise<CuentaCorreoActiva[]> {
 	const filas = await db
 		.select({ id: cuentasCorreo.id, nombre: cuentasCorreo.nombre, email: cuentasCorreo.email })
 		.from(cuentasCorreo)
 		.where(eq(cuentasCorreo.activo, true))
 		.orderBy(asc(cuentasCorreo.nombre));
-	return filas;
+
+	const alias = await db
+		.select({
+			id: cuentasCorreoAlias.id,
+			cuentaId: cuentasCorreoAlias.cuentaId,
+			email: cuentasCorreoAlias.email,
+			nombreVisible: cuentasCorreoAlias.nombreVisible
+		})
+		.from(cuentasCorreoAlias)
+		.where(eq(cuentasCorreoAlias.activo, true))
+		.orderBy(asc(cuentasCorreoAlias.email));
+
+	return filas.map((cuenta) => ({
+		...cuenta,
+		alias: alias
+			.filter((item) => item.cuentaId === cuenta.id)
+			.map((item) => ({ id: item.id, email: item.email, nombreVisible: item.nombreVisible }))
+	}));
 }
 
 /**

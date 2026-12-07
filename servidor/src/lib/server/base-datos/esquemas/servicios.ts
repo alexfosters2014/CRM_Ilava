@@ -1,4 +1,5 @@
-import { boolean, integer, pgTable, serial, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, check, integer, pgTable, serial, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 import {
 	gruposCobranza,
 	gruposFacturacion,
@@ -22,6 +23,14 @@ import {
  */
 export const TIPOS_NUMERACION = ['RUT', 'CEDULA', 'OTROS', 'SIN_NUMERACION'] as const;
 export type TipoNumeracion = (typeof TIPOS_NUMERACION)[number];
+
+/**
+ * ¿El cliente recibe los comprobantes por mail?
+ * - SIEMPRE: se envía (default).
+ * - NUNCA: no se envía; típico de empresas que reciben por DGI.
+ */
+export const ENVIOS_FACTURA = ['SIEMPRE', 'NUNCA'] as const;
+export type EnvioFactura = (typeof ENVIOS_FACTURA)[number];
 
 export const servicios = pgTable('servicios', {
 	id: serial('id').primaryKey(),
@@ -58,10 +67,17 @@ export const servicios = pgTable('servicios', {
 	// decidir si un comprobante está vencido al enviar "solo vencidos".
 	cantidadDiasVencimiento: integer('cantidad_dias_vencimiento').notNull().default(30),
 	habilitado: boolean('habilitado').notNull().default(true),
+	// Envío de comprobantes por mail: el cliente entero se envía o no se envía.
+	envioFactura: varchar('envio_factura', { length: 20 })
+		.$type<EnvioFactura>()
+		.notNull()
+		.default('SIEMPRE'),
 	creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
 	actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
 	eliminadoEn: timestamp('eliminado_en', { withTimezone: true })
-});
+}, (t) => [
+	check('servicios_envio_factura_chk', sql`${t.envioFactura} in ('SIEMPRE', 'NUNCA')`)
+]);
 
 export type Servicio = typeof servicios.$inferSelect;
 export type ServicioNuevo = typeof servicios.$inferInsert;

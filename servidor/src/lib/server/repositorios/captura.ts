@@ -10,7 +10,6 @@ import {
 	lotesCaptura,
 	tiposComprobantes,
 	type EstadoDescarga,
-	type EstadoEnvioCaptura,
 	type EstadoLoteCaptura
 } from '../base-datos/index.ts';
 import type { LoteCapturaFilaNueva } from '../base-datos/esquemas/captura.ts';
@@ -247,7 +246,8 @@ export async function actualizarDocumentoFila(filaId: number, documentoId: numbe
  * Aplica la numeración capturada en lote (multi-fila, UNA transacción):
  * - facturas con numeración → EMITIDA + emitido_en/emitido_por + serie/numero
  * - notas de crédito → la original pasa a ANULADA con anulada_por_nota
- * - filas del lote → serie, numero y estado de envío
+ * - filas del lote → serie y numero (la inclusión en el envío se decide al
+ *   preparar el lote de envío, según el flag del servicio)
  */
 export async function aplicarNumeracion(
 	loteId: number,
@@ -257,7 +257,6 @@ export async function aplicarNumeracion(
 		facturaId: number | null;
 		serie: string;
 		numero: string;
-		estadoEnvio: EstadoEnvioCaptura;
 		esNotaCredito: boolean;
 		anuladaPorNota?: string | null;
 	}[]
@@ -283,14 +282,13 @@ export async function aplicarNumeracion(
 				.where(eq(facturas.id, cambio.facturaId as number));
 		}
 
-		// Filas del lote: serie, número y estado de envío (multi-fila).
+		// Filas del lote: serie y número (multi-fila).
 		for (const cambio of cambios) {
 			await tx
 				.update(loteCapturaFilas)
 				.set({
 					serie: cambio.serie,
 					numero: cambio.numero,
-					estadoEnvio: cambio.estadoEnvio,
 					actualizadoEn: ahora
 				})
 				.where(and(eq(loteCapturaFilas.id, cambio.filaId), eq(loteCapturaFilas.loteId, loteId)));
@@ -377,7 +375,8 @@ export async function filasDelLote(loteId: number) {
 			tipoVerificado: loteCapturaFilas.tipoVerificado,
 			esNotaCredito: loteCapturaFilas.esNotaCredito,
 			estadoDescarga: loteCapturaFilas.estadoDescarga,
-			estadoEnvio: loteCapturaFilas.estadoEnvio,
+			envioId: loteCapturaFilas.envioId,
+			incluidaEnvio: loteCapturaFilas.incluidaEnvio,
 			documentoId: loteCapturaFilas.documentoId,
 			error: loteCapturaFilas.error,
 			facturaId: loteCapturaFilas.facturaId,
@@ -552,26 +551,6 @@ export async function resolverManual(
 			.where(eq(lotesCaptura.id, loteId));
 
 		return { ok: true } as const;
-	});
-}
-
-/** Actualiza estados de envío en lote (multi-fila, una transacción). */
-export async function actualizarEnvios(
-	loteId: number,
-	cambios: { filaId: number; estadoEnvio: EstadoEnvioCaptura; error?: string | null }[]
-): Promise<void> {
-	if (cambios.length === 0) return;
-	await db.transaction(async (tx) => {
-		for (const cambio of cambios) {
-			await tx
-				.update(loteCapturaFilas)
-				.set({
-					estadoEnvio: cambio.estadoEnvio,
-					...(cambio.error !== undefined ? { error: cambio.error } : {}),
-					actualizadoEn: new Date()
-				})
-				.where(and(eq(loteCapturaFilas.id, cambio.filaId), eq(loteCapturaFilas.loteId, loteId)));
-		}
 	});
 }
 

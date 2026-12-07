@@ -74,6 +74,8 @@ export interface FacturaListado {
 	fecha: string | null;
 	estado: string;
 	llevaAdjuntos: boolean;
+	etiquetaEnvio: string | null;
+	correoEnvio: string | null;
 	motivoPendiente: string | null;
 	facturadoEn: string | null;
 	facturadoPor: string | null;
@@ -188,6 +190,8 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 		fecha: fila.fecha,
 		estado: fila.estado,
 		llevaAdjuntos: fila.llevaAdjuntos,
+		etiquetaEnvio: fila.etiquetaEnvio,
+		correoEnvio: fila.correoEnvio,
 		motivoPendiente: fila.motivoPendiente,
 		facturadoEn: fila.facturadoEn ? fila.facturadoEn.toISOString() : null,
 		facturadoPor: fila.facturadoPor,
@@ -236,6 +240,8 @@ export async function crearDesdePlantillas(
 				idCliente: plantillas.idCliente,
 				serie: plantillas.serie,
 				llevaAdjuntos: plantillas.llevaAdjuntos,
+				etiquetaEnvio: plantillas.etiquetaEnvio,
+				correoEnvio: plantillas.correoEnvio,
 				comentarioGeneral: plantillas.comentarioGeneral,
 				idCompra: plantillas.idCompra,
 				detalleAuxiliar: plantillas.detalleAuxiliar,
@@ -315,6 +321,8 @@ export async function crearDesdePlantillas(
 					fecha,
 					serie: cabecera.serie,
 					llevaAdjuntos: cabecera.llevaAdjuntos,
+					etiquetaEnvio: cabecera.etiquetaEnvio,
+					correoEnvio: cabecera.correoEnvio,
 					comentarioGeneral: cabecera.comentarioGeneral,
 					idCompra: cabecera.idCompra,
 					detalleAuxiliar: cabecera.detalleAuxiliar,

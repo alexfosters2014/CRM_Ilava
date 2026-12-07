@@ -92,7 +92,11 @@ export {
 	emisiones,
 	emisionFacturas,
 	lotesCaptura,
-	loteCapturaFilas
+	loteCapturaFilas,
+	lotesEnvioFacturacion,
+	enviosFacturacion,
+	enviosFacturacionComprobantes,
+	enviosFacturacionAdjuntos
 } from './esquemas/index.ts';
 export {
 	ESTADOS_FACTURA,
@@ -105,7 +109,9 @@ export {
 	ESTADOS_LOTE_CAPTURA,
 	MATCH_TIPOS,
 	ESTADOS_DESCARGA,
-	ESTADOS_ENVIO_CAPTURA
+	ESTADOS_LOTE_ENVIO,
+	ESTADOS_ENVIO_FACTURA,
+	ENVIOS_FACTURA
 } from './esquemas/index.ts';
 export type {
 	EstadoFactura,
@@ -150,9 +156,19 @@ export type {
 	LoteCapturaNueva,
 	LoteCapturaFila,
 	LoteCapturaFilaNueva,
+	LoteEnvioFacturacion,
+	LoteEnvioFacturacionNuevo,
+	EnvioFacturacion,
+	EnvioFacturacionNuevo,
+	EnvioFacturacionComprobante,
+	EnvioFacturacionComprobanteNuevo,
+	EnvioFacturacionAdjunto,
+	EnvioFacturacionAdjuntoNuevo,
 	ViaEmision,
 	EstadoLoteCaptura,
 	MatchTipo,
 	EstadoDescarga,
-	EstadoEnvioCaptura
+	EstadoLoteEnvio,
+	EstadoEnvioFactura,
+	EnvioFactura
 } from './esquemas/index.ts';

@@ -73,6 +73,7 @@ export interface CuentaCorreoActiva {
 	id: number;
 	nombre: string;
 	email: string;
+	alias: { id: number; email: string; nombreVisible: string | null }[];
 }
 
 export interface ConfiguracionFacturacion {
@@ -89,6 +90,8 @@ export interface ConfiguracionFacturacion {
 	zureoPasswordConfigurada: boolean;
 	/** Cuenta SMTP para el envío selectivo de comprobantes. */
 	correoCuentaId: number | null;
+	/** Alias opcional del remitente por defecto (null = mail principal). */
+	correoAliasId: number | null;
 	/** Cuentas SMTP activas para el selector (solo en el GET). */
 	cuentasCorreoActivas?: CuentaCorreoActiva[];
 }

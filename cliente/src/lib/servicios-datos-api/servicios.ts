@@ -27,6 +27,8 @@ export interface ServicioListado {
 	/** Plazo de pago en días (emisión → vencimiento). */
 	cantidadDiasVencimiento: number;
 	habilitado: boolean;
+	/** SIEMPRE = recibe comprobantes por mail; NUNCA = los recibe por DGI. */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 }
 
 export interface ResumenImportacionServicios {
@@ -92,6 +94,7 @@ export async function actualizarServicio(
 	celular?: string | null;
 	cantidadDiasVencimiento?: number;
 	habilitado?: boolean;
+	envioFactura?: 'SIEMPRE' | 'NUNCA';
 }
 ): Promise<void> {
 	const res = await fetch(`/api/servicios/${id}`, {

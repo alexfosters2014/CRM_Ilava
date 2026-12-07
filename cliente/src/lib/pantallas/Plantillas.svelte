@@ -72,6 +72,10 @@
 	let editandoIdCliente = $state<number | null>(null);
 	let borradorIdCliente = $state('');
 
+	// Destino de envío propio (etiqueta + correo); vacío = hereda del servicio.
+	let editandoEnvio = $state<{ id: number; campo: 'etiqueta' | 'correo' } | null>(null);
+	let borradorEnvio = $state('');
+
 	// Edición rápida de líneas y comentario general (igual que el Facturador)
 	type CampoLinea = 'detalle' | 'cantidad' | 'importe' | 'comentario';
 	let edicion = $state<{ plantillaId: number; lineaId: number; campo: CampoLinea } | null>(null);
@@ -526,6 +530,32 @@
 			await actualizarPlantilla(plantilla.id, { llevaAdjuntos: valor });
 		} catch (e) {
 			aplicarCambioLocal(plantilla.id, { llevaAdjuntos: anterior });
+			error = (e as Error).message;
+		}
+	}
+
+	function empezarEnvio(plantilla: PlantillaListado, campo: 'etiqueta' | 'correo') {
+		editandoEnvio = { id: plantilla.id, campo };
+		borradorEnvio = (campo === 'etiqueta' ? plantilla.etiquetaEnvio : plantilla.correoEnvio) ?? '';
+	}
+
+	async function guardarEnvio(plantilla: PlantillaListado) {
+		const destino = editandoEnvio;
+		if (!destino || destino.id !== plantilla.id) return;
+		const texto = borradorEnvio.trim();
+		editandoEnvio = null;
+		const valor = texto === '' ? null : texto;
+
+		try {
+			if (destino.campo === 'etiqueta') {
+				await actualizarPlantilla(plantilla.id, { etiquetaEnvio: valor });
+				aplicarCambioLocal(plantilla.id, { etiquetaEnvio: valor });
+			} else {
+				await actualizarPlantilla(plantilla.id, { correoEnvio: valor });
+				aplicarCambioLocal(plantilla.id, { correoEnvio: valor });
+			}
+			await cargar(true);
+		} catch (e) {
 			error = (e as Error).message;
 		}
 	}
@@ -999,6 +1029,52 @@
 													title="Editar ID de cliente"
 												>
 													{plantilla.idCliente ?? 'Sin ID'}
+												</button>
+											{/if}
+											{#if editandoEnvio?.id === plantilla.id && editandoEnvio.campo === 'etiqueta'}
+												<input
+													class="chip chip-cliente entrada-id"
+													type="text"
+													bind:value={borradorEnvio}
+													placeholder="Etiqueta (ej. MELO)"
+													onblur={() => guardarEnvio(plantilla)}
+													onkeydown={(evento) => {
+														if (evento.key === 'Enter') guardarEnvio(plantilla);
+														if (evento.key === 'Escape') editandoEnvio = null;
+													}}
+													aria-label={`Etiqueta de envío de ${plantilla.contactoFacturacion}`}
+												/>
+											{:else}
+												<button
+													type="button"
+													class="chip chip-cliente"
+													onclick={() => empezarEnvio(plantilla, 'etiqueta')}
+													title="Etiqueta del destino de envío (opcional)"
+												>
+													{plantilla.etiquetaEnvio ?? 'Sin etiqueta'}
+												</button>
+											{/if}
+											{#if editandoEnvio?.id === plantilla.id && editandoEnvio.campo === 'correo'}
+												<input
+													class="chip chip-cliente entrada-id"
+													type="text"
+													bind:value={borradorEnvio}
+													placeholder="mails separados por ;"
+													onblur={() => guardarEnvio(plantilla)}
+													onkeydown={(evento) => {
+														if (evento.key === 'Enter') guardarEnvio(plantilla);
+														if (evento.key === 'Escape') editandoEnvio = null;
+													}}
+													aria-label={`Correo de envío de ${plantilla.contactoFacturacion}`}
+												/>
+											{:else}
+												<button
+													type="button"
+													class="chip chip-cliente"
+													onclick={() => empezarEnvio(plantilla, 'correo')}
+													title="Correo propio del comprobante (vacío = mails del servicio)"
+												>
+													{plantilla.correoEnvio ?? 'Mail del servicio'}
 												</button>
 											{/if}
 											<ChipAuxiliar

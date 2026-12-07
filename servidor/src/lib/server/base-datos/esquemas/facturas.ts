@@ -78,6 +78,9 @@ export const facturas = pgTable(
 		estado: varchar('estado', { length: 20 }).notNull().default('PROCESO'),
 		/** Snapshot de plantillas.lleva_adjuntos: exige un adjunto manual marcado. */
 		llevaAdjuntos: boolean('lleva_adjuntos').notNull().default(false),
+		/** Snapshot del destino propio de la plantilla (null = hereda del servicio). */
+		etiquetaEnvio: varchar('etiqueta_envio', { length: 40 }),
+		correoEnvio: text('correo_envio'),
 		motivoPendiente: text('motivo_pendiente'),
 		// Cuándo y por qué vía salió a facturar: MULTIFACTURACION | API | MANUAL.
 		facturadoEn: timestamp('facturado_en', { withTimezone: true }),

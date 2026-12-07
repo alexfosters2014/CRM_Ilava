@@ -1,5 +1,5 @@
 import { date, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
-import { cuentasCorreo } from './correo.ts';
+import { cuentasCorreo, cuentasCorreoAlias } from './correo.ts';
 
 /**
  * Tabla: configuracion_visual
@@ -50,6 +50,13 @@ export const configuracionFacturacion = pgTable('configuracion_facturacion', {
 	correoCuentaId: integer('correo_cuenta_id').references(() => cuentasCorreo.id, {
 		onDelete: 'set null'
 	}),
+	/** Alias opcional del remitente por defecto (null = mail principal). */
+	correoAliasId: integer('correo_alias_id').references(() => cuentasCorreoAlias.id, {
+		onDelete: 'set null'
+	}),
+	/** Asunto y mensaje por defecto del envío masivo de comprobantes. */
+	asuntoEnvio: text('asunto_envio'),
+	mensajeEnvio: text('mensaje_envio'),
 	actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow()
 });
 
