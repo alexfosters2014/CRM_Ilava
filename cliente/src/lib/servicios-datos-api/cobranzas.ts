@@ -86,6 +86,8 @@ export interface EnvioCobranza {
 	plantilla: string | null;
 	cuenta: string | null;
 	alias: string | null;
+	/** Etiqueta de destino del envío (null en envíos anteriores a las etiquetas). */
+	etiqueta: string | null;
 	destinatarios: string[];
 	asunto: string;
 	estado: string;
@@ -235,6 +237,8 @@ export interface ResumenLoteEnvios {
 export interface ItemLoteEnvios {
 	id: number;
 	servicio: string;
+	/** Etiqueta del destino (null en lotes anteriores a las etiquetas). */
+	etiqueta: string | null;
 	estado: string;
 	error: string | null;
 	errorTipo: string | null;

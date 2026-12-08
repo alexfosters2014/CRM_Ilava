@@ -1,13 +1,16 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import {
 	db,
 	lotesEnvioCobranza,
 	lotesEnvioCobranzaItems,
-	servicios
+	servicios,
+	serviciosEmails,
+	serviciosEtiquetas
 } from '../base-datos/index.ts';
 import { enviarEstadoCuenta } from './envios-cobranza.ts';
 import { ErrorEnvioCorreo, verificarCuentaCorreo } from './correo.ts';
 import { clasificarErrorCorreo, type ErrorCorreoClasificado } from '../servicios/correo-errores.ts';
+import { usosDeLista } from '../servicios/emails.ts';
 
 /**
  * Cola de envíos masivos de cobranza.
@@ -114,23 +117,46 @@ export async function procesarUnItem(): Promise<boolean> {
 				limit 1
 				for update skip locked
 			)
-			returning id, servicio_id
+			returning id, servicio_id, etiqueta_id
 		`);
-		const item = reclamo.rows[0] as { id: number; servicio_id: number } | undefined;
+		const item = reclamo.rows[0] as
+			| { id: number; servicio_id: number; etiqueta_id: number | null }
+			| undefined;
 		if (!item) {
 			await cerrarLoteSiCorresponde(lote.id);
 			return false;
 		}
 
 		try {
+			// Con varios destinos del mismo servicio, las exclusiones se limpian
+			// recién en el último mail: si no, el segundo incluiría comprobantes
+			// que se habían dejado fuera del envío.
+			let limpiarExclusiones = true;
+			if (item.etiqueta_id !== null && item.etiqueta_id !== undefined) {
+				const [restantes] = await db
+					.select({ total: count() })
+					.from(lotesEnvioCobranzaItems)
+					.where(
+						and(
+							eq(lotesEnvioCobranzaItems.loteId, lote.id),
+							eq(lotesEnvioCobranzaItems.servicioId, item.servicio_id),
+							inArray(lotesEnvioCobranzaItems.estado, ['PENDIENTE', 'PROCESANDO']),
+							ne(lotesEnvioCobranzaItems.id, item.id)
+						)
+					);
+				limpiarExclusiones = Number(restantes?.total ?? 0) === 0;
+			}
+
 			const envio = await enviarEstadoCuenta({
 				servicioId: item.servicio_id,
+				etiquetaId: item.etiqueta_id,
 				periodo: lote.periodo,
 				plantillaId: lote.plantillaId,
 				cuentaId: lote.cuentaId,
 				aliasId: lote.aliasId ?? null,
 				usuario: lote.usuario ?? undefined,
-				verificarCredencial: false
+				verificarCredencial: false,
+				limpiarExclusiones
 			});
 			await db
 				.update(lotesEnvioCobranzaItems)
@@ -194,6 +220,28 @@ export async function crearLote(datos: CrearLote) {
 	// Preflight: una sola verificación evita encolar 28 envíos condenados.
 	const verificacion = await verificarCuentaCorreo(datos.cuentaId);
 	if (!verificacion.ok) throw new Error(verificacion.clasificacion.explicacion);
+
+	// Un ítem por servicio + etiqueta con mails de cobranza: cada destino recibe
+	// su propio estado de cuenta y una dirección nunca recibe dos copias.
+	const destinos = await db
+		.select({
+			servicioId: serviciosEmails.servicioId,
+			etiquetaId: serviciosEmails.etiquetaId
+		})
+		.from(serviciosEmails)
+		.where(
+			and(
+				inArray(serviciosEmails.servicioId, datos.servicioIds),
+				eq(serviciosEmails.activo, true),
+				inArray(serviciosEmails.uso, usosDeLista('COBRANZA'))
+			)
+		)
+		.groupBy(serviciosEmails.servicioId, serviciosEmails.etiquetaId)
+		.orderBy(asc(serviciosEmails.servicioId), asc(serviciosEmails.etiquetaId));
+	if (destinos.length === 0) {
+		throw new Error('Los servicios seleccionados no tienen mails de cobranza');
+	}
+
 	const [lote] = await db
 		.insert(lotesEnvioCobranza)
 		.values({
@@ -202,15 +250,21 @@ export async function crearLote(datos: CrearLote) {
 			cuentaId: datos.cuentaId,
 			aliasId: datos.aliasId ?? null,
 			usuario: datos.usuario,
-			total: datos.servicioIds.length,
+			total: destinos.length,
 			estado: 'PENDIENTE'
 		})
 		.returning();
 	await db
 		.insert(lotesEnvioCobranzaItems)
-		.values(datos.servicioIds.map((servicioId) => ({ loteId: lote.id, servicioId })))
+		.values(
+			destinos.map((destino) => ({
+				loteId: lote.id,
+				servicioId: destino.servicioId,
+				etiquetaId: destino.etiquetaId
+			}))
+		)
 		.onConflictDoNothing();
-	return { id: lote.id, total: datos.servicioIds.length };
+	return { id: lote.id, total: destinos.length };
 }
 
 export interface ResumenLote {
@@ -272,6 +326,8 @@ export async function loteActivo(): Promise<ResumenLote | null> {
 export interface ItemLote {
 	id: number;
 	servicio: string;
+	/** Etiqueta del destino (null en lotes anteriores a las etiquetas). */
+	etiqueta: string | null;
 	estado: string;
 	error: string | null;
 	errorTipo: string | null;
@@ -285,6 +341,7 @@ export async function itemsLote(loteId: number): Promise<ItemLote[]> {
 		.select({
 			id: lotesEnvioCobranzaItems.id,
 			servicio: servicios.contactoFacturacion,
+			etiqueta: serviciosEtiquetas.nombre,
 			estado: lotesEnvioCobranzaItems.estado,
 			error: lotesEnvioCobranzaItems.error,
 			errorTipo: lotesEnvioCobranzaItems.errorTipo,
@@ -294,6 +351,10 @@ export async function itemsLote(loteId: number): Promise<ItemLote[]> {
 		})
 		.from(lotesEnvioCobranzaItems)
 		.innerJoin(servicios, eq(lotesEnvioCobranzaItems.servicioId, servicios.id))
+		.leftJoin(
+			serviciosEtiquetas,
+			eq(lotesEnvioCobranzaItems.etiquetaId, serviciosEtiquetas.id)
+		)
 		.where(eq(lotesEnvioCobranzaItems.loteId, loteId))
 		.orderBy(asc(lotesEnvioCobranzaItems.id));
 	return filas;

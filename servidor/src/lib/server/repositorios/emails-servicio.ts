@@ -104,6 +104,32 @@ export async function emailsParaEnvio(servicioId: number, lista: ListaEmail): Pr
 	return filas.map((fila) => fila.email);
 }
 
+/**
+ * Destinatarios de un listado dentro de una etiqueta concreta.
+ *
+ * Cobranza lo usa para mandar un estado de cuenta por destino sin repetir el
+ * mail a la misma dirección (un mail vive en una sola etiqueta del servicio).
+ */
+export async function emailsParaEnvioEtiqueta(
+	servicioId: number,
+	etiquetaId: number,
+	lista: ListaEmail
+): Promise<string[]> {
+	const filas = await db
+		.select({ email: serviciosEmails.email })
+		.from(serviciosEmails)
+		.where(
+			and(
+				eq(serviciosEmails.servicioId, servicioId),
+				eq(serviciosEmails.etiquetaId, etiquetaId),
+				eq(serviciosEmails.activo, true),
+				inArray(serviciosEmails.uso, usosDeLista(lista))
+			)
+		)
+		.orderBy(asc(serviciosEmails.email));
+	return filas.map((fila) => fila.email);
+}
+
 export interface ResumenAltaEmails {
 	agregados: number;
 	existentes: number;

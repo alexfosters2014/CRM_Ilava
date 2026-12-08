@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, jsonb, pgTable, serial, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, jsonb, pgTable, serial, text, timestamp, unique, varchar } from 'drizzle-orm/pg-core';
 import { servicios } from './servicios.ts';
 
 /**
@@ -72,6 +72,8 @@ export const enviosCobranza = pgTable('envios_cobranza', {
 	aliasId: integer('alias_id').references(() => cuentasCorreoAlias.id, { onDelete: 'set null' }),
 	plantillaId: integer('plantilla_id'),
 	usuario: text('usuario'),
+	/** Nombre del destino (etiqueta) que recibió este estado de cuenta. */
+	etiqueta: varchar('etiqueta', { length: 40 }),
 	destinatarios: jsonb('destinatarios').notNull(),
 	asunto: text('asunto').notNull(),
 	estado: text('estado').notNull().default('PENDIENTE'),

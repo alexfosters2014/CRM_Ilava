@@ -2122,7 +2122,7 @@
 		<div class="importacion-ayuda">Los comprobantes con exclusión temporal no suman al mail y vuelven a quedar incluidos cuando sale cada envío.</div>
 		<div class="importacion-acciones">
 			<button type="button" class="boton secundario" onclick={() => (mostrarMasivo = false)}>Cancelar</button>
-			<button type="button" class="boton" disabled={enviandoMasivo || !masivo.plantillaId || !masivo.cuentaId} onclick={confirmarEnvioMasivo}>{enviandoMasivo ? 'Encolando…' : `Enviar ${seleccionados.length} mails`}</button>
+			<button type="button" class="boton" disabled={enviandoMasivo || !masivo.plantillaId || !masivo.cuentaId} onclick={confirmarEnvioMasivo}>{enviandoMasivo ? 'Encolando…' : `Enviar ${seleccionados.length} ${seleccionados.length === 1 ? 'servicio' : 'servicios'}`}</button>
 		</div>
 	</div>
 </ModalPanel>{/if}
@@ -2193,10 +2193,11 @@
 		<div class="aviso error">El proveedor limitó el envío. Esperá unos minutos antes de reintentar.</div>
 	{/if}
 	<div class="tabla-scroll"><table class="tabla-detalle">
-		<thead><tr><th>Servicio</th><th>Estado</th><th>Detalle</th></tr></thead>
+		<thead><tr><th>Servicio</th><th>Destino</th><th>Estado</th><th>Detalle</th></tr></thead>
 		<tbody>{#each detalleLote.items as item}
 			<tr>
 				<td class="comprobante">{item.servicio}</td>
+				<td>{item.etiqueta ?? 'Todos'}</td>
 				<td><span class="estado-envio" class:error-envio={item.estado === 'ERROR'}>{item.estado}{#if item.reanudado} · reanudado{/if}</span></td>
 				<td class="comprobante">{item.error ?? '—'}</td>
 			</tr>
@@ -2440,12 +2441,13 @@
 			<p class="nota">Todavía no se envió un estado de cuenta a este servicio.</p>
 		{:else}
 			<div class="tabla-scroll"><table class="tabla-detalle">
-			<thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Plantilla</th><th>Estado</th><th class="numero">Total enviado</th></tr></thead>
+			<thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Plantilla</th><th>Destino</th><th>Estado</th><th class="numero">Total enviado</th></tr></thead>
 			<tbody>{#each envios as envio}
 				<tr>
 					<td>{formatearFechaHora(envio.enviadoEn ?? envio.creadoEn)}</td>
 					<td>{envio.usuario ?? '—'}</td>
 					<td>{envio.plantilla ?? '—'}</td>
+					<td>{envio.etiqueta ?? 'Todos'}</td>
 					<td><span class="estado-envio" class:error-envio={envio.estado === 'ERROR'}>{envio.estado}</span>{#if envio.errorTipo === 'AUTENTICACION'}<span class="chip-credencial">Credencial</span>{/if}{#if envio.error}<small>{envio.error}</small>{/if}</td>
 					<td class="numero">{envio.totales ? dinero(envio.totales.equivalentePesos) : '—'}</td>
 				</tr>

@@ -245,6 +245,10 @@ export const lotesEnvioCobranzaItems = pgTable(
 			.notNull()
 			.references(() => lotesEnvioCobranza.id, { onDelete: 'cascade' }),
 		servicioId: integer('servicio_id').notNull().references(() => servicios.id),
+		/** Destino del servicio que se envía en este ítem. */
+		etiquetaId: integer('etiqueta_id').references(() => serviciosEtiquetas.id, {
+			onDelete: 'set null'
+		}),
 		estado: text('estado').notNull().default('PENDIENTE'),
 		error: text('error'),
 		errorTipo: text('error_tipo'),
@@ -253,5 +257,11 @@ export const lotesEnvioCobranzaItems = pgTable(
 		envioId: integer('envio_id').references(() => enviosCobranza.id, { onDelete: 'set null' }),
 		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow()
 	},
-	(tabla) => [unique('lotes_envio_cobranza_items_lote_servicio_uq').on(tabla.loteId, tabla.servicioId)]
+	(tabla) => [
+		unique('lotes_envio_cobranza_items_lote_servicio_etiqueta_uq').on(
+			tabla.loteId,
+			tabla.servicioId,
+			tabla.etiquetaId
+		)
+	]
 );
