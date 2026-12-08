@@ -16,6 +16,7 @@ export * as serviciosRepositorio from './servicios.ts';
 export * as configuracionRepositorio from './configuracion.ts';
 export * as cobranzasRepositorio from './cobranzas.ts';
 export * as emailsServicioRepositorio from './emails-servicio.ts';
+export * as etiquetasServicioRepositorio from './etiquetas-servicio.ts';
 export * as correoRepositorio from './correo.ts';
 export * as enviosCobranzaRepositorio from './envios-cobranza.ts';
 export * as colaEnviosRepositorio from './cola-envios.ts';

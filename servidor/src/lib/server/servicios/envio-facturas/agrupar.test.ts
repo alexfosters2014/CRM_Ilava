@@ -15,6 +15,8 @@ function servicio(overrides: Partial<ServicioEnvio> = {}): ServicioEnvio {
 		nombre: 'POLKOF SA',
 		envioFactura: 'SIEMPRE',
 		mails: ['admin@polakof.com.uy', 'facturas@polakof.com.uy'],
+		mailsPorEtiqueta: new Map(),
+		mailsGenerales: [],
 		...overrides
 	};
 }
@@ -26,6 +28,7 @@ function factura(overrides: Partial<FacturaEnvio> = {}): FacturaEnvio {
 		facturaId: 1,
 		servicioId: 1,
 		etiquetaEnvio: null,
+		etiquetaId: null,
 		correoEnvio: null,
 		serie: 'A',
 		numero: '41080',
@@ -62,16 +65,74 @@ describe('hashDestino', () => {
 
 describe('destinoEfectivo', () => {
 	it('usa el correo propio de la plantilla cuando existe', () => {
-		expect(destinoEfectivo({ correoEnvio: 'melo@utec.edu.uy' }, servicio())).toEqual([
+		expect(destinoEfectivo({ correoEnvio: 'melo@utec.edu.uy', etiquetaId: null }, servicio())).toEqual([
 			'melo@utec.edu.uy'
 		]);
 	});
 
 	it('hereda los mails del servicio cuando la plantilla no tiene', () => {
-		expect(destinoEfectivo({ correoEnvio: null }, servicio())).toEqual([
+		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: null }, servicio())).toEqual([
 			'admin@polakof.com.uy',
 			'facturas@polakof.com.uy'
 		]);
+	});
+
+	it('sin etiqueta usa los mails de General', () => {
+		const cristal = servicio({
+			mails: ['general@cristal.com', 'melo@cristal.com', 'rivera@cristal.com'],
+			mailsGenerales: ['general@cristal.com'],
+			mailsPorEtiqueta: new Map([
+				[7, ['melo@cristal.com']],
+				[8, ['rivera@cristal.com']]
+			])
+		});
+		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: null }, cristal)).toEqual([
+			'general@cristal.com'
+		]);
+	});
+
+	it('si General está vacío cae a la unión del servicio', () => {
+		const cristal = servicio({
+			mails: ['melo@cristal.com', 'rivera@cristal.com'],
+			mailsGenerales: [],
+			mailsPorEtiqueta: new Map([
+				[7, ['melo@cristal.com']],
+				[8, ['rivera@cristal.com']]
+			])
+		});
+		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: null }, cristal)).toEqual([
+			'melo@cristal.com',
+			'rivera@cristal.com'
+		]);
+	});
+
+	it('usa los mails de la etiqueta de la factura', () => {
+		const utec = servicio({
+			id: 2,
+			mails: ['general@utec.edu.uy'],
+			mailsPorEtiqueta: new Map([[7, ['melo@utec.edu.uy']]])
+		});
+		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: 7 }, utec)).toEqual(['melo@utec.edu.uy']);
+	});
+
+	it('el correo propio de la plantilla gana sobre la etiqueta', () => {
+		const utec = servicio({
+			id: 2,
+			mails: ['general@utec.edu.uy'],
+			mailsPorEtiqueta: new Map([[7, ['melo@utec.edu.uy']]])
+		});
+		expect(destinoEfectivo({ correoEnvio: 'otro@utec.edu.uy', etiquetaId: 7 }, utec)).toEqual([
+			'otro@utec.edu.uy'
+		]);
+	});
+
+	it('cae a los mails del servicio si la etiqueta no tiene mails', () => {
+		const utec = servicio({
+			id: 2,
+			mails: ['general@utec.edu.uy'],
+			mailsPorEtiqueta: new Map([[7, []]])
+		});
+		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: 7 }, utec)).toEqual(['general@utec.edu.uy']);
 	});
 });
 
@@ -111,6 +172,52 @@ describe('agruparEnvios', () => {
 		expect(serviciosDivididos(grupos)).toEqual(new Set([2]));
 	});
 
+	it('separa por etiqueta aunque la plantilla no tenga correo propio', () => {
+		const utec = servicio({
+			id: 2,
+			nombre: 'UTEC SA',
+			mails: ['general@utec.edu.uy'],
+			mailsPorEtiqueta: new Map([
+				[7, ['melo@utec.edu.uy']],
+				[8, ['rivera@utec.edu.uy']]
+			])
+		});
+		const grupos = agruparEnvios(
+			[
+				factura({ facturaId: 1, servicioId: 2, etiquetaEnvio: 'MELO', etiquetaId: 7 }),
+				factura({ facturaId: 2, servicioId: 2, etiquetaEnvio: 'RIVERA', etiquetaId: 8 })
+			],
+			new Map([[2, utec]])
+		);
+
+		expect(grupos).toHaveLength(2);
+		expect(grupos.map((grupo) => grupo.destinatarios[0]).sort()).toEqual([
+			'melo@utec.edu.uy',
+			'rivera@utec.edu.uy'
+		]);
+	});
+
+	it('dos etiquetas con los mismos mails caen en un solo envío', () => {
+		const utec = servicio({
+			id: 2,
+			mails: ['general@utec.edu.uy'],
+			mailsPorEtiqueta: new Map([
+				[7, ['melo@utec.edu.uy']],
+				[8, ['melo@utec.edu.uy']]
+			])
+		});
+		const grupos = agruparEnvios(
+			[
+				factura({ facturaId: 1, servicioId: 2, etiquetaEnvio: 'MELO', etiquetaId: 7 }),
+				factura({ facturaId: 2, servicioId: 2, etiquetaEnvio: 'MELO 2', etiquetaId: 8 })
+			],
+			new Map([[2, utec]])
+		);
+
+		expect(grupos).toHaveLength(1);
+		expect(grupos[0].destinatarios).toEqual(['melo@utec.edu.uy']);
+	});
+
 	it('une el destino propio con el heredado si el mail es el mismo', () => {
 		const utec = servicio({ id: 2, nombre: 'UTEC SA', mails: ['Facturas@UTEC.edu.uy'] });
 		const grupos = agruparEnvios(
@@ -139,6 +246,15 @@ describe('agruparEnvios', () => {
 	it('marca SIN_MAIL cuando no hay destinatarios', () => {
 		const grupos = agruparEnvios([factura()], new Map([[1, servicio({ mails: [] })]]));
 		expect(grupos[0].estadoInicial).toBe('SIN_MAIL');
+	});
+
+	it('el motivo del SIN_MAIL nombra la etiqueta', () => {
+		const grupos = agruparEnvios(
+			[factura({ etiquetaEnvio: 'MELO', etiquetaId: 7 })],
+			new Map([[1, servicio({ mails: [] })]])
+		);
+		expect(grupos[0].estadoInicial).toBe('SIN_MAIL');
+		expect(grupos[0].motivo).toContain('MELO');
 	});
 
 	it('marca INCOMPLETO si falta el PDF de algún comprobante', () => {

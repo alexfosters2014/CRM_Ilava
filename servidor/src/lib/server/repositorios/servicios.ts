@@ -6,19 +6,22 @@ import {
 	modalidadesCobranza,
 	servicios,
 	serviciosEmails,
+	serviciosEtiquetas,
 	tiposCliente,
 	tiposGestion,
 	tiposGestionFacturacion
 } from '../base-datos/index.ts';
 import { normalizarRut, normalizarTexto } from '../servicios/normalizar.ts';
+import { claveEtiqueta, normalizarNombreEtiqueta, ETIQUETA_GENERAL } from '../servicios/etiquetas.ts';
 import {
 	detectarDuplicadosEnArchivo,
-	emailsDeFila,
+	destinosDeFila,
 	faltantesCatalogosServicios,
 	normalizarNumeracion,
 	validarFilasServicios
 } from '../servicios/importaciones.ts';
 import { ErrorCatalogosFaltantes, ErrorFilasInvalidas } from '../servicios/importaciones.ts';
+import { etiquetaGeneralPara } from './etiquetas-servicio.ts';
 import type { FilaServicio } from '../validaciones/servicios.ts';
 
 /**
@@ -53,8 +56,11 @@ export interface ServicioListado {
 export interface ResumenImportacionServicios {
 	filas: number;
 	creados: number;
-	/** Mails de cobranza guardados al crear los servicios. */
+	/** Mails guardados al crear los servicios, por destino. */
 	emails: number;
+	emailsCobranza: number;
+	emailsFacturacion: number;
+	emailsCompartidos: number;
 	duplicados: string[];
 }
 
@@ -196,6 +202,9 @@ export async function importarServicios(filas: FilaServicio[]): Promise<ResumenI
 		const duplicados = new Set<string>();
 		let creados = 0;
 		let emails = 0;
+		let emailsCobranza = 0;
+		let emailsFacturacion = 0;
+		let emailsCompartidos = 0;
 
 		for (const fila of filas) {
 			const contacto = fila.contacto.trim();
@@ -225,19 +234,48 @@ export async function importarServicios(filas: FilaServicio[]): Promise<ResumenI
 				})
 				.returning({ id: servicios.id });
 
-			const mails = emailsDeFila(fila);
-			if (mails.length > 0) {
+			const generalId = await etiquetaGeneralPara(creado.id, tx);
+			let etiquetaId = generalId;
+			const nombreEtiqueta = normalizarNombreEtiqueta(fila.etiqueta);
+			if (nombreEtiqueta && claveEtiqueta(nombreEtiqueta) !== claveEtiqueta(ETIQUETA_GENERAL)) {
+				const [etiqueta] = await tx
+					.insert(serviciosEtiquetas)
+					.values({ servicioId: creado.id, nombre: nombreEtiqueta, orden: 10 })
+					.returning({ id: serviciosEtiquetas.id });
+				etiquetaId = etiqueta.id;
+			}
+
+			const destinos = destinosDeFila(fila);
+			if (destinos.length > 0) {
 				await tx.insert(serviciosEmails).values(
-					mails.map((email) => ({ servicioId: creado.id, email, uso: 'COBRANZA' as const }))
+					destinos.map((destino) => ({
+						servicioId: creado.id,
+						etiquetaId,
+						email: destino.email,
+						uso: destino.uso
+					}))
 				);
-				emails += mails.length;
+				emails += destinos.length;
+				for (const destino of destinos) {
+					if (destino.uso === 'COBRANZA') emailsCobranza += 1;
+					else if (destino.uso === 'FACTURACION') emailsFacturacion += 1;
+					else emailsCompartidos += 1;
+				}
 			}
 
 			yaExisten.add(clave);
 			creados += 1;
 		}
 
-		return { filas: filas.length, creados, emails, duplicados: [...duplicados].sort() };
+		return {
+			filas: filas.length,
+			creados,
+			emails,
+			emailsCobranza,
+			emailsFacturacion,
+			emailsCompartidos,
+			duplicados: [...duplicados].sort()
+		};
 	});
 }
 

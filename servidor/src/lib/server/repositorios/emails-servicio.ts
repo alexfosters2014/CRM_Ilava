@@ -4,7 +4,8 @@ import {
 	db,
 	importacionesEmails,
 	servicios,
-	serviciosEmails
+	serviciosEmails,
+	serviciosEtiquetas
 } from '../base-datos/index.ts';
 import {
 	combinarUso,
@@ -17,6 +18,13 @@ import {
 	type ModoEmails,
 	type UsoEmail
 } from '../servicios/emails.ts';
+import {
+	etiquetaGeneralPara,
+	etiquetaPerteneceAServicio,
+	listarEtiquetasServicio,
+	type EtiquetaServicioListado
+} from './etiquetas-servicio.ts';
+import { claveEtiqueta } from '../servicios/etiquetas.ts';
 import {
 	diferenciarEmails,
 	hayCambios,
@@ -38,32 +46,41 @@ export interface EmailServicioListado {
 	email: string;
 	uso: UsoEmail;
 	activo: boolean;
+	/** Destino al que pertenece el mail. */
+	etiquetaId: number;
 }
 
 export interface EmailsServicio {
 	servicioId: number;
 	modo: ModoEmails;
 	emails: EmailServicioListado[];
+	/** Etiquetas del servicio (incluidas las inactivas, con su conteo). */
+	etiquetas: EtiquetaServicioListado[];
 }
 
 const columnas = {
 	id: serviciosEmails.id,
 	email: serviciosEmails.email,
 	uso: serviciosEmails.uso,
-	activo: serviciosEmails.activo
+	activo: serviciosEmails.activo,
+	etiquetaId: serviciosEmails.etiquetaId
 };
 
-/** Todos los mails activos del servicio, con su destino. */
+/** Todos los mails activos del servicio, con su destino y sus etiquetas. */
 export async function listarEmailsServicio(servicioId: number): Promise<EmailsServicio> {
-	const emails = await db
-		.select(columnas)
-		.from(serviciosEmails)
-		.where(and(eq(serviciosEmails.servicioId, servicioId), eq(serviciosEmails.activo, true)))
-		.orderBy(asc(serviciosEmails.email));
+	const [emails, etiquetas] = await Promise.all([
+		db
+			.select(columnas)
+			.from(serviciosEmails)
+			.where(and(eq(serviciosEmails.servicioId, servicioId), eq(serviciosEmails.activo, true)))
+			.orderBy(asc(serviciosEmails.email)),
+		listarEtiquetasServicio(servicioId)
+	]);
 	return {
 		servicioId,
 		modo: modoEmails(emails.map((email) => email.uso)),
-		emails
+		emails,
+		etiquetas
 	};
 }
 
@@ -87,11 +104,41 @@ export async function emailsParaEnvio(servicioId: number, lista: ListaEmail): Pr
 	return filas.map((fila) => fila.email);
 }
 
+/**
+ * Destinatarios de un listado dentro de una etiqueta concreta.
+ *
+ * Cobranza lo usa para mandar un estado de cuenta por destino sin repetir el
+ * mail a la misma dirección (un mail vive en una sola etiqueta del servicio).
+ */
+export async function emailsParaEnvioEtiqueta(
+	servicioId: number,
+	etiquetaId: number,
+	lista: ListaEmail
+): Promise<string[]> {
+	const filas = await db
+		.select({ email: serviciosEmails.email })
+		.from(serviciosEmails)
+		.where(
+			and(
+				eq(serviciosEmails.servicioId, servicioId),
+				eq(serviciosEmails.etiquetaId, etiquetaId),
+				eq(serviciosEmails.activo, true),
+				inArray(serviciosEmails.uso, usosDeLista(lista))
+			)
+		)
+		.orderBy(asc(serviciosEmails.email));
+	return filas.map((fila) => fila.email);
+}
+
 export interface ResumenAltaEmails {
 	agregados: number;
 	existentes: number;
 	reactivados: number;
 	compartidos: number;
+	/** Mails que ya existían y cambiaron de etiqueta. */
+	movidos: number;
+	/** Etiqueta donde quedaron los mails agregados. */
+	etiquetaId: number;
 	emails: string[];
 }
 
@@ -99,20 +146,31 @@ export interface ResumenAltaEmails {
  * Agrega varios mails a un listado.
  *
  * Si el mail ya existía para el otro listado, pasa a COMPARTIDO: la operación
- * nunca lo saca de donde ya estaba. Si estaba dado de baja, se reactiva.
+ * nunca lo saca de donde ya estaba. Si estaba dado de baja, se reactiva. Si
+ * estaba en otra etiqueta del mismo servicio, se mueve a la elegida (un mail
+ * vive una sola vez por servicio, así no se manda dos veces la misma factura).
  * Si algún email es inválido no se agrega ninguno (para no guardar typos).
  */
 export async function agregarEmailsServicio(
 	servicioId: number,
 	emails: string[],
 	uso: UsoEmail,
-	usuario?: string
+	usuario?: string,
+	etiquetaId?: number | null
 ): Promise<ResumenAltaEmails> {
 	if (!esUsoEmail(uso)) throw new Error('Destino de email inválido');
 	const normalizados = normalizarEmails(emails);
 	if (normalizados.length === 0) throw new Error('Ingresá al menos un email');
 	const invalidos = emailsInvalidos(normalizados);
 	if (invalidos.length > 0) throw new Error(`Email inválido: ${invalidos.join(', ')}`);
+
+	const destinoEtiqueta =
+		etiquetaId === undefined || etiquetaId === null
+			? await etiquetaGeneralPara(servicioId)
+			: etiquetaId;
+	if (!(await etiquetaPerteneceAServicio(destinoEtiqueta, servicioId))) {
+		throw new Error('La etiqueta elegida no pertenece al servicio o está desactivada');
+	}
 
 	const actuales = await db
 		.select(columnas)
@@ -124,6 +182,7 @@ export async function agregarEmailsServicio(
 	let existentes = 0;
 	let reactivados = 0;
 	let compartidos = 0;
+	let movidos = 0;
 
 	await db.transaction(async (tx) => {
 		for (const email of normalizados) {
@@ -135,32 +194,40 @@ export async function agregarEmailsServicio(
 			if (!actual.activo) {
 				await tx
 					.update(serviciosEmails)
-					.set({ activo: true, uso, actualizadoEn: new Date() })
+					.set({ activo: true, uso, etiquetaId: destinoEtiqueta, actualizadoEn: new Date() })
 					.where(eq(serviciosEmails.id, actual.id));
 				reactivados++;
 				continue;
 			}
 			const destino = combinarUso(actual.uso, uso);
-			if (destino === actual.uso) {
+			const cambiaEtiqueta = actual.etiquetaId !== destinoEtiqueta;
+			if (destino === actual.uso && !cambiaEtiqueta) {
 				existentes++;
 				continue;
 			}
 			await tx
 				.update(serviciosEmails)
-				.set({ uso: destino, actualizadoEn: new Date() })
+				.set({
+					uso: destino,
+					...(cambiaEtiqueta ? { etiquetaId: destinoEtiqueta } : {}),
+					actualizadoEn: new Date()
+				})
 				.where(eq(serviciosEmails.id, actual.id));
-			if (destino === 'COMPARTIDO') compartidos++;
+			if (destino === 'COMPARTIDO' && destino !== actual.uso) compartidos++;
+			if (cambiaEtiqueta) movidos++;
 		}
 
 		if (nuevos.length > 0) {
-			await tx.insert(serviciosEmails).values(nuevos.map((email) => ({ servicioId, email, uso })));
+			await tx
+				.insert(serviciosEmails)
+				.values(nuevos.map((email) => ({ servicioId, email, uso, etiquetaId: destinoEtiqueta })));
 		}
 
-		if (nuevos.length + reactivados + compartidos > 0) {
+		if (nuevos.length + reactivados + compartidos + movidos > 0) {
 			await tx.insert(auditoriaCobranza).values({
 				servicioId,
 				accion: 'EMAILS_AGREGADOS',
-				detalle: { uso, nuevos, reactivados, compartidos },
+				detalle: { uso, etiquetaId: destinoEtiqueta, nuevos, reactivados, compartidos, movidos },
 				usuario
 			});
 		}
@@ -171,6 +238,8 @@ export async function agregarEmailsServicio(
 		existentes,
 		reactivados,
 		compartidos,
+		movidos,
+		etiquetaId: destinoEtiqueta,
 		emails: normalizados
 	};
 }
@@ -187,7 +256,15 @@ export async function cambiarUsoEmail(
 		.from(serviciosEmails)
 		.where(eq(serviciosEmails.id, id));
 	if (!actual) throw new Error('El email no existe');
-	if (actual.uso === uso) return { id: actual.id, email: actual.email, uso: actual.uso, activo: actual.activo };
+	if (actual.uso === uso) {
+		return {
+			id: actual.id,
+			email: actual.email,
+			uso: actual.uso,
+			activo: actual.activo,
+			etiquetaId: actual.etiquetaId
+		};
+	}
 
 	await db.transaction(async (tx) => {
 		await tx
@@ -202,7 +279,59 @@ export async function cambiarUsoEmail(
 		});
 	});
 
-	return { id: actual.id, email: actual.email, uso, activo: actual.activo };
+	return {
+		id: actual.id,
+		email: actual.email,
+		uso,
+		activo: actual.activo,
+		etiquetaId: actual.etiquetaId
+	};
+}
+
+/** Mueve un mail a otra etiqueta del mismo servicio. */
+export async function cambiarEtiquetaEmail(
+	id: number,
+	etiquetaId: number,
+	usuario?: string
+): Promise<EmailServicioListado> {
+	const [actual] = await db
+		.select({ ...columnas, servicioId: serviciosEmails.servicioId })
+		.from(serviciosEmails)
+		.where(eq(serviciosEmails.id, id));
+	if (!actual) throw new Error('El email no existe');
+	if (actual.etiquetaId === etiquetaId) {
+		return {
+			id: actual.id,
+			email: actual.email,
+			uso: actual.uso,
+			activo: actual.activo,
+			etiquetaId: actual.etiquetaId
+		};
+	}
+	if (!(await etiquetaPerteneceAServicio(etiquetaId, actual.servicioId))) {
+		throw new Error('La etiqueta elegida no pertenece al servicio o está desactivada');
+	}
+
+	await db.transaction(async (tx) => {
+		await tx
+			.update(serviciosEmails)
+			.set({ etiquetaId, actualizadoEn: new Date() })
+			.where(eq(serviciosEmails.id, id));
+		await tx.insert(auditoriaCobranza).values({
+			servicioId: actual.servicioId,
+			accion: 'EMAIL_ETIQUETA_CAMBIADA',
+			detalle: { email: actual.email, anterior: actual.etiquetaId, nuevo: etiquetaId },
+			usuario: usuario ?? null
+		});
+	});
+
+	return {
+		id: actual.id,
+		email: actual.email,
+		uso: actual.uso,
+		activo: actual.activo,
+		etiquetaId
+	};
 }
 
 export interface ResultadoBajaEmail {
@@ -534,6 +663,24 @@ export async function importarPlanillaEmails(datos: {
 		return { importacionId: null, aplicar: true, ...resumen, detalle: [] };
 	}
 
+	// La planilla es de cobranza y no conoce etiquetas: los mails existentes
+	// conservan la suya y los nuevos entran en "General".
+	const etiquetasDb = await db
+		.select({ id: serviciosEtiquetas.id, servicioId: serviciosEtiquetas.servicioId, nombre: serviciosEtiquetas.nombre })
+		.from(serviciosEtiquetas)
+		.where(inArray(serviciosEtiquetas.servicioId, cambios.map((cambio) => cambio.servicioId)));
+	const generalPorServicio = new Map<number, number>();
+	for (const etiqueta of etiquetasDb) {
+		if (claveEtiqueta(etiqueta.nombre) === claveEtiqueta('General')) {
+			generalPorServicio.set(etiqueta.servicioId, etiqueta.id);
+		}
+	}
+	for (const cambio of cambios) {
+		if (!generalPorServicio.has(cambio.servicioId)) {
+			generalPorServicio.set(cambio.servicioId, await etiquetaGeneralPara(cambio.servicioId));
+		}
+	}
+
 	const importacionId = await db.transaction(async (tx) => {
 		const [cabecera] = await tx
 			.insert(importacionesEmails)
@@ -555,6 +702,7 @@ export async function importarPlanillaEmails(datos: {
 				await tx.insert(serviciosEmails).values(
 					cambio.nuevos.map((email) => ({
 						servicioId: cambio.servicioId,
+						etiquetaId: generalPorServicio.get(cambio.servicioId)!,
 						email,
 						uso: 'COBRANZA' as const
 					}))

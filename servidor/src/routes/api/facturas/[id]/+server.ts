@@ -35,8 +35,14 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Factura inválida' }, { status: 400 });
 	}
 
-	const actualizada = await facturasRepositorio.actualizarFactura(id, validacion.data);
-	if (!actualizada) return json({ error: 'Factura no encontrada' }, { status: 404 });
-
-	return json({ ok: true, id: actualizada });
+	try {
+		const actualizada = await facturasRepositorio.actualizarFactura(id, validacion.data);
+		if (!actualizada) return json({ error: 'Factura no encontrada' }, { status: 404 });
+		return json({ ok: true, id: actualizada });
+	} catch (error) {
+		return json(
+			{ error: error instanceof Error ? error.message : 'No se pudo actualizar la factura' },
+			{ status: 400 }
+		);
+	}
 };

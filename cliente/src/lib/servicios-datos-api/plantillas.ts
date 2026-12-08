@@ -40,7 +40,11 @@ export interface PlantillaListado {
 	llevaAdjuntos: boolean;
 	/** Destino propio del comprobante; null = hereda del servicio. */
 	etiquetaEnvio: string | null;
+	/** Etiqueta del servicio que resuelve los mails (null = mails del servicio). */
+	etiquetaId: number | null;
 	correoEnvio: string | null;
+	/** Etiquetas del servicio para el selector de la pantalla. */
+	etiquetasServicio: { id: number; nombre: string; activo: boolean }[];
 	lineas: LineaPlantilla[];
 }
 
@@ -156,6 +160,7 @@ export async function actualizarPlantilla(
 		informacionAdicional?: string | null;
 		llevaAdjuntos?: boolean;
 		etiquetaEnvio?: string | null;
+		etiquetaId?: number | null;
 		correoEnvio?: string | null;
 	}
 ): Promise<void> {

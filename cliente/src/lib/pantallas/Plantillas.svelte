@@ -38,6 +38,7 @@
 	import { formatearFecha, parsearFecha } from '#lib/servicios/fechas.ts';
 	import { formatearNumero } from '#lib/servicios/numeros.ts';
 	import { descargarPlantillaModelo } from '#lib/servicios/multifacturacion.ts';
+	import { etiquetasPropias, nombreDestinoPropio } from '#lib/servicios/etiquetas.ts';
 
 	type Pestaña = 'plantillas' | 'facturador' | 'bandeja';
 
@@ -71,10 +72,6 @@
 	// Chips editables por plantilla
 	let editandoIdCliente = $state<number | null>(null);
 	let borradorIdCliente = $state('');
-
-	// Destino de envío propio (etiqueta + correo); vacío = hereda del servicio.
-	let editandoEnvio = $state<{ id: number; campo: 'etiqueta' | 'correo' } | null>(null);
-	let borradorEnvio = $state('');
 
 	// Edición rápida de líneas y comentario general (igual que el Facturador)
 	type CampoLinea = 'detalle' | 'cantidad' | 'importe' | 'comentario';
@@ -120,6 +117,16 @@
 		modalPlantilla = plantilla;
 	}
 
+	/** Etiquetas propias del servicio para el selector del modal. */
+	function opcionesEtiquetaDe(plantilla: PlantillaListado) {
+		return etiquetasPropias(plantilla.etiquetasServicio, plantilla.etiquetaId);
+	}
+
+	/** Nombre del destino si la plantilla usa una etiqueta propia. */
+	function nombreDestino(plantilla: PlantillaListado): string | null {
+		return nombreDestinoPropio(plantilla.etiquetaId, plantilla.etiquetasServicio);
+	}
+
 	function cerrarModal() {
 		modalPlantilla = null;
 		errorModal = null;
@@ -145,6 +152,7 @@
 			detalleAuxiliar: plantilla.detalleAuxiliar,
 			uteVencimiento: plantilla.uteVencimiento,
 			informacionAdicional: plantilla.informacionAdicional,
+			etiquetaId: nombreDestino(plantilla) ? plantilla.etiquetaId : null,
 			lineas: plantilla.lineas.map((linea) => ({
 				id: linea.id,
 				codigo: linea.codigo,
@@ -215,6 +223,9 @@
 				case 'serie':
 					// La plantilla guarda serie; el número recién se completa al facturar.
 					cambios.serie = textoOpcional(valor);
+					break;
+				case 'etiquetaId':
+					cambios.etiquetaId = typeof valor === 'number' ? valor : null;
 					break;
 				default:
 					break;
@@ -530,32 +541,6 @@
 			await actualizarPlantilla(plantilla.id, { llevaAdjuntos: valor });
 		} catch (e) {
 			aplicarCambioLocal(plantilla.id, { llevaAdjuntos: anterior });
-			error = (e as Error).message;
-		}
-	}
-
-	function empezarEnvio(plantilla: PlantillaListado, campo: 'etiqueta' | 'correo') {
-		editandoEnvio = { id: plantilla.id, campo };
-		borradorEnvio = (campo === 'etiqueta' ? plantilla.etiquetaEnvio : plantilla.correoEnvio) ?? '';
-	}
-
-	async function guardarEnvio(plantilla: PlantillaListado) {
-		const destino = editandoEnvio;
-		if (!destino || destino.id !== plantilla.id) return;
-		const texto = borradorEnvio.trim();
-		editandoEnvio = null;
-		const valor = texto === '' ? null : texto;
-
-		try {
-			if (destino.campo === 'etiqueta') {
-				await actualizarPlantilla(plantilla.id, { etiquetaEnvio: valor });
-				aplicarCambioLocal(plantilla.id, { etiquetaEnvio: valor });
-			} else {
-				await actualizarPlantilla(plantilla.id, { correoEnvio: valor });
-				aplicarCambioLocal(plantilla.id, { correoEnvio: valor });
-			}
-			await cargar(true);
-		} catch (e) {
 			error = (e as Error).message;
 		}
 	}
@@ -1031,51 +1016,17 @@
 													{plantilla.idCliente ?? 'Sin ID'}
 												</button>
 											{/if}
-											{#if editandoEnvio?.id === plantilla.id && editandoEnvio.campo === 'etiqueta'}
-												<input
-													class="chip chip-cliente entrada-id"
-													type="text"
-													bind:value={borradorEnvio}
-													placeholder="Etiqueta (ej. MELO)"
-													onblur={() => guardarEnvio(plantilla)}
-													onkeydown={(evento) => {
-														if (evento.key === 'Enter') guardarEnvio(plantilla);
-														if (evento.key === 'Escape') editandoEnvio = null;
-													}}
-													aria-label={`Etiqueta de envío de ${plantilla.contactoFacturacion}`}
-												/>
-											{:else}
-												<button
-													type="button"
-													class="chip chip-cliente"
-													onclick={() => empezarEnvio(plantilla, 'etiqueta')}
-													title="Etiqueta del destino de envío (opcional)"
-												>
-													{plantilla.etiquetaEnvio ?? 'Sin etiqueta'}
-												</button>
+											{#if nombreDestino(plantilla)}
+												<span
+													class="chip chip-destino"
+													title={`Destino del envío: ${nombreDestino(plantilla)}`}
+												>{nombreDestino(plantilla)}</span>
 											{/if}
-											{#if editandoEnvio?.id === plantilla.id && editandoEnvio.campo === 'correo'}
-												<input
-													class="chip chip-cliente entrada-id"
-													type="text"
-													bind:value={borradorEnvio}
-													placeholder="mails separados por ;"
-													onblur={() => guardarEnvio(plantilla)}
-													onkeydown={(evento) => {
-														if (evento.key === 'Enter') guardarEnvio(plantilla);
-														if (evento.key === 'Escape') editandoEnvio = null;
-													}}
-													aria-label={`Correo de envío de ${plantilla.contactoFacturacion}`}
-												/>
-											{:else}
-												<button
-													type="button"
-													class="chip chip-cliente"
-													onclick={() => empezarEnvio(plantilla, 'correo')}
-													title="Correo propio del comprobante (vacío = mails del servicio)"
-												>
-													{plantilla.correoEnvio ?? 'Mail del servicio'}
-												</button>
+											{#if plantilla.correoEnvio}
+												<span
+													class="chip chip-destino"
+													title={`Mail propio de esta plantilla: ${plantilla.correoEnvio}`}
+												>Mail propio</span>
 											{/if}
 											<ChipAuxiliar
 												etiqueta="ID Compra"
@@ -1288,6 +1239,7 @@
 			opcionesMoneda={(catalogos?.monedas ?? []).map((moneda) => moneda.codigo)}
 			opcionesComprobante={(catalogos?.tiposComprobantes ?? []).map((comprobante) => comprobante.nombre)}
 			opcionesPrecio={preciosParaMoneda(modalPlantilla?.monedaId ?? null).map((precio) => precio.nombre)}
+			opcionesEtiqueta={modalPlantilla ? opcionesEtiquetaDe(modalPlantilla) : []}
 			ocupado={ocupadoModal}
 			error={errorModal}
 			mostrarFecha={false}
@@ -1513,7 +1465,7 @@
 					<span class="importar-icono">{@html iconos.descargar}</span>
 					<span>
 						<strong>Descargar plantilla</strong>
-						<small>Los 17 encabezados y 4 filas de ejemplo para completar.</small>
+						<small>Los 18 encabezados y 4 filas de ejemplo para completar.</small>
 					</span>
 				</button>
 				<button
@@ -1643,6 +1595,7 @@
 		cursor: pointer;
 	}
 	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
+	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.lista-omitidos { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow: auto; }
 	.lista-omitidos li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem .55rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .55rem; font-size: .72rem; }

@@ -1,5 +1,6 @@
 import { normalizarTexto } from './normalizar.ts';
 import { emailsInvalidos, normalizarEmails } from './emails.ts';
+import { validarNombreEtiqueta } from './etiquetas.ts';
 import type { TipoNumeracion } from '../base-datos/esquemas/servicios.ts';
 
 /**
@@ -48,11 +49,53 @@ interface FilaServicio {
 	tipoGestionFacturacion?: string | null;
 	/** Mails de cobranza separados por `;`; opcional al crear el servicio. */
 	emails?: string | null;
+	/** Mails que solo reciben facturas. */
+	emailsFacturacion?: string | null;
+	/** Mails que reciben facturas y estados de cuenta. */
+	emailsCompartidos?: string | null;
+	/** Etiqueta de destino de los mails de la fila. */
+	etiqueta?: string | null;
 }
 
 /** Mails de cobranza de una fila, normalizados; la celda puede venir vacía. */
 export function emailsDeFila(fila: { emails?: string | null }): string[] {
 	return normalizarEmails((fila.emails ?? '').split(/[,;\n]/));
+}
+
+/** Destino de un mail según la columna de la planilla. */
+export type UsoMailFila = 'COBRANZA' | 'FACTURACION' | 'COMPARTIDO';
+
+export interface MailDeFila {
+	email: string;
+	uso: UsoMailFila;
+}
+
+/**
+ * Resuelve los mails de una fila con su destino.
+ *
+ * Las tres columnas son explícitas; si el mismo mail aparece en más de una, se
+ * guarda como COMPARTIDO (la unión nunca pierde un destino). El campo legacy
+ * `emails` cuenta como cobranza.
+ */
+export function destinosDeFila(fila: {
+	emails?: string | null;
+	emailsFacturacion?: string | null;
+	emailsCompartidos?: string | null;
+}): MailDeFila[] {
+	const columnas: [UsoMailFila, string[]][] = [
+		['COBRANZA', emailsDeFila({ emails: fila.emails })],
+		['FACTURACION', emailsDeFila({ emails: fila.emailsFacturacion })],
+		['COMPARTIDO', emailsDeFila({ emails: fila.emailsCompartidos })]
+	];
+	const porMail = new Map<string, UsoMailFila>();
+	for (const [uso, lista] of columnas) {
+		for (const email of lista) {
+			const previo = porMail.get(email);
+			if (!previo) porMail.set(email, uso);
+			else if (previo !== uso) porMail.set(email, 'COMPARTIDO');
+		}
+	}
+	return [...porMail.entries()].map(([email, uso]) => ({ email, uso }));
 }
 
 /** Regla de numeración: sin numeración → SIN_NUMERACION; con numeración, tipo obligatorio. */
@@ -102,9 +145,26 @@ export function validarFilasServicios(filas: FilaServicio[]): { fila: number; me
 			errores.push({ fila: numeroFila, mensaje: numeracion.error });
 		}
 
-		const invalidos = emailsInvalidos(emailsDeFila(fila));
-		if (invalidos.length > 0) {
-			errores.push({ fila: numeroFila, mensaje: `Email inválido: ${invalidos.join(', ')}` });
+		const columnas: [string, string | null | undefined][] = [
+			['Mails de cobranza', fila.emails],
+			['Mails de facturación', fila.emailsFacturacion],
+			['Mails de facturación y cobranza', fila.emailsCompartidos]
+		];
+		for (const [columna, celda] of columnas) {
+			const invalidos = emailsInvalidos(emailsDeFila({ emails: celda }));
+			if (invalidos.length > 0) {
+				errores.push({
+					fila: numeroFila,
+					mensaje: `Email inválido en "${columna}": ${invalidos.join(', ')}`
+				});
+			}
+		}
+
+		const errorEtiqueta = fila.etiqueta?.trim()
+			? validarNombreEtiqueta(fila.etiqueta)
+			: null;
+		if (errorEtiqueta) {
+			errores.push({ fila: numeroFila, mensaje: `Etiqueta: ${errorEtiqueta}` });
 		}
 	});
 

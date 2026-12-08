@@ -80,6 +80,7 @@ export {
 	configuracionCobranza,
 	periodosCobranza,
 	comprobantesCobranza,
+	serviciosEtiquetas,
 	serviciosEmails,
 	importacionesEmails,
 	plantillasCobranza,

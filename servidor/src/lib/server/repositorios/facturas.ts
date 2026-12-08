@@ -12,6 +12,7 @@ import {
 	plantillas,
 	plantillasLineas,
 	servicios,
+	serviciosEtiquetas,
 	tiposCliente,
 	tiposComprobantes,
 	tiposGestion,
@@ -57,6 +58,7 @@ export interface FacturaListado {
 	grupoColorFondo: string;
 	grupoColorTexto: string;
 	plantillaId: number;
+	servicioId: number | null;
 	periodo: string;
 	contactoFacturacion: string;
 	nombreFantasia: string | null;
@@ -75,6 +77,10 @@ export interface FacturaListado {
 	estado: string;
 	llevaAdjuntos: boolean;
 	etiquetaEnvio: string | null;
+	/** Etiqueta de destino que resuelve los mails del envío. */
+	etiquetaId: number | null;
+	/** Nombre de la etiqueta, listo para mostrar. */
+	etiquetaNombre: string | null;
 	correoEnvio: string | null;
 	motivoPendiente: string | null;
 	facturadoEn: string | null;
@@ -125,10 +131,12 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 			factura: facturas,
 			grupoNombre: gruposFacturacion.nombre,
 			grupoColorFondo: gruposFacturacion.colorFondo,
-			grupoColorTexto: gruposFacturacion.colorTexto
+			grupoColorTexto: gruposFacturacion.colorTexto,
+			etiquetaNombre: serviciosEtiquetas.nombre
 		})
 		.from(facturas)
 		.leftJoin(gruposFacturacion, eq(facturas.grupoId, gruposFacturacion.id))
+		.leftJoin(serviciosEtiquetas, eq(facturas.etiquetaId, serviciosEtiquetas.id))
 		.where(
 			and(
 				isNull(facturas.eliminadoEn),
@@ -166,13 +174,14 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 		lineasPorFactura.set(linea.facturaId, lista);
 	}
 
-	return filas.map(({ factura: fila, grupoNombre, grupoColorFondo, grupoColorTexto }) => ({
+	return filas.map(({ factura: fila, grupoNombre, grupoColorFondo, grupoColorTexto, etiquetaNombre }) => ({
 		id: fila.id,
 		grupoId: fila.grupoId,
 		grupoNombre: grupoNombre ?? 'Sin grupo',
 		grupoColorFondo: grupoColorFondo ?? '#3346b8',
 		grupoColorTexto: grupoColorTexto ?? '#ffffff',
 		plantillaId: fila.plantillaId,
+		servicioId: fila.servicioId,
 		periodo: fila.periodo,
 		contactoFacturacion: fila.contactoFacturacion,
 		nombreFantasia: fila.nombreFantasia,
@@ -191,6 +200,8 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 		estado: fila.estado,
 		llevaAdjuntos: fila.llevaAdjuntos,
 		etiquetaEnvio: fila.etiquetaEnvio,
+		etiquetaId: fila.etiquetaId,
+		etiquetaNombre,
 		correoEnvio: fila.correoEnvio,
 		motivoPendiente: fila.motivoPendiente,
 		facturadoEn: fila.facturadoEn ? fila.facturadoEn.toISOString() : null,
@@ -241,6 +252,7 @@ export async function crearDesdePlantillas(
 				serie: plantillas.serie,
 				llevaAdjuntos: plantillas.llevaAdjuntos,
 				etiquetaEnvio: plantillas.etiquetaEnvio,
+				etiquetaId: plantillas.etiquetaId,
 				correoEnvio: plantillas.correoEnvio,
 				comentarioGeneral: plantillas.comentarioGeneral,
 				idCompra: plantillas.idCompra,
@@ -322,6 +334,7 @@ export async function crearDesdePlantillas(
 					serie: cabecera.serie,
 					llevaAdjuntos: cabecera.llevaAdjuntos,
 					etiquetaEnvio: cabecera.etiquetaEnvio,
+					etiquetaId: cabecera.etiquetaId,
 					correoEnvio: cabecera.correoEnvio,
 					comentarioGeneral: cabecera.comentarioGeneral,
 					idCompra: cabecera.idCompra,
@@ -371,12 +384,46 @@ export async function actualizarFactura(
 		idCompra?: string | null;
 		detalleAuxiliar?: string | null;
 		uteVencimiento?: string | null;
+		etiquetaId?: number | null;
+		etiquetaEnvio?: string | null;
 		informacionAdicional?: string | null;
 	}
 ): Promise<number | undefined> {
+	const cambiosFinales = { ...cambios };
+
+	if (cambios.etiquetaId !== undefined) {
+		const [factura] = await db
+			.select({ servicioId: facturas.servicioId })
+			.from(facturas)
+			.where(and(eq(facturas.id, id), isNull(facturas.eliminadoEn)))
+			.limit(1);
+		if (!factura) return undefined;
+		if (cambios.etiquetaId !== null && !factura.servicioId) {
+			throw new Error('La factura no tiene servicio asignado');
+		}
+
+		if (cambios.etiquetaId === null) {
+			cambiosFinales.etiquetaEnvio = null;
+		} else {
+			const [etiqueta] = await db
+				.select({ id: serviciosEtiquetas.id, nombre: serviciosEtiquetas.nombre, activo: serviciosEtiquetas.activo })
+				.from(serviciosEtiquetas)
+				.where(
+					and(
+						eq(serviciosEtiquetas.id, cambios.etiquetaId),
+						eq(serviciosEtiquetas.servicioId, factura.servicioId as number)
+					)
+				)
+				.limit(1);
+			if (!etiqueta) throw new Error('La etiqueta elegida no pertenece al servicio');
+			if (!etiqueta.activo) throw new Error('La etiqueta elegida está desactivada');
+			cambiosFinales.etiquetaEnvio = etiqueta.nombre;
+		}
+	}
+
 	const [actualizada] = await db
 		.update(facturas)
-		.set({ ...cambios, actualizadoEn: new Date() })
+		.set({ ...cambiosFinales, actualizadoEn: new Date() })
 		.where(and(eq(facturas.id, id), isNull(facturas.eliminadoEn)))
 		.returning({ id: facturas.id });
 	return actualizada?.id;

@@ -5,20 +5,37 @@ import { esUsoEmail } from '#lib/server/servicios/emails.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * PATCH /api/emails/:id — cambia el destino de un mail.
- * Body: { uso: 'COMPARTIDO' | 'FACTURACION' | 'COBRANZA' }
+ * PATCH /api/emails/:id — cambia el destino y/o la etiqueta de un mail.
+ * Body: { uso?: 'COMPARTIDO' | 'FACTURACION' | 'COBRANZA', etiquetaId?: number }
  */
 export const PATCH: RequestHandler = async ({ params, request }) => {
 	const id = Number(params.id);
 	if (!Number.isInteger(id) || id <= 0) return json({ error: 'ID inválido' }, { status: 400 });
 	const cuerpo = await request.json().catch(() => null);
-	if (!esUsoEmail(cuerpo?.uso)) return json({ error: 'Destino de email inválido' }, { status: 400 });
+	const usuario = await usuarioDePeticion(request, cuerpo?.usuario);
+
+	const tocaUso = cuerpo?.uso !== undefined;
+	const tocaEtiqueta = cuerpo?.etiquetaId !== undefined;
+	if (!tocaUso && !tocaEtiqueta) {
+		return json({ error: 'No hay cambios para aplicar' }, { status: 400 });
+	}
+	if (tocaUso && !esUsoEmail(cuerpo.uso)) {
+		return json({ error: 'Destino de email inválido' }, { status: 400 });
+	}
+	const etiquetaId = tocaEtiqueta ? Number(cuerpo.etiquetaId) : undefined;
+	if (tocaEtiqueta && (!Number.isInteger(etiquetaId) || Number(etiquetaId) <= 0)) {
+		return json({ error: 'etiquetaId inválido' }, { status: 400 });
+	}
+
 	try {
-		const email = await emailsServicioRepositorio.cambiarUsoEmail(
-			id,
-			cuerpo.uso,
-			await usuarioDePeticion(request, cuerpo?.usuario)
-		);
+		let email: Awaited<ReturnType<typeof emailsServicioRepositorio.cambiarUsoEmail>> | undefined;
+		if (tocaUso) {
+			email = await emailsServicioRepositorio.cambiarUsoEmail(id, cuerpo.uso, usuario);
+		}
+		if (tocaEtiqueta) {
+			email = await emailsServicioRepositorio.cambiarEtiquetaEmail(id, Number(etiquetaId), usuario);
+		}
+		if (!email) return json({ error: 'No hay cambios para aplicar' }, { status: 400 });
 		return json(email);
 	} catch (error) {
 		return json({ error: error instanceof Error ? error.message : 'No se pudo cambiar' }, { status: 400 });

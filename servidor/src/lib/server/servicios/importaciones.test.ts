@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	detectarDuplicadosEnArchivo,
+	destinosDeFila,
 	emailsDeFila,
 	faltantesCatalogosPlantillas,
 	faltantesCatalogosServicios,
@@ -52,7 +53,67 @@ describe('validarFilasServicios', () => {
 		const errores = validarFilasServicios([
 			{ contacto: 'A', numeracion: '', tipo: '', emails: 'ok@ejemplo.com; roto-sin-arroba' }
 		]);
-		expect(errores).toEqual([{ fila: 1, mensaje: 'Email inválido: roto-sin-arroba' }]);
+		expect(errores).toEqual([
+			{ fila: 1, mensaje: 'Email inválido en "Mails de cobranza": roto-sin-arroba' }
+		]);
+	});
+
+	it('informa el error en la columna de facturación y en la compartida', () => {
+		const errores = validarFilasServicios([
+			{
+				contacto: 'A',
+				numeracion: '',
+				tipo: '',
+				emailsFacturacion: 'malo',
+				emailsCompartidos: 'otro-malo'
+			}
+		]);
+		expect(errores.map((error) => error.mensaje)).toEqual([
+			'Email inválido en "Mails de facturación": malo',
+			'Email inválido en "Mails de facturación y cobranza": otro-malo'
+		]);
+	});
+
+	it('valida el nombre de la etiqueta', () => {
+		const errores = validarFilasServicios([
+			{ contacto: 'A', numeracion: '', tipo: '', etiqueta: 'MELO; RIVERA' }
+		]);
+		expect(errores[0].mensaje).toMatch(/Etiqueta/);
+	});
+});
+
+describe('destinosDeFila', () => {
+	it('asigna el uso de cada columna', () => {
+		expect(
+			destinosDeFila({
+				emails: 'cobranza@x.com',
+				emailsFacturacion: 'facturas@x.com',
+				emailsCompartidos: 'ambos@x.com'
+			})
+		).toEqual([
+			{ email: 'cobranza@x.com', uso: 'COBRANZA' },
+			{ email: 'facturas@x.com', uso: 'FACTURACION' },
+			{ email: 'ambos@x.com', uso: 'COMPARTIDO' }
+		]);
+	});
+
+	it('un mail repetido en dos columnas queda COMPARTIDO', () => {
+		expect(
+			destinosDeFila({
+				emails: 'Mismo@X.com',
+				emailsFacturacion: 'mismo@x.com'
+			})
+		).toEqual([{ email: 'mismo@x.com', uso: 'COMPARTIDO' }]);
+	});
+
+	it('deduplica dentro de la misma columna', () => {
+		expect(destinosDeFila({ emails: 'a@x.com; a@x.com' })).toEqual([
+			{ email: 'a@x.com', uso: 'COBRANZA' }
+		]);
+	});
+
+	it('sin mails devuelve vacío', () => {
+		expect(destinosDeFila({})).toEqual([]);
 	});
 });
 

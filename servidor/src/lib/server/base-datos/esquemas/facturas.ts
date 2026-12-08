@@ -16,6 +16,7 @@ import {
 import { articulos, gruposFacturacion } from './catalogos.ts';
 import { plantillas } from './plantillas.ts';
 import { servicios } from './servicios.ts';
+import { serviciosEtiquetas } from './cobranzas.ts';
 import type { SnapshotVariables } from '../../servicios/variables.ts';
 
 /**
@@ -80,6 +81,14 @@ export const facturas = pgTable(
 		llevaAdjuntos: boolean('lleva_adjuntos').notNull().default(false),
 		/** Snapshot del destino propio de la plantilla (null = hereda del servicio). */
 		etiquetaEnvio: varchar('etiqueta_envio', { length: 40 }),
+		/**
+		 * Etiqueta del servicio que resuelve los mails del envío. Es una
+		 * referencia viva hasta que se prepara el lote; ahí queda congelado en
+		 * `envios_facturacion.destinatarios`.
+		 */
+		etiquetaId: integer('etiqueta_id').references(() => serviciosEtiquetas.id, {
+			onDelete: 'set null'
+		}),
 		correoEnvio: text('correo_envio'),
 		motivoPendiente: text('motivo_pendiente'),
 		// Cuándo y por qué vía salió a facturar: MULTIFACTURACION | API | MANUAL.

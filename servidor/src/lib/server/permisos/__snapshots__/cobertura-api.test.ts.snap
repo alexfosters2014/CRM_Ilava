@@ -413,6 +413,12 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/servicios/[id]": [
     "servicios",
   ],
+  "/api/servicios/[id]/etiquetas": [
+    "servicios",
+  ],
+  "/api/servicios/[id]/etiquetas/[etiquetaId]": [
+    "servicios",
+  ],
   "/api/sesion": [
     "<sin llave>",
   ],

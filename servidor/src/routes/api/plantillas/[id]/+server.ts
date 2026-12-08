@@ -36,8 +36,14 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Plantilla inválida' }, { status: 400 });
 	}
 
-	const actualizada = await plantillasRepositorio.actualizarPlantilla(id, validacion.data);
-	if (!actualizada) return json({ error: 'Plantilla no encontrada' }, { status: 404 });
-
-	return json({ ok: true, id });
+	try {
+		const actualizada = await plantillasRepositorio.actualizarPlantilla(id, validacion.data);
+		if (!actualizada) return json({ error: 'Plantilla no encontrada' }, { status: 404 });
+		return json({ ok: true, id });
+	} catch (error) {
+		return json(
+			{ error: error instanceof Error ? error.message : 'No se pudo actualizar la plantilla' },
+			{ status: 400 }
+		);
+	}
 };

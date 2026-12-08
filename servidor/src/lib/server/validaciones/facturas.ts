@@ -50,7 +50,9 @@ export const actualizarFacturaSchema = z
 		idCompra: z.string().trim().max(80).nullish(),
 		detalleAuxiliar: z.string().nullish(),
 		uteVencimiento: fechaIso.nullish(),
-		informacionAdicional: z.string().nullish()
+		informacionAdicional: z.string().nullish(),
+		/** Etiqueta de destino del envío. Sin etiqueta = mails generales. */
+		etiquetaId: z.number().int().positive().nullish()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

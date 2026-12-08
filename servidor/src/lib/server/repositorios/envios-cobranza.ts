@@ -8,11 +8,12 @@ import {
 	enviosCobranza,
 	periodosCobranza,
 	plantillasCobranza,
-	servicios
+	servicios,
+	serviciosEtiquetas
 } from '../base-datos/index.ts';
 import { enviarConCuenta, ErrorEnvioCorreo, verificarCuentaCorreo } from './correo.ts';
 import { copiasParaEnvio } from './cobranzas.ts';
-import { emailsParaEnvio } from './emails-servicio.ts';
+import { emailsParaEnvio, emailsParaEnvioEtiqueta } from './emails-servicio.ts';
 import {
 	cuerpoHtml,
 	fechaCorta,
@@ -53,6 +54,8 @@ export interface EnvioCobranzaListado {
 	plantilla: string | null;
 	cuenta: string | null;
 	alias: string | null;
+	/** Etiqueta de destino del envío (null en envíos previos a las etiquetas). */
+	etiqueta: string | null;
 	destinatarios: string[];
 	asunto: string;
 	estado: string;
@@ -98,6 +101,7 @@ export async function listarEnviosServicio(servicioId: number): Promise<EnvioCob
 		plantilla: fila.plantilla,
 		cuenta: fila.cuenta,
 		alias: fila.alias,
+		etiqueta: fila.envio.etiqueta,
 		destinatarios: (fila.envio.destinatarios as string[]) ?? [],
 		asunto: fila.envio.asunto,
 		estado: fila.envio.estado,
@@ -127,6 +131,17 @@ export interface DatosEnvioEstadoCuenta {
 	 * por cada mail.
 	 */
 	verificarCredencial?: boolean;
+	/**
+	 * Destino concreto. Con etiqueta se mandan solo los mails de ese destino;
+	 * sin ella, todos los mails de cobranza del servicio.
+	 */
+	etiquetaId?: number | null;
+	/**
+	 * Limpia las exclusiones temporales al terminar. La cola lo apaga para los
+	 * destinos que no son el último del servicio: si no, el segundo mail
+	 * incluiría comprobantes que se habían excluido del envío.
+	 */
+	limpiarExclusiones?: boolean;
 }
 
 /**
@@ -162,9 +177,31 @@ export async function enviarEstadoCuenta(datos: DatosEnvioEstadoCuenta): Promise
 		);
 	}
 
-	const destinatarios = await emailsParaEnvio(datos.servicioId, 'COBRANZA');
+	let etiquetaNombre: string | null = null;
+	let destinatarios: string[];
+	if (datos.etiquetaId !== undefined && datos.etiquetaId !== null) {
+		const [etiqueta] = await db
+			.select({ id: serviciosEtiquetas.id, nombre: serviciosEtiquetas.nombre })
+			.from(serviciosEtiquetas)
+			.where(
+				and(
+					eq(serviciosEtiquetas.id, datos.etiquetaId),
+					eq(serviciosEtiquetas.servicioId, datos.servicioId)
+				)
+			)
+			.limit(1);
+		if (!etiqueta) throw new Error('La etiqueta de destino no pertenece al servicio');
+		etiquetaNombre = etiqueta.nombre;
+		destinatarios = await emailsParaEnvioEtiqueta(datos.servicioId, etiqueta.id, 'COBRANZA');
+	} else {
+		destinatarios = await emailsParaEnvio(datos.servicioId, 'COBRANZA');
+	}
 	if (destinatarios.length === 0) {
-		throw new Error('El servicio no tiene destinatarios de cobranza cargados');
+		throw new Error(
+			etiquetaNombre
+				? `La etiqueta ${etiquetaNombre} no tiene destinatarios de cobranza`
+				: 'El servicio no tiene destinatarios de cobranza cargados'
+		);
 	}
 
 	const documentos = await db
@@ -298,6 +335,7 @@ export async function enviarEstadoCuenta(datos: DatosEnvioEstadoCuenta): Promise
 			aliasId: datos.aliasId ?? null,
 			plantillaId: datos.plantillaId,
 			usuario: datos.usuario,
+			etiqueta: etiquetaNombre,
 			destinatarios,
 			asunto,
 			estado: 'ENVIANDO',
@@ -326,17 +364,20 @@ export async function enviarEstadoCuenta(datos: DatosEnvioEstadoCuenta): Promise
 			.set({ estado: 'ENVIADO', messageId, enviadoEn: new Date() })
 			.where(eq(enviosCobranza.id, envio.id));
 
-		// El envío ya salió: la exclusión temporal cumplió su función.
-		await db
-			.update(comprobantesCobranza)
-			.set({ excluidoEnvio: false, excluidoEnvioEn: null, excluidoEnvioPor: null })
-			.where(
-				and(
-					eq(comprobantesCobranza.periodoId, periodoDb.id),
-					eq(comprobantesCobranza.servicioId, datos.servicioId),
-					eq(comprobantesCobranza.excluidoEnvio, true)
-				)
-			);
+		// El envío ya salió: la exclusión temporal cumplió su función. Con
+		// varios destinos por servicio se limpia recién en el último mail.
+		if (datos.limpiarExclusiones !== false) {
+			await db
+				.update(comprobantesCobranza)
+				.set({ excluidoEnvio: false, excluidoEnvioEn: null, excluidoEnvioPor: null })
+				.where(
+					and(
+						eq(comprobantesCobranza.periodoId, periodoDb.id),
+						eq(comprobantesCobranza.servicioId, datos.servicioId),
+						eq(comprobantesCobranza.excluidoEnvio, true)
+					)
+				);
+		}
 
 		await db.insert(auditoriaCobranza).values({
 			servicioId: datos.servicioId,
