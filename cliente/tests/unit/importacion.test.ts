@@ -310,6 +310,37 @@ describe('plantilla de servicios', () => {
 		expect(filas[3]).toMatchObject({ numeracion: null, tipo: null });
 	});
 
+	it('lee los mails por destino y la etiqueta de la fila', async () => {
+		const libro = XLSX.utils.book_new();
+		const hoja = XLSX.utils.aoa_to_sheet([
+			[...ENCABEZADOS_SERVICIOS],
+			[
+				'SERVICIO UNO',
+				'123',
+				'RUT',
+				'VARIABLES',
+				'NORMAL',
+				'EMPRESA',
+				'TRANSFERENCIA',
+				'NORMAL',
+				'cob@x.com; pagos@x.com',
+				'fac@x.com',
+				'ambos@x.com',
+				'MELO'
+			]
+		]);
+		XLSX.utils.book_append_sheet(libro, hoja, HOJA_SERVICIOS_IMPORTAR);
+
+		const filas = await leerServiciosDesdeExcel(archivoDesdeLibro(libro));
+
+		expect(filas[0]).toMatchObject({
+			emails: 'cob@x.com; pagos@x.com',
+			emailsFacturacion: 'fac@x.com',
+			emailsCompartidos: 'ambos@x.com',
+			etiqueta: 'MELO'
+		});
+	});
+
 	it('cae a la primera hoja en archivos de una sola hoja', async () => {
 		const simple = XLSX.utils.book_new();
 		const hoja = XLSX.utils.aoa_to_sheet([

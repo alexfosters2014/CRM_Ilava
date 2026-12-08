@@ -41,6 +41,12 @@ export interface FilaServicio {
 	tipoGestionFacturacion?: string | null;
 	/** Mails de cobranza separados por `;`; opcional al crear el servicio. */
 	emails?: string | null;
+	/** Mails que solo reciben facturas. */
+	emailsFacturacion?: string | null;
+	/** Mails que reciben facturas y estados de cuenta. */
+	emailsCompartidos?: string | null;
+	/** Etiqueta de destino a la que pertenecen los mails de la fila. */
+	etiqueta?: string | null;
 }
 
 export interface FilaCobranza {
@@ -138,7 +144,11 @@ export const ENCABEZADOS_SERVICIOS = [
 	'Tipo de gestión',
 	'Tipo de cliente',
 	'Modalidad de cobranza',
-	'Gestión de facturación'
+	'Gestión de facturación',
+	'Mails de cobranza',
+	'Mails de facturación',
+	'Mails de facturación y cobranza',
+	'Etiqueta'
 ] as const;
 
 /** Valores admitidos para la numeración (vacío implica SIN_NUMERACION). */
@@ -167,7 +177,21 @@ const CAMPOS_SERVICIO: Record<string, keyof FilaServicio> = {
 	'grupo': 'grupo',
 	'gestion facturacion': 'tipoGestionFacturacion',
 	'gestion de facturacion': 'tipoGestionFacturacion',
-	'tipo gestion facturacion': 'tipoGestionFacturacion'
+	'tipo gestion facturacion': 'tipoGestionFacturacion',
+	'mails de cobranza': 'emails',
+	'mail de cobranza': 'emails',
+	'emails': 'emails',
+	'correos': 'emails',
+	'mails de facturacion': 'emailsFacturacion',
+	'mail de facturacion': 'emailsFacturacion',
+	'mails solo facturacion': 'emailsFacturacion',
+	'mails de facturacion y cobranza': 'emailsCompartidos',
+	'mails de facturacion y de cobranza': 'emailsCompartidos',
+	'mails compartidos': 'emailsCompartidos',
+	'mails de factura y cobranza': 'emailsCompartidos',
+	'etiqueta': 'etiqueta',
+	'etiqueta de envio': 'etiqueta',
+	'destino': 'etiqueta'
 };
 
 const CAMPOS_COBRANZA: Record<string, keyof FilaCobranza> = {
@@ -368,7 +392,11 @@ export async function leerServiciosDesdeExcel(archivo: File): Promise<FilaServic
 			tipoCliente: aTexto(fila.tipoCliente) || null,
 			modalidadCobranza: aTexto(fila.modalidadCobranza) || null,
 			grupo: aTexto(fila.grupo) || null,
-			tipoGestionFacturacion: aTexto(fila.tipoGestionFacturacion) || null
+			tipoGestionFacturacion: aTexto(fila.tipoGestionFacturacion) || null,
+			emails: aTexto(fila.emails) || null,
+			emailsFacturacion: aTexto(fila.emailsFacturacion) || null,
+			emailsCompartidos: aTexto(fila.emailsCompartidos) || null,
+			etiqueta: aTexto(fila.etiqueta) || null
 		});
 	}
 
@@ -409,7 +437,11 @@ export function construirLibroPlantillaServicios(
 		parametros.tipoGestion[0] ?? '',
 		parametros.tipoCliente[0] ?? '',
 		parametros.modalidadCobranza[0] ?? '',
-		parametros.gestionFacturacion[0] ?? ''
+		parametros.gestionFacturacion[0] ?? '',
+		'',
+		'',
+		'',
+		''
 	];
 
 	const datos: (string | number)[][] = [
@@ -424,6 +456,8 @@ export function construirLibroPlantillaServicios(
 		['Parámetros de la plantilla de servicios'],
 		['Usá estos valores en la hoja "Servicios a importar". La importación rechaza valores fuera de catálogo.'],
 		['Si el servicio no tiene RUT/CI, dejá vacíos "RUT / CI" y "Tipo numeración".'],
+		['Mails: separalos con ; y usá la columna del destino. Si un mail va en dos columnas, queda como facturación y cobranza.'],
+		['"Etiqueta" agrupa los mails de esa fila en un destino con nombre (ej. MELO). Vacía = General.'],
 		[],
 		['Catálogo', 'Valor'],
 		...filasParametros('GRUPO', parametros.grupo),
@@ -445,7 +479,11 @@ export function construirLibroPlantillaServicios(
 		{ wch: 18 },
 		{ wch: 18 },
 		{ wch: 24 },
-		{ wch: 22 }
+		{ wch: 22 },
+		{ wch: 34 },
+		{ wch: 34 },
+		{ wch: 38 },
+		{ wch: 16 }
 	];
 
 	const hojaParametros = XLSX.utils.aoa_to_sheet(parametrosFilas);

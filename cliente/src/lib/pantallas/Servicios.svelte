@@ -509,6 +509,10 @@
 	{#if resumen}
 		<p class="mensaje ok-mensaje" role="status">
 			Importación completada: {resumen.creados} {resumen.creados === 1 ? 'servicio creado' : 'servicios creados'} de {resumen.filas} filas.
+			{#if resumen.emails > 0}
+				· {resumen.emails} {resumen.emails === 1 ? 'mail' : 'mails'}
+				({resumen.emailsCobranza} cobranza · {resumen.emailsFacturacion} facturación · {resumen.emailsCompartidos} ambos)
+			{/if}
 			{#if resumen.duplicados.length > 0}
 				· {resumen.duplicados.length} {resumen.duplicados.length === 1 ? 'duplicado omitido' : 'duplicados omitidos'}
 			{/if}
