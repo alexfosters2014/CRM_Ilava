@@ -31,6 +31,7 @@ export interface FacturaListado {
 	grupoColorFondo: string;
 	grupoColorTexto: string;
 	plantillaId: number;
+	servicioId: number | null;
 	periodo: string;
 	contactoFacturacion: string;
 	nombreFantasia: string | null;
@@ -61,6 +62,9 @@ export interface FacturaListado {
 	detalleAuxiliar: string | null;
 	uteVencimiento: string | null;
 	informacionAdicional: string | null;
+	/** Etiqueta de destino que resuelve los mails del envío. */
+	etiquetaId: number | null;
+	etiquetaNombre: string | null;
 	lineas: LineaFactura[];
 }
 
@@ -125,6 +129,7 @@ export async function actualizarFactura(
 		detalleAuxiliar?: string | null;
 		uteVencimiento?: string | null;
 		informacionAdicional?: string | null;
+		etiquetaId?: number | null;
 	}
 ): Promise<void> {
 	const res = await fetch(`/api/facturas/${id}`, {

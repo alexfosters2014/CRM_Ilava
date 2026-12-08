@@ -31,6 +31,8 @@
 		opcionesMoneda: string[];
 		opcionesComprobante: string[];
 		opcionesPrecio: string[];
+		/** Etiquetas de destino propias del servicio (sin "General"). */
+		opcionesEtiqueta?: { id: number; nombre: string }[];
 		soloLectura?: boolean;
 		ocupado?: boolean;
 		error?: string | null;
@@ -69,6 +71,7 @@
 		opcionesMoneda,
 		opcionesComprobante,
 		opcionesPrecio,
+		opcionesEtiqueta = [],
 		soloLectura = false,
 		ocupado = false,
 		error = null,
@@ -275,6 +278,26 @@
 			<section class="bloque">
 				<h3>Datos de facturación</h3>
 				<div class="grilla">
+					{#if opcionesEtiqueta.length > 0}
+						<label class="campo">
+							<span>Destino del envío</span>
+							<select
+								value={documento.etiquetaId ?? ''}
+								disabled={soloLectura}
+								onchange={(evento) =>
+									onCabecera(
+										'etiquetaId',
+										evento.currentTarget.value ? Number(evento.currentTarget.value) : null
+									)}
+							>
+								<option value="">General (mails del servicio)</option>
+								{#each opcionesEtiqueta as etiqueta (etiqueta.id)}
+									<option value={etiqueta.id}>{etiqueta.nombre}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+
 					{#if mostrarFecha}
 						<label class="campo">
 							<span>Fecha</span>

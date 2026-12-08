@@ -38,6 +38,8 @@ export interface DocumentoEditable {
 	detalleAuxiliar: string | null;
 	uteVencimiento: string | null;
 	informacionAdicional: string | null;
+	/** Etiqueta de destino del envío; null = mails generales del servicio. */
+	etiquetaId: number | null;
 	lineas: LineaDocumento[];
 }
 
@@ -54,7 +56,8 @@ export type CampoDocumento =
 	| 'idCompra'
 	| 'detalleAuxiliar'
 	| 'uteVencimiento'
-	| 'informacionAdicional';
+	| 'informacionAdicional'
+	| 'etiquetaId';
 
 /** Cambios posibles sobre una línea. */
 export interface CambiosLineaDocumento {

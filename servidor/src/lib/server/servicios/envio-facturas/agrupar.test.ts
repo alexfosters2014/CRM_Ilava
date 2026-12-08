@@ -16,6 +16,7 @@ function servicio(overrides: Partial<ServicioEnvio> = {}): ServicioEnvio {
 		envioFactura: 'SIEMPRE',
 		mails: ['admin@polakof.com.uy', 'facturas@polakof.com.uy'],
 		mailsPorEtiqueta: new Map(),
+		mailsGenerales: [],
 		...overrides
 	};
 }
@@ -73,6 +74,35 @@ describe('destinoEfectivo', () => {
 		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: null }, servicio())).toEqual([
 			'admin@polakof.com.uy',
 			'facturas@polakof.com.uy'
+		]);
+	});
+
+	it('sin etiqueta usa los mails de General', () => {
+		const cristal = servicio({
+			mails: ['general@cristal.com', 'melo@cristal.com', 'rivera@cristal.com'],
+			mailsGenerales: ['general@cristal.com'],
+			mailsPorEtiqueta: new Map([
+				[7, ['melo@cristal.com']],
+				[8, ['rivera@cristal.com']]
+			])
+		});
+		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: null }, cristal)).toEqual([
+			'general@cristal.com'
+		]);
+	});
+
+	it('si General está vacío cae a la unión del servicio', () => {
+		const cristal = servicio({
+			mails: ['melo@cristal.com', 'rivera@cristal.com'],
+			mailsGenerales: [],
+			mailsPorEtiqueta: new Map([
+				[7, ['melo@cristal.com']],
+				[8, ['rivera@cristal.com']]
+			])
+		});
+		expect(destinoEfectivo({ correoEnvio: null, etiquetaId: null }, cristal)).toEqual([
+			'melo@cristal.com',
+			'rivera@cristal.com'
 		]);
 	});
 

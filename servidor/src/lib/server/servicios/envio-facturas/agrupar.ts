@@ -50,6 +50,8 @@ export interface ServicioEnvio {
 	mails: string[];
 	/** Mails por etiqueta: la etiqueta de la factura manda sobre la unión. */
 	mailsPorEtiqueta: Map<number, string[]>;
+	/** Mails de la etiqueta "General": el destino por omisión. */
+	mailsGenerales: string[];
 }
 
 export type EstadoInicialEnvio = 'PENDIENTE' | 'SIN_MAIL' | 'INCOMPLETO' | 'OMITIDO';
@@ -90,9 +92,9 @@ export function hashDestino(mails: string[]): string {
 
 /**
  * Destino efectivo: el correo propio de la factura (override de la plantilla),
- * si no los mails de su etiqueta, y si la etiqueta no tiene mails, la unión del
- * servicio. El fallback evita dejar un cliente sin factura por una etiqueta
- * vacía; el motivo del SIN_MAIL lo deja visible en la pantalla.
+ * si no los mails de su etiqueta y, si la factura no tiene etiqueta, los mails
+ * de la etiqueta "General". La unión del servicio queda como último recurso:
+ * evita dejar un cliente sin factura y el motivo del SIN_MAIL lo deja visible.
  */
 export function destinoEfectivo(
 	factura: Pick<FacturaEnvio, 'correoEnvio' | 'etiquetaId'>,
@@ -100,11 +102,12 @@ export function destinoEfectivo(
 ): string[] {
 	const propio = normalizarDestinos(factura.correoEnvio);
 	if (propio.length > 0) return propio;
-	if (factura.etiquetaId !== null && factura.etiquetaId !== undefined) {
-		const deEtiqueta = servicio.mailsPorEtiqueta.get(factura.etiquetaId) ?? [];
-		const normalizados = normalizarEmails(deEtiqueta);
-		if (normalizados.length > 0) return normalizados;
-	}
+	const deEtiqueta =
+		factura.etiquetaId !== null && factura.etiquetaId !== undefined
+			? (servicio.mailsPorEtiqueta.get(factura.etiquetaId) ?? [])
+			: servicio.mailsGenerales;
+	const normalizados = normalizarEmails(deEtiqueta);
+	if (normalizados.length > 0) return normalizados;
 	return normalizarEmails(servicio.mails);
 }
 

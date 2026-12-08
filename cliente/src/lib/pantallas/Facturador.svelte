@@ -15,6 +15,7 @@
 		guardarConfiguracionFacturacion,
 		guardarVariables,
 		listarCatalogos,
+		listarEtiquetasServicio,
 		listarFacturas,
 		listarVariables,
 		marcarFacturadas,
@@ -22,11 +23,13 @@
 		type Catalogos,
 		type ConteoDocumentos,
 		type EstadoFactura,
+		type EtiquetaServicio,
 		type FacturaListado,
 		type Variable
 	} from '#lib/servicios-datos-api/index.ts';
 	import { formatearFecha, hoyIso, parsearFecha } from '#lib/servicios/fechas.ts';
 	import { formatearNumero } from '#lib/servicios/numeros.ts';
+	import { etiquetasPropias, esEtiquetaGeneral } from '#lib/servicios/etiquetas.ts';
 	import { descargarPlanilla, nombreArchivo } from '#lib/servicios/multifacturacion.ts';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
@@ -105,6 +108,8 @@
 
 	// Modales
 	let modalFactura = $state<FacturaListado | null>(null);
+	/** Etiquetas del servicio de la factura abierta (para el selector del modal). */
+	let etiquetasFactura = $state<EtiquetaServicio[]>([]);
 	let archivosFactura = $state<FacturaListado | null>(null);
 	let conteosDocumentos = $state<Record<number, ConteoDocumentos>>({});
 	let modalEnviados = $state(false);
@@ -328,6 +333,31 @@
 	function abrirModal(factura: FacturaListado) {
 		modalFactura = factura;
 		motivo = factura.motivoPendiente ?? '';
+		if (factura.servicioId) {
+			void cargarEtiquetasFactura(factura.servicioId);
+		} else {
+			etiquetasFactura = [];
+		}
+	}
+
+	async function cargarEtiquetasFactura(servicioId: number) {
+		etiquetasFactura = [];
+		try {
+			etiquetasFactura = await listarEtiquetasServicio(servicioId);
+		} catch {
+			// La factura se puede editar igual: sin etiquetas se usa General.
+			etiquetasFactura = [];
+		}
+	}
+
+	function opcionesEtiquetaFactura() {
+		return etiquetasPropias(etiquetasFactura, modalFactura?.etiquetaId ?? null);
+	}
+
+	function nombreDestinoFactura(factura: FacturaListado): string | null {
+		if (!factura.etiquetaId || !factura.etiquetaNombre) return null;
+		if (esEtiquetaGeneral(factura.etiquetaNombre)) return null;
+		return factura.etiquetaNombre;
 	}
 
 	function cerrarModales() {
@@ -956,6 +986,7 @@
 			detalleAuxiliar: factura.detalleAuxiliar,
 			uteVencimiento: factura.uteVencimiento,
 			informacionAdicional: factura.informacionAdicional,
+			etiquetaId: nombreDestinoFactura(factura) ? factura.etiquetaId : null,
 			lineas: factura.lineas.map((linea) => ({
 				id: linea.id,
 				codigo: linea.codigo,
@@ -1026,6 +1057,9 @@
 					break;
 				case 'informacionAdicional':
 					cambios.informacionAdicional = textoOpcional(valor);
+					break;
+				case 'etiquetaId':
+					cambios.etiquetaId = typeof valor === 'number' ? valor : null;
 					break;
 			}
 
@@ -1433,6 +1467,12 @@
 											{factura.idCliente ?? 'Sin ID'}
 										</button>
 									{/if}
+									{#if nombreDestinoFactura(factura)}
+										<span
+											class="chip chip-destino"
+											title={`Destino del envío: ${nombreDestinoFactura(factura)}`}
+										>{nombreDestinoFactura(factura)}</span>
+									{/if}
 									<ChipAuxiliar
 										etiqueta="ID Compra"
 										valor={factura.idCompra}
@@ -1770,6 +1810,7 @@
 		opcionesMoneda={(catalogos?.monedas ?? []).map((moneda) => moneda.codigo)}
 		opcionesComprobante={(catalogos?.tiposComprobantes ?? []).map((comprobante) => comprobante.nombre)}
 		opcionesPrecio={preciosParaMoneda(documentoModal.moneda).map((precio) => precio.nombre)}
+		opcionesEtiqueta={opcionesEtiquetaFactura()}
 		soloLectura={vista !== 'facturador'}
 		{ocupado}
 		{error}
@@ -2085,6 +2126,7 @@
 	}
 	.chip:disabled { opacity: .75; cursor: default; }
 	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
+	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.meta { display: block; color: var(--texto-suave); font-size: .62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.comentario { color: var(--texto-suave); font-size: .68rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }

@@ -9,9 +9,11 @@ import {
 	lotesEnvioFacturacion,
 	servicios,
 	serviciosEmails,
+	serviciosEtiquetas,
 	type EstadoEnvioFactura,
 	type EstadoLoteEnvio
 } from '../base-datos/index.ts';
+import { claveEtiqueta } from '../servicios/etiquetas.ts';
 import type { FacturaEnvio, GrupoEnvio, ServicioEnvio } from '../servicios/envio-facturas/agrupar.ts';
 
 /**
@@ -107,6 +109,23 @@ export async function serviciosParaEnvio(ids: number[]): Promise<Map<number, Ser
 		)
 		.orderBy(asc(serviciosEmails.email));
 
+	// Etiquetas del servicio: la "General" es la que define el destino por
+	// omisión cuando la factura no eligió una etiqueta propia.
+	const etiquetas = await db
+		.select({
+			id: serviciosEtiquetas.id,
+			servicioId: serviciosEtiquetas.servicioId,
+			nombre: serviciosEtiquetas.nombre
+		})
+		.from(serviciosEtiquetas)
+		.where(inArray(serviciosEtiquetas.servicioId, ids));
+	const generalPorServicio = new Map<number, number>();
+	for (const etiqueta of etiquetas) {
+		if (claveEtiqueta(etiqueta.nombre) === claveEtiqueta('General')) {
+			generalPorServicio.set(etiqueta.servicioId, etiqueta.id);
+		}
+	}
+
 	for (const fila of filas) {
 		const delServicio = mails.filter((mail) => mail.servicioId === fila.id);
 		const porEtiqueta = new Map<number, string[]>();
@@ -115,12 +134,14 @@ export async function serviciosParaEnvio(ids: number[]): Promise<Map<number, Ser
 			lista.push(mail.email);
 			porEtiqueta.set(mail.etiquetaId, lista);
 		}
+		const generalId = generalPorServicio.get(fila.id);
 		mapa.set(fila.id, {
 			id: fila.id,
 			nombre: fila.nombre,
 			envioFactura: fila.envioFactura,
 			mails: delServicio.map((mail) => mail.email),
-			mailsPorEtiqueta: porEtiqueta
+			mailsPorEtiqueta: porEtiqueta,
+			mailsGenerales: generalId ? (porEtiqueta.get(generalId) ?? []) : []
 		});
 	}
 	return mapa;
