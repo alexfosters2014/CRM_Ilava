@@ -59,8 +59,10 @@ export interface EnvioVista {
 	intentos: number;
 	error: string | null;
 	errorTipo: string | null;
+	/** Hora del envío (null si todavía no salió). */
+	enviadoEn: string | null;
 	comprobantes: ComprobanteEnvioVista[];
-	adjuntos: { id: number; nombre: string; mime: string }[];
+	adjuntos: { id: number; nombre: string; mime: string; bytes: number }[];
 }
 
 export interface DetalleEnvio {
