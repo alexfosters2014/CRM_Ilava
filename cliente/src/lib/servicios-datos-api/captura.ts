@@ -234,3 +234,64 @@ export async function loteActivoCaptura(): Promise<LoteActivo | null> {
 	if (!res.ok) return null;
 	return res.json();
 }
+
+export type EstadoBandeja =
+	| 'PENDIENTE'
+	| 'EN_PROCESO'
+	| 'ERROR_CAPTURA'
+	| 'A_RESOLVER'
+	| 'LISTO_PARA_ENVIAR'
+	| 'ENVIO_EN_CURSO'
+	| 'CERRADO';
+
+export interface LoteBandeja {
+	emisionId: number;
+	cantidad: number;
+	via: string;
+	creadoEn: string;
+	captura: {
+		id: number;
+		estado: string;
+		total: number;
+		ok: number;
+		revisar: number;
+		pendientes: number;
+		error: string | null;
+		actualizadoEn: string | null;
+	} | null;
+	envio: {
+		id: number;
+		estado: string;
+		total: number;
+		enviados: number;
+		fallidos: number;
+		inciertos: number;
+		pendientes: number;
+		sinMail: number;
+		incompletos: number;
+		omitidos: number;
+	} | null;
+	errores: number;
+	estado: EstadoBandeja;
+}
+
+export interface BandejaCaptura {
+	lotes: LoteBandeja[];
+	conteos: Record<EstadoBandeja | 'TODOS', number>;
+}
+
+export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
+	const res = await fetch('/api/captura/bandeja', { cache: 'no-store' });
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo cargar la bandeja'));
+	return res.json();
+}
+
+/** Reintenta la captura de una emisión cuyo último lote quedó en ERROR. */
+export async function reintentarCaptura(emisionId: number): Promise<void> {
+	const res = await fetch(`/api/captura/emisiones/${emisionId}/reintentar`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: '{}'
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo reintentar la captura'));
+}

@@ -22,11 +22,13 @@
 	interface Props {
 		loteCapturaId: number;
 		emisionId: number;
+		/** Lote cerrado: se puede mirar todo, pero no ejecutar acciones. */
+		soloLectura?: boolean;
 		/** Vuelve al paso 1 para resolver un comprobante bloqueado. */
 		onIrAProceso?: () => void;
 	}
 
-	let { loteCapturaId, emisionId, onIrAProceso }: Props = $props();
+	let { loteCapturaId, emisionId, soloLectura = false, onIrAProceso }: Props = $props();
 
 	let detalle = $state<DetalleEnvio | null>(null);
 	let cargando = $state(true);
@@ -570,17 +572,19 @@
 		<div class="asunto-linea">
 			<span class="rotulo">Asunto</span>
 			<strong class:sin={!asunto}>{asunto || 'Sin confeccionar'}</strong>
-			<button type="button" class="btn mini" onclick={abrirCompositor} disabled={bloqueado}>
-				{@html iconos.correo}
-				<span>Editar plantilla</span>
-			</button>
+			{#if !soloLectura}
+				<button type="button" class="btn mini" onclick={abrirCompositor} disabled={bloqueado}>
+					{@html iconos.correo}
+					<span>Editar plantilla</span>
+				</button>
+			{/if}
 		</div>
 		<label class="envio-remitente">
 			<span>Enviar desde</span>
 			{#if identidades.length > 0}
 				<select
 					value={remitenteKey}
-					disabled={bloqueado}
+					disabled={bloqueado || soloLectura}
 					onchange={(evento) => cambiarRemitente(evento.currentTarget.value)}
 				>
 					{#each identidades as identidad (claveIdentidad(identidad))}
@@ -620,7 +624,8 @@
 								<input
 									type="checkbox"
 									checked={grupo.estado !== 'OMITIDO'}
-									disabled={bloqueado ||
+									disabled={soloLectura ||
+										bloqueado ||
 										!grupo.incluible ||
 										grupo.estado === 'SIN_MAIL' ||
 										grupo.estado === 'INCOMPLETO'}
@@ -697,15 +702,16 @@
 								{/if}
 							</td>
 							<td class="acciones-fila">
-								{#if grupo.estado === 'SIN_MAIL' || grupo.estado === 'INCOMPLETO'}
+								{#if !soloLectura && (grupo.estado === 'SIN_MAIL' || grupo.estado === 'INCOMPLETO')}
 									{#if onIrAProceso}
 										<button type="button" class="btn-accion" onclick={onIrAProceso}>
 											← Ir a resolver
 										</button>
 									{/if}
-								{:else if grupo.estado === 'ENVIADO' ||
-									grupo.estado === 'FALLIDO' ||
-									grupo.estado === 'INCIERTO'}
+								{:else if !soloLectura &&
+									(grupo.estado === 'ENVIADO' ||
+										grupo.estado === 'FALLIDO' ||
+										grupo.estado === 'INCIERTO')}
 									<button
 										type="button"
 										class="btn-accion"
@@ -759,25 +765,27 @@
 
 										<footer class="mail-pie">
 											<div class="pie-izq">
-												{#if grupo.destinatariosOverride && !bloqueado}
-													<button
-														type="button"
-														class="link"
-														onclick={() => volverAlDestino(grupo)}
-														disabled={trabajando}
-													>
-														Volver al destino heredado
-													</button>
-												{/if}
-												{#if (grupo.asunto || grupo.mensaje) && !bloqueado}
-													<button
-														type="button"
-														class="link"
-														onclick={() => volverAlGlobal(grupo)}
-														disabled={trabajando}
-													>
-														Volver a asunto y mensaje globales
-													</button>
+												{#if !soloLectura}
+													{#if grupo.destinatariosOverride && !bloqueado}
+														<button
+															type="button"
+															class="link"
+															onclick={() => volverAlDestino(grupo)}
+															disabled={trabajando}
+														>
+															Volver al destino heredado
+														</button>
+													{/if}
+													{#if (grupo.asunto || grupo.mensaje) && !bloqueado}
+														<button
+															type="button"
+															class="link"
+															onclick={() => volverAlGlobal(grupo)}
+															disabled={trabajando}
+														>
+															Volver a asunto y mensaje globales
+														</button>
+													{/if}
 												{/if}
 											</div>
 											<div class="pie-der">
@@ -797,7 +805,7 @@
 													>
 														Guardar cambios
 													</button>
-												{:else}
+												{:else if !soloLectura}
 													<button
 														type="button"
 														class="btn-mini primario"
@@ -832,47 +840,49 @@
 					← Volver al proceso
 				</button>
 			{/if}
-			{#if cargando}
-				<span class="cargando">Cargando…</span>
-			{:else if !lote}
-				<button
-					type="button"
-					class="btn"
-					onclick={preparar}
-					disabled={trabajando || identidades.length === 0}
-				>
-					{trabajando ? 'Preparando…' : 'Preparar envíos'}
-				</button>
-			{:else if lote.estado === 'BORRADOR'}
-				<button
-					type="button"
-					class="btn sec"
-					onclick={rehacerBorrador}
-					disabled={trabajando || identidades.length === 0}
-					title="Volver a leer los mails y destinos de los servicios"
-				>
-					Rehacer borrador
-				</button>
-				<button
-					type="button"
-					class="btn"
-					onclick={enviar}
-					disabled={trabajando || contadores.pendientes === 0}
-				>
-					{@html iconos.enviar}
-					Enviar {contadores.pendientes}
-					{contadores.pendientes === 1 ? 'envío' : 'envíos'}
-				</button>
-			{:else if lote.estado === 'CERRADO' && contadores.fallidos > 0}
-				<button type="button" class="btn" onclick={reintentarFallidos} disabled={trabajando}>
-					Reintentar {contadores.fallidos} fallido(s)
-				</button>
-			{:else if lote.estado === 'CERRADO' && contadores.inciertos > 0}
-				<span class="aviso-incierto">
-					Hay {contadores.inciertos} envío(s) incierto(s): revisalos antes de reenviar.
-				</span>
-			{:else if enCurso}
-				<span class="cargando">La cola está enviando…</span>
+			{#if !soloLectura}
+				{#if cargando}
+					<span class="cargando">Cargando…</span>
+				{:else if !lote}
+					<button
+						type="button"
+						class="btn"
+						onclick={preparar}
+						disabled={trabajando || identidades.length === 0}
+					>
+						{trabajando ? 'Preparando…' : 'Preparar envíos'}
+					</button>
+				{:else if lote.estado === 'BORRADOR'}
+					<button
+						type="button"
+						class="btn sec"
+						onclick={rehacerBorrador}
+						disabled={trabajando || identidades.length === 0}
+						title="Volver a leer los mails y destinos de los servicios"
+					>
+						Rehacer borrador
+					</button>
+					<button
+						type="button"
+						class="btn"
+						onclick={enviar}
+						disabled={trabajando || contadores.pendientes === 0}
+					>
+						{@html iconos.enviar}
+						Enviar {contadores.pendientes}
+						{contadores.pendientes === 1 ? 'envío' : 'envíos'}
+					</button>
+				{:else if lote.estado === 'CERRADO' && contadores.fallidos > 0}
+					<button type="button" class="btn" onclick={reintentarFallidos} disabled={trabajando}>
+						Reintentar {contadores.fallidos} fallido(s)
+					</button>
+				{:else if lote.estado === 'CERRADO' && contadores.inciertos > 0}
+					<span class="aviso-incierto">
+						Hay {contadores.inciertos} envío(s) incierto(s): revisalos antes de reenviar.
+					</span>
+				{:else if enCurso}
+					<span class="cargando">La cola está enviando…</span>
+				{/if}
 			{/if}
 		</div>
 	</footer>
@@ -894,18 +904,20 @@
 						<p>Falta el PDF de algún comprobante. Resolvelo en la captura y reencolá.</p>
 					{/if}
 					<div class="tarjeta-acciones">
-						<button type="button" class="btn-mini" onclick={() => editar(grupo)}>
-							Editar mail
-						</button>
-						{#if grupo.estado === 'INCOMPLETO'}
-							<button
-								type="button"
-								class="btn-mini"
-								onclick={() => reintentar(grupo)}
-								disabled={trabajando}
-							>
-								Reencolar
+						{#if !soloLectura}
+							<button type="button" class="btn-mini" onclick={() => editar(grupo)}>
+								Editar mail
 							</button>
+							{#if grupo.estado === 'INCOMPLETO'}
+								<button
+									type="button"
+									class="btn-mini"
+									onclick={() => reintentar(grupo)}
+									disabled={trabajando}
+								>
+									Reencolar
+								</button>
+							{/if}
 						{/if}
 					</div>
 				</div>

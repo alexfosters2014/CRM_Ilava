@@ -11,18 +11,23 @@ export {
 	crearLoteCaptura,
 	iniciarLoteCaptura,
 	intercambiarNumeracion,
+	listarBandejaCaptura,
 	listarColaCaptura,
 	listarFacturasEmision,
 	loteActivoCaptura,
-	obtenerLoteCaptura
+	obtenerLoteCaptura,
+	reintentarCaptura
 } from './captura.ts';
 export type {
+	BandejaCaptura,
 	ContextoLote,
 	DetalleLote,
+	EstadoBandeja,
 	FacturaEmisionResumen,
 	FacturaLoteVista,
 	FilaCaptura,
 	LoteActivo,
+	LoteBandeja,
 	LoteCola
 } from './captura.ts';
 
