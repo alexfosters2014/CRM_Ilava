@@ -22,9 +22,11 @@
 	interface Props {
 		loteCapturaId: number;
 		emisionId: number;
+		/** Vuelve al paso 1 para resolver un comprobante bloqueado. */
+		onIrAProceso?: () => void;
 	}
 
-	let { loteCapturaId, emisionId }: Props = $props();
+	let { loteCapturaId, emisionId, onIrAProceso }: Props = $props();
 
 	let detalle = $state<DetalleEnvio | null>(null);
 	let cargando = $state(true);
@@ -113,6 +115,67 @@
 	const pendientesDeResolver = $derived(
 		grupos.filter((grupo) => grupo.estado === 'SIN_MAIL' || grupo.estado === 'INCOMPLETO')
 	);
+	const bloqueados = $derived(contadores.sinMail + contadores.incompletos);
+	const seleccionados = $derived(
+		grupos.filter(
+			(grupo) =>
+				grupo.estado !== 'OMITIDO' &&
+				grupo.incluible &&
+				grupo.estado !== 'SIN_MAIL' &&
+				grupo.estado !== 'INCOMPLETO'
+		).length
+	);
+
+	/** Etiquetas del mockup para el estado del envío. */
+	function etiquetaEnvio(grupo: EnvioVista): string {
+		switch (grupo.estado) {
+			case 'PENDIENTE':
+			case 'CONFECCIONANDO':
+				return 'Listo para enviar';
+			case 'ENVIANDO':
+				return 'Enviando…';
+			case 'ENVIADO': {
+				const hora = grupo.enviadoEn
+					? new Date(grupo.enviadoEn).toLocaleTimeString('es-UY', {
+							hour: '2-digit',
+							minute: '2-digit'
+						})
+					: '';
+				return hora ? `Enviado ${hora}` : 'Enviado';
+			}
+			case 'FALLIDO':
+				return 'Fallido';
+			case 'INCIERTO':
+				return 'Incierto';
+			case 'SIN_MAIL':
+				return 'Sin mail';
+			case 'INCOMPLETO':
+				return 'Falta PDF';
+			case 'OMITIDO':
+				return 'Omitido';
+		}
+	}
+
+	function claseEnvio(grupo: EnvioVista): string {
+		switch (grupo.estado) {
+			case 'ENVIADO':
+				return 'ok';
+			case 'PENDIENTE':
+			case 'CONFECCIONANDO':
+				return 'listo';
+			case 'ENVIANDO':
+				return 'corriendo';
+			case 'FALLIDO':
+			case 'INCIERTO':
+				return 'error';
+			case 'SIN_MAIL':
+			case 'INCOMPLETO':
+				return 'alerta';
+			default:
+				return 'neutro';
+		}
+	}
+
 	const noSeEnvian = $derived(grupos.filter((grupo) => !grupo.incluible));
 	const divididos = $derived.by(() => {
 		const porServicio = new Map<number, number>();
@@ -452,11 +515,12 @@
 		<p class="aviso ok">{aviso}</p>
 	{/if}
 
-	<div class="mail-global" class:bloqueado>
-		<header class="mail-global-cab">
+	<header class="envio-cab">
+		<div class="envio-identidad">
+			<span class="envio-icono">{@html iconos.correo}</span>
 			<div>
-				<span class="mail-global-titulo">
-					<span class="rotulo">Mail global</span>
+				<div class="envio-titulo">
+					<h3>Envío masivo</h3>
 					{#if lote}
 						<span class="estado-lote {lote.estado.toLowerCase()}">
 							{lote.estado === 'BORRADOR'
@@ -466,19 +530,52 @@
 									: 'Terminado'}
 						</span>
 					{/if}
-				</span>
-				<p class="nota">
-					Un mail por servicio y destino. Cada fila puede sobrescribir asunto, mensaje y
-					destinatarios.
+				</div>
+				<p class="envio-meta">
+					Remitente: <b>{identidadSeleccionada()?.email ?? 'sin cuenta SMTP'}</b> · Adjunta PDF
+					automático
 				</p>
 			</div>
-			<button type="button" class="btn sec" onclick={abrirCompositor} disabled={bloqueado}>
-				{@html iconos.correo}
-				<span>Confeccionar mail global</span>
-			</button>
-		</header>
+		</div>
+		<div class="envio-contadores" aria-label="Resumen del envío">
+			<span class="contador listo"><b>{contadores.pendientes}</b> listos</span>
+			<span class="contador enviado"><b>{contadores.enviados}</b> enviados</span>
+			{#if contadores.fallidos > 0}
+				<span class="contador fallido"><b>{contadores.fallidos}</b> fallidos</span>
+			{/if}
+			{#if bloqueados > 0}
+				<span class="contador bloqueado"><b>{bloqueados}</b> bloqueados</span>
+			{/if}
+		</div>
+	</header>
 
-		<label class="remitente">
+	{#if grupos.length > 0}
+		{@const porcentaje = Math.round((contadores.enviados / grupos.length) * 100)}
+		<div class="envio-progreso">
+			<div
+				class="progreso"
+				role="progressbar"
+				aria-label="Avance del envío"
+				aria-valuemin="0"
+				aria-valuemax={grupos.length}
+				aria-valuenow={contadores.enviados}
+			>
+				<span style={`width: ${porcentaje}%`}></span>
+			</div>
+			<span class="progreso-texto">{contadores.enviados}/{grupos.length} enviados · {porcentaje}%</span>
+		</div>
+	{/if}
+
+	<div class="envio-asunto">
+		<div class="asunto-linea">
+			<span class="rotulo">Asunto</span>
+			<strong class:sin={!asunto}>{asunto || 'Sin confeccionar'}</strong>
+			<button type="button" class="btn mini" onclick={abrirCompositor} disabled={bloqueado}>
+				{@html iconos.correo}
+				<span>Editar plantilla</span>
+			</button>
+		</div>
+		<label class="envio-remitente">
 			<span>Enviar desde</span>
 			{#if identidades.length > 0}
 				<select
@@ -496,95 +593,11 @@
 					Las respuestas vuelven a {identidadSeleccionada()?.cuentaEmail ?? 'la casilla de envío'}.
 				</small>
 			{:else}
-				<p class="nota">No hay cuentas SMTP activas. Configuralas en Configuración → Correo.</p>
+				<small class="nota-remitente">
+					No hay cuentas SMTP activas. Configuralas en Configuración → Correo.
+				</small>
 			{/if}
 		</label>
-
-		<div class="mail-global-datos">
-			<div>
-				<span class="rotulo">Asunto</span>
-				<p class:sin={!asunto}>{asunto || 'Sin confeccionar'}</p>
-			</div>
-			<div>
-				<span class="rotulo">Mensaje</span>
-				{#if mensaje}
-					<pre>{mensaje}</pre>
-				{:else}
-					<p class="sin">Sin confeccionar</p>
-				{/if}
-			</div>
-		</div>
-
-		{#if !lote}
-			<p class="nota">
-				Si dejás asunto o mensaje vacíos al preparar, se usan los configurados en
-				Configuración → Facturación.
-			</p>
-		{/if}
-	</div>
-
-	<div class="resumen">
-		<div class="contadores">
-			<span class="cont ok">Enviados <b>{contadores.enviados}</b></span>
-			<span class="cont bad">Fallidos <b>{contadores.fallidos}</b></span>
-			{#if contadores.inciertos > 0}
-				<span class="cont warn">Inciertos <b>{contadores.inciertos}</b></span>
-			{/if}
-			<span class="cont">Pendientes <b>{contadores.pendientes}</b></span>
-			{#if contadores.sinMail > 0}
-				<span class="cont warn">Sin mail <b>{contadores.sinMail}</b></span>
-			{/if}
-			{#if contadores.incompletos > 0}
-				<span class="cont warn">Incompletos <b>{contadores.incompletos}</b></span>
-			{/if}
-			{#if contadores.omitidos > 0}
-				<span class="cont">Omitidos <b>{contadores.omitidos}</b></span>
-			{/if}
-		</div>
-
-		<div class="acciones">
-			{#if cargando}
-				<span class="cargando">Cargando…</span>
-			{:else if !lote}
-				<button
-					type="button"
-					class="btn"
-					onclick={preparar}
-					disabled={trabajando || identidades.length === 0}
-				>
-					{trabajando ? 'Preparando…' : 'Preparar envíos'}
-				</button>
-			{:else if lote.estado === 'BORRADOR'}
-				<button
-					type="button"
-					class="btn sec"
-					onclick={rehacerBorrador}
-					disabled={trabajando || identidades.length === 0}
-					title="Volver a leer los mails y destinos de los servicios"
-				>
-					Rehacer borrador
-				</button>
-				<button
-					type="button"
-					class="btn"
-					onclick={enviar}
-					disabled={trabajando || contadores.pendientes === 0}
-				>
-					Enviar {contadores.pendientes}
-					{contadores.pendientes === 1 ? 'envío' : 'envíos'}
-				</button>
-			{:else if lote.estado === 'CERRADO' && contadores.fallidos > 0}
-				<button type="button" class="btn" onclick={reintentarFallidos} disabled={trabajando}>
-					Reintentar {contadores.fallidos} fallido(s)
-				</button>
-			{:else if lote.estado === 'CERRADO' && contadores.inciertos > 0}
-				<span class="aviso-incierto">
-					Hay {contadores.inciertos} envío(s) incierto(s): revisalos antes de reenviar.
-				</span>
-			{:else if enCurso}
-				<span class="cargando">La cola está enviando…</span>
-			{/if}
-		</div>
 	</div>
 
 	{#if grupos.length > 0}
@@ -594,11 +607,10 @@
 					<tr>
 						<th class="centro" title="Incluir en este envío">✓</th>
 						<th>Cliente</th>
-						<th>Comp.</th>
-						<th>Mail</th>
-						<th>Asunto/Mensaje</th>
-						<th>Estado</th>
-						<th></th>
+						<th>Destinatario</th>
+						<th>Comprobante / PDF</th>
+						<th>Estado del envío</th>
+						<th>Acción</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -620,6 +632,10 @@
 							<td>
 								<div class="cliente">
 									<b>{grupo.servicio}</b>
+									<small class="cliente-meta">
+										{grupo.comprobantes.length}
+										{grupo.comprobantes.length === 1 ? 'comprobante' : 'comprobantes'}
+									</small>
 									<div class="chips-fila">
 										{#if grupo.etiqueta}
 											<span class="tag etiqueta">{grupo.etiqueta}</span>
@@ -628,16 +644,6 @@
 											<span class="tag aviso">Envío dividido</span>
 										{/if}
 									</div>
-								</div>
-							</td>
-							<td>
-								<div class="comprobantes">
-									{#each grupo.comprobantes.slice(0, 3) as comprobante (comprobante.id)}
-										<span class="comp">{comprobante.serie}-{comprobante.numero}</span>
-									{/each}
-									{#if grupo.comprobantes.length > 3}
-										<span class="comp mas">+{grupo.comprobantes.length - 3}</span>
-									{/if}
 								</div>
 							</td>
 							<td>
@@ -663,42 +669,65 @@
 								</span>
 							</td>
 							<td>
-								<div class="texto" title={grupo.asunto ?? valores(grupo).asunto}>
-									{grupo.asunto ??
-										(grupo.mensaje !== null ? 'Mensaje propio' : 'Asunto y mensaje globales')}
+								<div class="comprobantes">
+									{#each grupo.comprobantes.slice(0, 2) as comprobante (comprobante.id)}
+										<span class="comp">{comprobante.serie}-{comprobante.numero}</span>
+									{/each}
+									{#if grupo.comprobantes.length > 2}
+										<span class="comp mas">+{grupo.comprobantes.length - 2}</span>
+									{/if}
 								</div>
-								<span class="mini {grupo.asunto || grupo.mensaje ? 'editado' : 'global'}">
-									{grupo.asunto || grupo.mensaje ? 'Editado' : 'Global'}
-								</span>
+								{#if grupo.adjuntos.length > 0}
+									<span
+										class="pdf-chip"
+										title={grupo.adjuntos.map((adjunto) => adjunto.nombre).join('\n')}
+									>
+										{@html iconos.clip}
+										{grupo.adjuntos[0].nombre} ·
+										{Math.max(1, Math.round(grupo.adjuntos[0].bytes / 1024))} KB
+									</span>
+								{:else}
+									<span class="pdf-chip sin-pdf">Sin PDF generado</span>
+								{/if}
 							</td>
 							<td>
-								<span class="estado {grupo.estado.toLowerCase()}">
-									{ETIQUETAS[grupo.estado]}
-								</span>
+								<span class="estado-envio {claseEnvio(grupo)}">{etiquetaEnvio(grupo)}</span>
 								{#if grupo.error}
 									<div class="detalle-error">{grupo.error}</div>
 								{/if}
 							</td>
 							<td class="acciones-fila">
-								{#if grupo.estado === 'FALLIDO' || grupo.estado === 'INCIERTO'}
+								{#if grupo.estado === 'SIN_MAIL' || grupo.estado === 'INCOMPLETO'}
+									{#if onIrAProceso}
+										<button type="button" class="btn-accion" onclick={onIrAProceso}>
+											← Ir a resolver
+										</button>
+									{/if}
+								{:else if grupo.estado === 'ENVIADO' ||
+									grupo.estado === 'FALLIDO' ||
+									grupo.estado === 'INCIERTO'}
 									<button
 										type="button"
-										class="link"
+										class="btn-accion"
 										onclick={() => reintentar(grupo)}
 										disabled={trabajando}
 									>
-										Reintentar
+										Reenviar
 									</button>
 								{/if}
-								<button type="button" class="btn-mini" onclick={() => abrir(grupo)}>
-									{abierto === grupo.id ? 'Ocultar' : 'Ver/Editar'}
+								<button
+									type="button"
+									class="btn-accion ver"
+									onclick={() => abrir(grupo)}
+								>
+									{abierto === grupo.id ? 'Ocultar' : 'Vista previa'}
 								</button>
 							</td>
 						</tr>
 
 						{#if abierto === grupo.id}
 							<tr class="detalle">
-								<td colspan="7">
+								<td colspan="6">
 									<div class="mail">
 										{#if editando === grupo.id}
 											<div class="mail-cab">
@@ -791,6 +820,62 @@
 	{:else if !cargando}
 		<p class="vacio">Todavía no hay envíos preparados para la emisión E-{emisionId}.</p>
 	{/if}
+
+	<footer class="envio-pie">
+		<span class="pie-info">
+			<b>{seleccionados}</b> {seleccionados === 1 ? 'seleccionado' : 'seleccionados'} ·
+			Envío masivo vía {identidadSeleccionada()?.cuentaEmail ?? 'sin cuenta SMTP'}
+		</span>
+		<div class="pie-acciones">
+			{#if onIrAProceso}
+				<button type="button" class="btn sec" onclick={onIrAProceso}>
+					← Volver al proceso
+				</button>
+			{/if}
+			{#if cargando}
+				<span class="cargando">Cargando…</span>
+			{:else if !lote}
+				<button
+					type="button"
+					class="btn"
+					onclick={preparar}
+					disabled={trabajando || identidades.length === 0}
+				>
+					{trabajando ? 'Preparando…' : 'Preparar envíos'}
+				</button>
+			{:else if lote.estado === 'BORRADOR'}
+				<button
+					type="button"
+					class="btn sec"
+					onclick={rehacerBorrador}
+					disabled={trabajando || identidades.length === 0}
+					title="Volver a leer los mails y destinos de los servicios"
+				>
+					Rehacer borrador
+				</button>
+				<button
+					type="button"
+					class="btn"
+					onclick={enviar}
+					disabled={trabajando || contadores.pendientes === 0}
+				>
+					{@html iconos.enviar}
+					Enviar {contadores.pendientes}
+					{contadores.pendientes === 1 ? 'envío' : 'envíos'}
+				</button>
+			{:else if lote.estado === 'CERRADO' && contadores.fallidos > 0}
+				<button type="button" class="btn" onclick={reintentarFallidos} disabled={trabajando}>
+					Reintentar {contadores.fallidos} fallido(s)
+				</button>
+			{:else if lote.estado === 'CERRADO' && contadores.inciertos > 0}
+				<span class="aviso-incierto">
+					Hay {contadores.inciertos} envío(s) incierto(s): revisalos antes de reenviar.
+				</span>
+			{:else if enCurso}
+				<span class="cargando">La cola está enviando…</span>
+			{/if}
+		</div>
+	</footer>
 
 	{#if pendientesDeResolver.length > 0}
 		<div class="bloque">
@@ -960,58 +1045,12 @@
 		text-transform: uppercase;
 		color: var(--texto-suave);
 	}
-	.remitente {
-		display: grid;
-		gap: 0.25rem;
-	}
-	.remitente span,
 	.compositor span {
 		font-size: 0.65rem;
 		font-weight: 800;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
 		color: var(--texto-suave);
-	}
-	.remitente select {
-		width: 100%;
-		border: 1px solid var(--borde);
-		border-radius: 0.45rem;
-		padding: 0.5rem 0.6rem;
-		font: inherit;
-		font-size: 0.82rem;
-		background: var(--superficie);
-		color: var(--texto);
-	}
-	.remitente select:focus {
-		outline: none;
-		border-color: var(--primario-borde);
-		box-shadow: 0 0 0 3px var(--primario-tenue);
-	}
-	.mail-global-datos {
-		display: grid;
-		gap: 0.5rem;
-		border-top: 1px solid var(--borde-suave);
-		padding-top: 0.55rem;
-	}
-	.mail-global-datos > div {
-		display: grid;
-		gap: 0.15rem;
-	}
-	.mail-global-datos p,
-	.mail-global-datos pre {
-		margin: 0;
-		font-size: 0.82rem;
-		line-height: 1.45;
-		color: var(--texto);
-		white-space: pre-wrap;
-		word-break: break-word;
-	}
-	.mail-global-datos pre {
-		font-family: inherit;
-	}
-	.mail-global-datos .sin {
-		color: var(--texto-suave);
-		font-style: italic;
 	}
 	.compositor {
 		display: grid;
@@ -1061,38 +1100,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		flex-wrap: wrap;
-	}
-	.contadores {
-		display: flex;
-		gap: 0.35rem;
-		flex-wrap: wrap;
-	}
-	.cont {
-		font-size: 0.72rem;
-		font-weight: 600;
-		color: var(--texto-suave);
-		background: var(--superficie-suave);
-		border-radius: 0.4rem;
-		padding: 0.2rem 0.5rem;
-	}
-	.cont b {
-		color: var(--texto);
-	}
-	.cont.ok b {
-		color: var(--exito-texto);
-	}
-	.cont.bad b {
-		color: var(--peligro-texto);
-	}
-	.cont.warn b {
-		color: var(--alerta-texto);
-	}
-	.acciones {
-		margin-left: auto;
-		display: flex;
-		gap: 0.45rem;
-		align-items: center;
 		flex-wrap: wrap;
 	}
 	.btn {
@@ -1475,5 +1482,314 @@
 		margin: 0;
 		font-size: 0.78rem;
 		color: var(--texto-suave);
+	}
+	/* Rediseño envío masivo (mockup) */
+	.envio-cab {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	.envio-identidad {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-width: 0;
+	}
+	.envio-icono {
+		display: grid;
+		place-items: center;
+		width: 2.7rem;
+		height: 2.7rem;
+		border-radius: 0.75rem;
+		border: 1px solid var(--primario-borde);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+		font-size: 1.2rem;
+		flex: 0 0 auto;
+	}
+	.envio-titulo {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		flex-wrap: wrap;
+	}
+	.envio-titulo h3 {
+		margin: 0;
+		font-size: 1.02rem;
+	}
+	.envio-meta {
+		margin: 0.1rem 0 0;
+		color: var(--texto-suave);
+		font-size: 0.72rem;
+	}
+	.envio-meta b {
+		color: var(--texto);
+		font-weight: 700;
+	}
+	.envio-contadores {
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+	.envio-contadores .contador {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.3rem 0.65rem;
+		border: 1px solid var(--borde);
+		border-radius: 999px;
+		background: var(--superficie-alta);
+		color: var(--texto-suave);
+		font-size: 0.64rem;
+		font-weight: 700;
+	}
+	.envio-contadores .contador b {
+		color: var(--texto);
+	}
+	.envio-contadores .contador.listo {
+		border-color: var(--info-borde);
+		background: var(--info-tenue);
+		color: var(--info-texto);
+	}
+	.envio-contadores .contador.enviado {
+		border-color: var(--exito-borde);
+		background: var(--exito-tenue);
+		color: var(--exito-texto);
+	}
+	.envio-contadores .contador.fallido {
+		border-color: var(--peligro-borde);
+		background: var(--peligro-tenue);
+		color: var(--peligro-texto);
+	}
+	.envio-contadores .contador.bloqueado {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+	}
+	.envio-progreso {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+	}
+	.envio-progreso .progreso {
+		flex: 1;
+		height: 0.4rem;
+		border-radius: 999px;
+		background: var(--superficie-suave);
+		overflow: hidden;
+	}
+	.envio-progreso .progreso span {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: var(--exito);
+		transition: width 400ms ease;
+	}
+	.envio-progreso .progreso-texto {
+		color: var(--texto-suave);
+		font-size: 0.64rem;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	.envio-asunto {
+		display: grid;
+		gap: 0.5rem;
+		padding: 0.6rem 0.75rem;
+		border: 1px solid var(--borde-suave);
+		border-radius: 0.6rem;
+		background: var(--superficie);
+	}
+	.asunto-linea {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		flex-wrap: wrap;
+	}
+	.asunto-linea strong {
+		flex: 1;
+		min-width: 8rem;
+		font-size: 0.74rem;
+		color: var(--texto);
+	}
+	.asunto-linea strong.sin {
+		color: var(--texto-suave);
+		font-weight: 600;
+	}
+	.btn.mini {
+		padding: 0.3rem 0.55rem;
+		font-size: 0.64rem;
+	}
+	.envio-remitente {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		flex-wrap: wrap;
+		font-size: 0.66rem;
+		color: var(--texto-suave);
+	}
+	.envio-remitente select {
+		max-width: 32rem;
+		padding: 0.35rem 0.45rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.45rem;
+		background: var(--superficie-alta);
+		color: var(--texto);
+		font: inherit;
+		font-size: 0.66rem;
+	}
+	.envio-remitente .nota-remitente {
+		color: var(--texto-suave);
+		font-size: 0.6rem;
+	}
+	.tabla-wrap table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	.tabla-wrap th {
+		font-size: 0.58rem;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+		color: var(--texto-suave);
+		text-align: left;
+		padding: 0.55rem 0.6rem;
+		border-bottom: 1px solid var(--borde);
+		background: var(--superficie-alta);
+	}
+	.tabla-wrap td {
+		padding: 0.55rem 0.6rem;
+		border-bottom: 1px solid var(--borde-suave);
+		vertical-align: middle;
+		font-size: 0.72rem;
+	}
+	.tabla-wrap th.centro,
+	.tabla-wrap td.centro {
+		text-align: center;
+	}
+	.cliente-meta {
+		display: block;
+		color: var(--texto-suave);
+		font-size: 0.6rem;
+	}
+	.pdf-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		margin-top: 0.2rem;
+		max-width: 15rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		padding: 0.12rem 0.4rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.35rem;
+		background: var(--superficie-alta);
+		color: var(--texto-suave);
+		font-size: 0.58rem;
+		font-weight: 700;
+	}
+	.pdf-chip.sin-pdf {
+		opacity: 0.7;
+	}
+	.estado-envio {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.24rem 0.55rem;
+		border: 1px solid var(--borde);
+		border-radius: 999px;
+		font-size: 0.62rem;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	.estado-envio::before {
+		content: '';
+		width: 0.38rem;
+		height: 0.38rem;
+		border-radius: 50%;
+		background: currentColor;
+	}
+	.estado-envio.listo {
+		border-color: var(--info-borde);
+		background: var(--info-tenue);
+		color: var(--info-texto);
+	}
+	.estado-envio.ok {
+		border-color: var(--exito-borde);
+		background: var(--exito-tenue);
+		color: var(--exito-texto);
+	}
+	.estado-envio.alerta {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+	}
+	.estado-envio.error {
+		border-color: var(--peligro-borde);
+		background: var(--peligro-tenue);
+		color: var(--peligro-texto);
+	}
+	.estado-envio.corriendo {
+		border-color: var(--info-borde);
+		background: var(--info-tenue);
+		color: var(--info-texto);
+	}
+	.estado-envio.neutro {
+		background: var(--superficie-suave);
+		color: var(--texto-suave);
+	}
+	.btn-accion {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0.28rem 0.5rem;
+		border: 1px solid var(--borde-fuerte);
+		border-radius: 0.4rem;
+		background: transparent;
+		color: var(--texto);
+		font: inherit;
+		font-size: 0.62rem;
+		font-weight: 700;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.btn-accion.ver {
+		border-color: var(--primario-borde);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+	}
+	.btn-accion:hover {
+		border-color: var(--primario);
+	}
+	.acciones-fila {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		flex-wrap: wrap;
+	}
+	.envio-pie {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.8rem;
+		flex-wrap: wrap;
+		padding: 0.65rem 0.8rem;
+		border: 1px solid var(--borde-suave);
+		border-radius: 0.6rem;
+		background: var(--superficie-suave);
+	}
+	.pie-info {
+		color: var(--texto-suave);
+		font-size: 0.66rem;
+	}
+	.pie-info b {
+		color: var(--texto);
+	}
+	.pie-acciones {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 </style>

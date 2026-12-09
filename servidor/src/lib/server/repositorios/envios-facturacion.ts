@@ -447,7 +447,8 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 			estado: enviosFacturacion.estado,
 			intentos: enviosFacturacion.intentos,
 			error: enviosFacturacion.error,
-			errorTipo: enviosFacturacion.errorTipo
+			errorTipo: enviosFacturacion.errorTipo,
+			enviadoEn: enviosFacturacion.enviadoEn
 		})
 		.from(enviosFacturacion)
 		.innerJoin(servicios, eq(servicios.id, enviosFacturacion.servicioId))
@@ -496,7 +497,8 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 			id: enviosFacturacionAdjuntos.id,
 			envioId: enviosFacturacionAdjuntos.envioId,
 			nombre: enviosFacturacionAdjuntos.nombre,
-			mime: enviosFacturacionAdjuntos.mime
+			mime: enviosFacturacionAdjuntos.mime,
+			bytes: enviosFacturacionAdjuntos.bytes
 		})
 		.from(enviosFacturacionAdjuntos)
 		.where(
@@ -507,15 +509,16 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 		)
 		.orderBy(asc(enviosFacturacionAdjuntos.id));
 
-	const adjuntosPorEnvio = new Map<number, { id: number; nombre: string; mime: string }[]>();
+	const adjuntosPorEnvio = new Map<number, { id: number; nombre: string; mime: string; bytes: number }[]>();
 	for (const adjunto of adjuntos) {
 		const lista = adjuntosPorEnvio.get(adjunto.envioId) ?? [];
-		lista.push({ id: adjunto.id, nombre: adjunto.nombre, mime: adjunto.mime });
+		lista.push({ id: adjunto.id, nombre: adjunto.nombre, mime: adjunto.mime, bytes: adjunto.bytes });
 		adjuntosPorEnvio.set(adjunto.envioId, lista);
 	}
 
-	return filas.map(({ envioFactura, ...fila }) => ({
+	return filas.map(({ envioFactura, enviadoEn, ...fila }) => ({
 		...fila,
+		enviadoEn: enviadoEn ? enviadoEn.toISOString() : null,
 		incluible: envioFactura !== 'NUNCA',
 		comprobantes: porEnvio.get(fila.id) ?? [],
 		adjuntos: adjuntosPorEnvio.get(fila.id) ?? []

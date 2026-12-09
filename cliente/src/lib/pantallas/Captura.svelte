@@ -71,6 +71,12 @@
 	type PasoCaptura = 'proceso' | 'envio';
 	let pasos = $state<Record<number, PasoCaptura>>({});
 
+	// Filtro de la tabla de comprobantes por emisión.
+	type FiltroComprobantes = 'TODAS' | 'REVISAR' | 'MATCH' | 'OK';
+	let filtros = $state<Record<number, FiltroComprobantes>>({});
+	// Panel de actividad visible por emisión (el mockup permite ocultarlo).
+	let actividadVisible = $state<Record<number, boolean>>({});
+
 	let timer: ReturnType<typeof setInterval> | null = null;
 	let timerCola: ReturnType<typeof setInterval> | null = null;
 	let refrescandoCola = false;
@@ -122,6 +128,59 @@
 		if (estado === 'En cola') return '';
 		return 'corriendo';
 	}
+
+	/** Etiqueta visible del estado de la fila (mockup: Match / Comprobante OK). */
+	function etiquetaProceso(estado: string): string {
+		if (estado === 'Número OK') return 'Match sugerido';
+		if (estado === 'PDF en Drive') return 'Comprobante OK';
+		return estado;
+	}
+
+	type CategoriaComprobante = 'OK' | 'MATCH' | 'REVISAR' | 'OTRO';
+
+	function categoriaFactura(factura: FacturaLoteVista): CategoriaComprobante {
+		if (factura.documentoId || factura.estadoProceso === 'PDF en Drive') return 'OK';
+		if (
+			factura.matchTipo === 'REVISAR' ||
+			/no encontrad|error/i.test(factura.estadoProceso)
+		) {
+			return 'REVISAR';
+		}
+		if (factura.matchTipo) return 'MATCH';
+		return 'OTRO';
+	}
+
+	function filtroDe(emisionId: number): FiltroComprobantes {
+		return filtros[emisionId] ?? 'TODAS';
+	}
+
+	function filtrarFacturas(
+		facturas: FacturaLoteVista[],
+		filtro: FiltroComprobantes
+	): FacturaLoteVista[] {
+		if (filtro === 'TODAS') return facturas;
+		return facturas.filter((factura) => categoriaFactura(factura) === filtro);
+	}
+
+	function conteosFiltro(facturas: FacturaLoteVista[]) {
+		const conteos = { TODAS: facturas.length, REVISAR: 0, MATCH: 0, OK: 0 };
+		for (const factura of facturas) {
+			const categoria = categoriaFactura(factura);
+			if (categoria !== 'OTRO') conteos[categoria] += 1;
+		}
+		return conteos;
+	}
+
+	function actividadDe(emisionId: number): boolean {
+		return actividadVisible[emisionId] ?? true;
+	}
+
+	const OPCIONES_FILTRO: { clave: FiltroComprobantes; texto: string }[] = [
+		{ clave: 'TODAS', texto: 'Todas' },
+		{ clave: 'REVISAR', texto: 'Revisar' },
+		{ clave: 'MATCH', texto: 'Match' },
+		{ clave: 'OK', texto: 'OK' }
+	];
 
 	/** Paso visible: si el usuario no eligió, un lote cerrado abre en el envío. */
 	function pasoDe(emisionId: number, estado: string): PasoCaptura {
@@ -687,53 +746,72 @@
 				</header>
 
 				<nav class="pasos" aria-label={`Pasos de la emisión E-${fila.emisionId}`}>
-					<button
-						type="button"
-						class="paso"
-						class:activo={paso === 'proceso'}
-						onclick={() => irAPaso(fila.emisionId, 'proceso')}
-					>
-						<span class="paso-numero">1</span>
-						<span class="paso-texto">Proceso de comprobantes</span>
-					</button>
-					<span class="paso-conector" aria-hidden="true"></span>
-					<button
-						type="button"
-						class="paso"
-						class:activo={paso === 'envio'}
-						disabled={estado !== 'CERRADO'}
-						title={estado !== 'CERRADO' ? 'Disponible cuando el proceso termine' : 'Envío por mail'}
-						onclick={() => irAPaso(fila.emisionId, 'envio')}
-					>
-						<span class="paso-numero">2</span>
-						<span class="paso-texto">Envío por mail</span>
-					</button>
+					<div class="pasos-cadena">
+						<button
+							type="button"
+							class="paso"
+							class:activo={paso === 'proceso'}
+							onclick={() => irAPaso(fila.emisionId, 'proceso')}
+						>
+							<span class="paso-numero">1</span>
+							<span class="paso-texto">Proceso de comprobantes</span>
+						</button>
+						<span class="paso-conector" aria-hidden="true"></span>
+						<button
+							type="button"
+							class="paso"
+							class:activo={paso === 'envio'}
+							disabled={estado !== 'CERRADO'}
+							title={estado !== 'CERRADO' ? 'Disponible cuando el proceso termine' : 'Envío por mail'}
+							onclick={() => irAPaso(fila.emisionId, 'envio')}
+						>
+							<span class="paso-numero">2</span>
+							<span class="paso-texto">Envío por mail</span>
+						</button>
+					</div>
+
+					{#if paso === 'proceso'}
+						{@const conteosF = conteosFiltro(facturas)}
+						{@const filtroActual = filtroDe(fila.emisionId)}
+						<div class="filtros" role="group" aria-label="Filtrar comprobantes">
+							{#each OPCIONES_FILTRO as opcion (opcion.clave)}
+								<button
+									type="button"
+									class="filtro"
+									class:activo={filtroActual === opcion.clave}
+									onclick={() => (filtros[fila.emisionId] = opcion.clave)}
+								>
+									{opcion.texto} <b>{conteosF[opcion.clave]}</b>
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</nav>
 
 				{#if paso === 'proceso'}
+					{@const filtroActual = filtroDe(fila.emisionId)}
+					{@const visibles = filtrarFacturas(facturas, filtroActual)}
 					<div class="tabla-scroll">
 						<div class="tabla-facturas" role="table" aria-label={`Facturas de la emisión E-${fila.emisionId}`}>
 							<div class="tabla-cabecera" role="row">
 								<span role="columnheader">Cliente</span>
-								<span role="columnheader">Tipo</span>
-								<span role="columnheader">Moneda</span>
+								<span role="columnheader">Servicio</span>
 								<span class="num" role="columnheader">Ítems</span>
 								<span class="num" role="columnheader">Neto</span>
 								<span role="columnheader">Comprobante</span>
 								<span role="columnheader">Estado</span>
-								<span role="columnheader">PDF</span>
 								<span role="columnheader">Archivos</span>
-								<span role="columnheader"></span>
+								<span role="columnheader">Acción</span>
 							</div>
-							{#each facturas as factura, indice (factura.facturaId)}
+							{#each visibles as factura, indice (factura.facturaId)}
 								{@const conteo = conteosDocumentos[factura.facturaId]}
 								<div class="fila" class:par={indice % 2 === 1} role="row">
 									<span class="celda cliente" role="cell" title={factura.contacto}>
 										{factura.contacto}
 									</span>
-									<span class="celda" role="cell">{factura.tipoComprobante ?? '—'}</span>
-									<span class="celda" role="cell">
-										<span class="moneda-chip">{factura.moneda}</span>
+									<span class="celda servicio" role="cell">
+										<span class="servicio-tipo">{factura.tipoComprobante ?? '—'}</span>
+										<small class="moneda-chip">{factura.moneda}</small>
 									</span>
 									<span class="celda num" role="cell">{factura.items}</span>
 									<span class="celda num neto" role="cell">{fmtMonto(factura.neto, factura.moneda)}</span>
@@ -741,42 +819,15 @@
 										<span class="serie">{factura.serie ?? '—'}</span>
 										<b>{factura.numero ?? '—'}</b>
 									</span>
-									<span class="celda" role="cell">
+									<span class="celda estado-celda" role="cell">
 										<span class="insignia {claseProceso(factura.estadoProceso)}">
-											{factura.estadoProceso}
+											{etiquetaProceso(factura.estadoProceso)}
 										</span>
 										{#if factura.detalleEstado}
 											<small class="detalle-estado">{factura.detalleEstado}</small>
 										{/if}
 									</span>
-									<span class="celda" role="cell">
-										{#if factura.documentoId}
-											<span class="pdf-botones">
-												<a
-													class="enlace-pdf"
-													href={`/api/documentos/${factura.documentoId}/archivo`}
-													target="_blank"
-													rel="noopener noreferrer"
-												>
-													{@html iconos.ojo}<span>PDF</span>
-												</a>
-												{#if factura.driveFileId}
-													<a
-														class="enlace-pdf drive"
-														href={`https://drive.google.com/file/d/${factura.driveFileId}/view`}
-														target="_blank"
-														rel="noopener noreferrer"
-														title="Abrir el archivo en Google Drive (requiere la cuenta conectada)"
-													>
-														{@html iconos.exterior}<span>Drive</span>
-													</a>
-												{/if}
-											</span>
-										{:else}
-											<span class="sin-pdf">—</span>
-										{/if}
-									</span>
-									<span class="celda" role="cell">
+									<span class="celda archivos-celda" role="cell">
 										<button
 											type="button"
 											class="btn-archivos"
@@ -791,11 +842,11 @@
 											{/if}
 										</button>
 									</span>
-									<span class="celda" role="cell">
+									<span class="celda accion-celda" role="cell">
 										{#if factura.filaId !== null && factura.matchTipo === 'REVISAR'}
 											<button
 												type="button"
-												class="btn-secundario compacto resolver"
+												class="btn-accion"
 												title="Ingresar serie, número y adjuntar el PDF"
 												onclick={() => detalle && abrirRevision(detalle.lote.id, factura)}
 											>
@@ -804,7 +855,7 @@
 										{:else if factura.filaId !== null && factura.matchTipo === 'ORDEN'}
 											<button
 												type="button"
-												class="btn-secundario compacto"
+												class="btn-accion"
 												class:activa={filaSeleccionada === factura.filaId}
 												onclick={() => intercambiar(fila.emisionId, factura.filaId as number)}
 											>
@@ -814,11 +865,26 @@
 													{@html iconos.orden}<span>Intercambiar</span>
 												{/if}
 											</button>
+										{:else if factura.documentoId}
+											<a
+												class="btn-accion ver"
+												href={`/api/documentos/${factura.documentoId}/archivo`}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												{@html iconos.ojo}<span>Ver PDF</span>
+											</a>
+										{:else}
+											<span class="sin-pdf">—</span>
 										{/if}
 									</span>
 								</div>
 							{:else}
-								<div class="fila-vacia">Sin facturas cargadas para esta emisión.</div>
+								<div class="fila-vacia">
+									{filtroActual === 'TODAS'
+										? 'Sin facturas cargadas para esta emisión.'
+										: 'No hay comprobantes en este filtro.'}
+								</div>
 							{/each}
 						</div>
 					</div>
@@ -879,15 +945,24 @@
 							<span class="actividad-titulo">
 								<span class="punto-vivo" class:latir={corriendo} aria-hidden="true"></span>
 								Actividad
+								{#if conActividad}
+									<span class="actividad-meta">· {lineas.length} líneas</span>
+								{/if}
 								{#if corriendo}<span class="en-vivo">en vivo</span>{/if}
 							</span>
 							{#if conActividad}
-								<span class="actividad-meta">{lineas.length} líneas</span>
+								<button
+									type="button"
+									class="btn-actividad"
+									onclick={() => (actividadVisible[fila.emisionId] = !actividadDe(fila.emisionId))}
+								>
+									{actividadDe(fila.emisionId) ? 'Ocultar ⌃' : 'Mostrar ⌄'}
+								</button>
 							{/if}
 						</header>
-						{#if conActividad}
+						{#if conActividad && actividadDe(fila.emisionId)}
 							<pre class="consola" use:seguirConsola={fila.emisionId}>{#each lineas as linea}<span class="linea {linea.clase}">{#if linea.hora}<span class="hora">{linea.hora}</span> {/if}{linea.texto}</span>{/each}</pre>
-						{:else}
+						{:else if !conActividad}
 							<div class="actividad-vacia">
 								<span class="actividad-vacia-icono">{@html iconos.reloj}</span>
 								<p>
@@ -898,7 +973,11 @@
 						{/if}
 					</div>
 				{:else if detalle}
-					<EnvioComprobantes loteCapturaId={detalle.lote.id} emisionId={fila.emisionId} />
+					<EnvioComprobantes
+						loteCapturaId={detalle.lote.id}
+						emisionId={fila.emisionId}
+						onIrAProceso={() => irAPaso(fila.emisionId, 'proceso')}
+					/>
 				{/if}
 			</article>
 		{/each}
@@ -2191,5 +2270,236 @@
 		.actividad {
 			margin: 0 0.75rem 0.75rem;
 		}
+	}
+	/* Rediseño emisión: tarjeta, pasos con filtros y tabla compacta */
+	.emision {
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.9rem;
+		background: var(--superficie-panel);
+		box-shadow: var(--sombra-panel);
+	}
+	.emision-cab {
+		padding: 1.05rem 1.2rem 0.9rem;
+		border-bottom: 1px solid var(--borde-suave);
+		background: transparent;
+	}
+	.emision-icono {
+		width: 3rem;
+		height: 3rem;
+		border-radius: 0.8rem;
+		font-size: 1.35rem;
+	}
+	.titulo-linea h2 {
+		font-size: 1.15rem;
+		letter-spacing: 0.01em;
+	}
+	.contador {
+		border-radius: 999px;
+		padding: 0.3rem 0.7rem;
+		font-size: 0.66rem;
+	}
+	.progreso {
+		height: 0.4rem;
+	}
+	.progreso-fila {
+		gap: 0.8rem;
+	}
+	.progreso-texto {
+		font-size: 0.66rem;
+	}
+	.pasos {
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.8rem;
+		padding: 0.6rem 1.2rem;
+		border-bottom: 1px solid var(--borde-suave);
+		background: transparent;
+	}
+	.pasos-cadena {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.paso {
+		padding: 0.38rem 0.75rem;
+		border-radius: 999px;
+		font-size: 0.74rem;
+	}
+	.paso.activo {
+		border-color: var(--primario-borde);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+		box-shadow: inset 0 0 0 1px var(--primario-borde);
+	}
+	.paso.activo .paso-numero {
+		background: var(--primario);
+		color: var(--texto-inverso);
+	}
+	.paso-conector {
+		flex: 0 0 2.4rem;
+	}
+	.filtros {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		flex-wrap: wrap;
+	}
+	.filtro {
+		padding: 0.3rem 0.55rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.45rem;
+		background: transparent;
+		color: var(--texto-suave);
+		font: inherit;
+		font-size: 0.64rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.filtro b {
+		color: var(--texto);
+		font-weight: 800;
+	}
+	.filtro.activo {
+		border-color: var(--borde-fuerte);
+		background: var(--superficie-alta);
+		color: var(--texto);
+	}
+	.filtro:hover {
+		border-color: var(--primario-borde);
+		color: var(--texto);
+	}
+	.tabla-facturas {
+		min-width: 74rem;
+	}
+	.tabla-cabecera,
+	.fila {
+		grid-template-columns:
+			minmax(12rem, 1.5fr) minmax(8.5rem, 1fr) 4rem 7rem minmax(8rem, 1fr)
+			minmax(10rem, 1.15fr) 5.8rem 7.5rem;
+		gap: 0.8rem;
+	}
+	.tabla-cabecera {
+		background: var(--superficie-alta);
+		color: var(--texto-suave);
+		border-bottom: 1px solid var(--borde);
+		font-size: 0.58rem;
+		letter-spacing: 0.08em;
+	}
+	.fila {
+		min-height: 3.2rem;
+	}
+	.fila .celda {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.15rem;
+		min-width: 0;
+		overflow: visible;
+		text-overflow: clip;
+	}
+	.fila .celda.num {
+		align-items: flex-end;
+	}
+	.celda.cliente {
+		font-weight: 700;
+		font-size: 0.74rem;
+	}
+	.servicio-tipo {
+		font-size: 0.72rem;
+		color: var(--texto);
+	}
+	.moneda-chip {
+		display: inline-flex;
+		width: auto;
+		padding: 1px 0.35rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.35rem;
+		color: var(--texto-suave);
+		font-size: 0.58rem;
+		font-weight: 800;
+	}
+	.estado-celda {
+		gap: 0.25rem;
+	}
+	.insignia {
+		padding: 0.28rem 0.6rem;
+		font-size: 0.64rem;
+	}
+	.accion-celda {
+		align-items: flex-end;
+	}
+	.btn-accion {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.32rem 0.6rem;
+		border: 1px solid var(--borde-fuerte);
+		border-radius: 0.45rem;
+		background: var(--superficie-alta);
+		color: var(--texto);
+		font: inherit;
+		font-size: 0.64rem;
+		font-weight: 700;
+		cursor: pointer;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.btn-accion.ver {
+		border-color: var(--primario-borde);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+	}
+	.btn-accion:hover {
+		border-color: var(--primario);
+	}
+	.btn-accion.activa {
+		border-color: var(--primario);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+	}
+	.btn-accion :global(svg) {
+		font-size: 0.8rem;
+	}
+	.emision-pie {
+		padding: 0.8rem 1.2rem;
+		background: var(--superficie-suave);
+	}
+	.actividad {
+		margin: 0.9rem 1.2rem 1.2rem;
+		border-radius: 0.7rem;
+		background: var(--superficie-suave);
+	}
+	.actividad-cab {
+		padding: 0.55rem 0.8rem;
+	}
+	.actividad-titulo {
+		font-size: 0.62rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.actividad-meta {
+		color: var(--texto-suave);
+		font-size: 0.64rem;
+		font-weight: 600;
+		letter-spacing: 0;
+		text-transform: none;
+	}
+	.btn-actividad {
+		margin-left: auto;
+		border: 0;
+		background: transparent;
+		color: var(--texto-suave);
+		font: inherit;
+		font-size: 0.64rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.btn-actividad:hover {
+		color: var(--texto);
+	}
+	.consola {
+		padding: 0.7rem 0.9rem 1rem;
+		font-size: 0.66rem;
+		line-height: 1.55;
 	}
 </style>
