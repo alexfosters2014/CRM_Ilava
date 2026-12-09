@@ -50,9 +50,6 @@
 				ruta: pantalla.ruta as string
 			}))
 	);
-
-	// Estado de demostración del PAC (en producción vendría de un endpoint real).
-	const latenciaPAC = 18;
 </script>
 
 <nav
@@ -115,17 +112,6 @@
 	</ul>
 
 	<footer class="pie">
-		{#if expandido}
-			<div class="pac">
-				<span class="punto"></span>
-				<div class="pac-texto">
-					<small>PAC SAT</small>
-					<strong>Conectado</strong>
-				</div>
-				<span class="latencia">{latenciaPAC}ms</span>
-			</div>
-		{/if}
-
 		<div class="perfil">
 			<span class="avatar">{iniciales(usuario)}</span>
 			{#if expandido}
@@ -300,50 +286,6 @@
 		flex-direction: column;
 		gap: 0.6rem;
 		margin-top: 0.75rem;
-	}
-
-	.pac {
-		display: flex;
-		align-items: center;
-		gap: 0.55rem;
-		padding: 0.55rem 0.7rem;
-		border-radius: 0.8rem;
-		background: rgba(255, 255, 255, 0.12);
-		white-space: nowrap;
-	}
-
-	.punto {
-		width: 0.55rem;
-		height: 0.55rem;
-		border-radius: 50%;
-		background: var(--verde-500, var(--exito));
-		box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
-		flex-shrink: 0;
-	}
-
-	.pac-texto {
-		display: flex;
-		flex-direction: column;
-		line-height: 1.15;
-	}
-
-	.pac-texto small {
-		font-size: 0.6rem;
-		letter-spacing: 0.06em;
-		opacity: 0.75;
-	}
-
-	.pac-texto strong {
-		font-size: 0.78rem;
-	}
-
-	.latencia {
-		margin-left: auto;
-		padding: 0.1rem 0.4rem;
-		border-radius: 999px;
-		background: rgba(34, 197, 94, 0.25);
-		font-size: 0.62rem;
-		font-weight: 700;
 	}
 
 	.perfil {
