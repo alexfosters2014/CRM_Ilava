@@ -517,7 +517,8 @@
 		<p class="aviso ok">{aviso}</p>
 	{/if}
 
-	<header class="envio-cab">
+	<div class="envio-panel">
+		<header class="envio-cab">
 		<div class="envio-identidad">
 			<span class="envio-icono">{@html iconos.correo}</span>
 			<div>
@@ -567,6 +568,7 @@
 			<span class="progreso-texto">{contadores.enviados}/{grupos.length} enviados · {porcentaje}%</span>
 		</div>
 	{/if}
+	</div>
 
 	<div class="envio-asunto">
 		<div class="asunto-linea">
@@ -604,6 +606,7 @@
 		</label>
 	</div>
 
+	<div class="envio-tabla-panel">
 	{#if grupos.length > 0}
 		<div class="tabla-wrap">
 			<table>
@@ -886,6 +889,7 @@
 			{/if}
 		</div>
 	</footer>
+	</div>
 
 	{#if pendientesDeResolver.length > 0}
 		<div class="bloque">
@@ -990,9 +994,9 @@
 
 <style>
 	.envio {
-		padding: 0.9rem 1.15rem 1.1rem;
+		padding: 0;
 		display: grid;
-		gap: 0.8rem;
+		gap: 0.7rem;
 	}
 	.mail-global-titulo {
 		display: flex;
@@ -1609,9 +1613,23 @@
 		display: grid;
 		gap: 0.5rem;
 		padding: 0.6rem 0.75rem;
-		border: 1px solid var(--borde-suave);
-		border-radius: 0.6rem;
-		background: var(--superficie);
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
+	}
+	.envio-panel {
+		display: grid;
+		gap: 0.6rem;
+		padding: 1rem 1.2rem 0.9rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
+	}
+	.envio-tabla-panel {
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
+		overflow: hidden;
 	}
 	.asunto-linea {
 		display: flex;
@@ -1787,8 +1805,9 @@
 		gap: 0.8rem;
 		flex-wrap: wrap;
 		padding: 0.65rem 0.8rem;
-		border: 1px solid var(--borde-suave);
-		border-radius: 0.6rem;
+		border: 0;
+		border-top: 1px solid var(--borde-suave);
+		border-radius: 0;
 		background: var(--superficie-suave);
 	}
 	.pie-info {
