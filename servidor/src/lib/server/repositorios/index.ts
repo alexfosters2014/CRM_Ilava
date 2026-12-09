@@ -7,7 +7,6 @@
  * `#lib/server/base-datos`. Las capas superiores (servicios) no escriben SQL:
  * delegan acá.
  */
-export * as clientesRepositorio from './clientes.ts';
 export * as plantillasRepositorio from './plantillas.ts';
 export * as catalogosRepositorio from './catalogos.ts';
 export * as facturasRepositorio from './facturas.ts';

@@ -19,9 +19,6 @@
 
 	<ul>
 		<li><code>GET /api/salud</code> — estado de la API y de la base de datos</li>
-		<li><code>GET /api/clientes</code> — lista de clientes</li>
-		<li><code>POST /api/clientes</code> — crea un cliente</li>
-		<li><code>GET|PUT|DELETE /api/clientes/:id</code> — operaciones sobre un cliente</li>
 	</ul>
 
 	<p>

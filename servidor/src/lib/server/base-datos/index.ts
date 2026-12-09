@@ -23,8 +23,6 @@
 export { pool, db, query } from './conexion.ts';
 export { esViolacionUnica } from './errores.ts';
 export { prepararBaseDatos, cerrarBaseDatos } from './arranque.ts';
-export { clientes } from './esquemas/index.ts';
-export type { Cliente, ClienteNuevo } from './esquemas/index.ts';
 
 // Usuarios, áreas y permisos por pantalla.
 export { user, session, areas, permisosUsuario, ROLES, AREA_TODOS } from './esquemas/index.ts';

@@ -46,12 +46,6 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
     "multifacturador",
     "servicios",
   ],
-  "/api/clientes": [
-    "clientes",
-  ],
-  "/api/clientes/[id]": [
-    "clientes",
-  ],
   "/api/cobranza": [
     "cobranza",
   ],

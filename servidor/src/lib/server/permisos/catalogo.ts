@@ -108,14 +108,6 @@ export const PERMISOS: readonly PantallaDef[] = [
 		api: ['/api/servicios', '/api/emails', '/api/catalogos', '/api/cobranza/grupos-cobranza'],
 		orden: 40	},
 	{
-		clave: 'clientes',
-		etiqueta: 'Clientes',
-		ruta: '/clientes',
-		icono: 'clientes',
-		api: ['/api/clientes'],
-		orden: 50
-	},
-	{
 		clave: 'configuracion',
 		etiqueta: 'Configuración',
 		ruta: '/configuracion',
