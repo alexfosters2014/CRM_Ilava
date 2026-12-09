@@ -128,26 +128,26 @@ export async function actualizarIdentidadAdmin(
 export async function verificarCuentaGmail(
 	id: number
 ): Promise<{ ok: boolean; email?: string; error?: string }> {
-	return await pedir(`/api/gmail/cuentas/${id}/verificar`, { method: 'POST' });
+	return await pedir(`/api/gmail/cuentas/${id}/verificar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 }
 
 export async function sincronizarCuentaGmail(id: number): Promise<ResultadoSyncGmail> {
 	const datos = await pedir<{ resultado: ResultadoSyncGmail }>(
 		`/api/gmail/cuentas/${id}/sincronizar`,
-		{ method: 'POST' }
+		{ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
 	);
 	return datos.resultado;
 }
 
 export async function sincronizarTodasGmail(): Promise<ResultadoSyncGmail[]> {
 	const datos = await pedir<{ resultados: ResultadoSyncGmail[] }>('/api/gmail/sincronizar', {
-		method: 'POST'
+		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
 	});
 	return datos.resultados;
 }
 
 export async function desconectarCuentaGmail(id: number): Promise<boolean> {
-	const datos = await pedir<{ ok: boolean }>(`/api/gmail/cuentas/${id}`, { method: 'DELETE' });
+	const datos = await pedir<{ ok: boolean }>(`/api/gmail/cuentas/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	return datos.ok;
 }
 

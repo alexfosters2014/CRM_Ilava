@@ -143,7 +143,7 @@ export async function contarDocumentos(datos: {
 }
 
 export async function eliminarDocumento(id: number): Promise<boolean> {
-	const datos = await pedir<{ ok: boolean }>(`/api/documentos/${id}`, { method: 'DELETE' });
+	const datos = await pedir<{ ok: boolean }>(`/api/documentos/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	return datos.ok;
 }
 
@@ -179,7 +179,7 @@ export function urlConectarDrive(): string {
 export async function verificarConexionDrive(id: number): Promise<VerificacionDrive> {
 	const datos = await pedir<{ ok: boolean; verificacion: VerificacionDrive }>(
 		`/api/configuracion/drive/${id}/verificar`,
-		{ method: 'POST' }
+		{ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
 	);
 	return datos.verificacion;
 }

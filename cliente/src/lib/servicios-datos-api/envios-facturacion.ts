@@ -100,11 +100,18 @@ export interface CambiosEnvio {
 }
 
 async function leerError(res: Response, respaldo: string): Promise<string> {
+	const copia = res.clone();
 	try {
 		const datos = (await res.json()) as { error?: string };
 		if (datos?.error) return datos.error;
 	} catch {
-		// sin cuerpo JSON
+		// Sin cuerpo JSON: puede ser un 403 del CSRF o del proxy, que responde texto.
+	}
+	try {
+		const texto = (await copia.text()).trim();
+		if (texto) return `${respaldo}: ${texto} (HTTP ${res.status})`;
+	} catch {
+		// Sin cuerpo legible.
 	}
 	return `${respaldo} (HTTP ${res.status})`;
 }
@@ -173,18 +180,18 @@ export async function guardarMensajeLote(
 }
 
 export async function enviarLoteEnvio(loteId: number): Promise<void> {
-	const res = await fetch(`/api/envios-facturacion/lote/${loteId}/enviar`, { method: 'POST' });
+	const res = await fetch(`/api/envios-facturacion/lote/${loteId}/enviar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo iniciar el envío'));
 }
 
 export async function reintentarEnvio(id: number): Promise<void> {
-	const res = await fetch(`/api/envios-facturacion/${id}/reintentar`, { method: 'POST' });
+	const res = await fetch(`/api/envios-facturacion/${id}/reintentar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo reintentar el envío'));
 }
 
 export async function reintentarFallidosLote(loteId: number): Promise<number> {
 	const res = await fetch(`/api/envios-facturacion/lote/${loteId}/reintentar-fallidos`, {
-		method: 'POST'
+		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
 	});
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudieron reintentar los fallidos'));
 	const datos = (await res.json()) as { reintentados?: number };

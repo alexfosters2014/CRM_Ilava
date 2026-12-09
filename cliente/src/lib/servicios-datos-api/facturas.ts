@@ -186,7 +186,7 @@ export async function agregarLineaFactura(
 
 /** Elimina una línea de la factura de forma definitiva. */
 export async function eliminarLineaFactura(facturaId: number, lineaId: number): Promise<void> {
-	const res = await fetch(`/api/facturas/${facturaId}/lineas/${lineaId}`, { method: 'DELETE' });
+	const res = await fetch(`/api/facturas/${facturaId}/lineas/${lineaId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo eliminar la línea'));
 }
 
@@ -294,6 +294,6 @@ export async function crearVariable(nombre: string): Promise<Variable> {
 
 /** Elimina el nombre de una variable. */
 export async function eliminarVariable(id: number): Promise<void> {
-	const res = await fetch(`/api/variables/${id}`, { method: 'DELETE' });
+	const res = await fetch(`/api/variables/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo eliminar la variable'));
 }

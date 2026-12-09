@@ -358,7 +358,7 @@ export async function quitarParticipante(
 ): Promise<TicketDetalle> {
 	const respuesta = await pedir<{ ticket: TicketDetalle }>(
 		`/api/tickets/${id}/participantes/${participanteId}`,
-		{ method: 'DELETE' }
+		{ method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' }
 	);
 	return respuesta.ticket;
 }
@@ -380,7 +380,7 @@ export async function listarNotificacionesTickets(): Promise<NotificacionesTicke
 
 export async function marcarNotificacionesLeidas(): Promise<number> {
 	const datos = await pedir<{ actualizadas: number }>('/api/tickets/notificaciones/leidas', {
-		method: 'POST'
+		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
 	});
 	return datos.actualizadas;
 }

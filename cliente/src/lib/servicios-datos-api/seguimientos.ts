@@ -388,7 +388,7 @@ export async function desvincularMensajeWhatsApp(
 	id: number,
 	mensajeId: number
 ): Promise<void> {
-	await pedir(`/api/seguimientos/${id}/whatsapp/mensajes/${mensajeId}`, { method: 'DELETE' });
+	await pedir(`/api/seguimientos/${id}/whatsapp/mensajes/${mensajeId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 }
 
 export interface VerificacionWhatsAppSeguimiento {
@@ -404,7 +404,7 @@ export interface VerificacionWhatsAppSeguimiento {
 export async function verificarWhatsAppSeguimiento(
 	id: number
 ): Promise<VerificacionWhatsAppSeguimiento> {
-	return await pedir(`/api/seguimientos/${id}/whatsapp/verificar`, { method: 'POST' });
+	return await pedir(`/api/seguimientos/${id}/whatsapp/verificar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 }
 
 export async function registrarAvance(
@@ -640,7 +640,7 @@ export async function listarNotificacionesSeguimientos(): Promise<Notificaciones
 export async function marcarNotificacionesSeguimientosLeidas(): Promise<number> {
 	const respuesta = await pedir<{ actualizadas: number }>(
 		'/api/seguimientos/notificaciones/leidas',
-		{ method: 'POST' }
+		{ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
 	);
 	return respuesta.actualizadas;
 }

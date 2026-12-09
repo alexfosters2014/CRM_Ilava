@@ -62,7 +62,7 @@ export async function guardarCuentaCorreo(datos: DatosCuentaCorreo): Promise<Cue
 }
 
 export async function eliminarCuentaCorreo(id: number): Promise<void> {
-	const res = await fetch(`/api/correo/cuentas/${id}`, { method: 'DELETE' });
+	const res = await fetch(`/api/correo/cuentas/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) {
 		const respuesta = await res.json().catch(() => ({}));
 		throw new Error(respuesta?.error ?? 'No se pudo eliminar la cuenta');
@@ -94,7 +94,7 @@ export interface ResultadoVerificacionCorreo {
 
 /** Verifica conexión y credencial SMTP sin enviar un correo. */
 export async function verificarCuentaCorreo(id: number): Promise<ResultadoVerificacionCorreo> {
-	const res = await fetch(`/api/correo/cuentas/${id}/verificar`, { method: 'POST' });
+	const res = await fetch(`/api/correo/cuentas/${id}/verificar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	const respuesta = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo verificar la cuenta');
 	return respuesta as ResultadoVerificacionCorreo;

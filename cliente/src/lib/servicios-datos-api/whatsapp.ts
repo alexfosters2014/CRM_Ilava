@@ -39,7 +39,7 @@ export async function obtenerEstadoWhatsApp(): Promise<SesionWhatsAppVista> {
 }
 
 export async function conectarWhatsApp(): Promise<SesionWhatsAppVista> {
-	return await pedir('/api/whatsapp/conectar', { method: 'POST' });
+	return await pedir('/api/whatsapp/conectar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 }
 
 /**
