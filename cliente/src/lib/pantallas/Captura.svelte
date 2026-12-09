@@ -6,14 +6,18 @@
 		crearLoteCaptura,
 		intercambiarNumeracion,
 		iniciarLoteCaptura,
+		listarBandejaCaptura,
 		listarColaCaptura,
 		listarFacturasEmision,
 		obtenerLoteCaptura,
+		reintentarCaptura,
 		resolverFilaManual,
 		type ContextoLote,
 		type DetalleLote,
+		type EstadoBandeja,
 		type FacturaEmisionResumen,
 		type FacturaLoteVista,
+		type LoteBandeja,
 		type LoteCola
 	} from '#lib/servicios-datos-api/captura.ts';
 	import {
@@ -76,6 +80,149 @@
 	let filtros = $state<Record<number, FiltroComprobantes>>({});
 	// Panel de actividad visible por emisión (el mockup permite ocultarlo).
 	let actividadVisible = $state<Record<number, boolean>>({});
+
+	// Bandeja de lotes: vista lista ↔ detalle.
+	type VistaCaptura = 'lista' | 'detalle';
+	let vista = $state<VistaCaptura>('lista');
+	let emisionSeleccionada = $state<number | null>(null);
+	let soloLectura = $state(false);
+	let bandeja = $state<LoteBandeja[]>([]);
+	let cargandoBandeja = $state(true);
+	let errorBandeja = $state<string | null>(null);
+	type FiltroBandeja =
+		| 'TODOS'
+		| 'PENDIENTE'
+		| 'EN_PROCESO'
+		| 'A_RESOLVER'
+		| 'LISTO_PARA_ENVIAR'
+		| 'CERRADO';
+	let filtroBandeja = $state<FiltroBandeja>('TODOS');
+
+	const FILTROS_BANDEJA: { clave: FiltroBandeja; texto: string }[] = [
+		{ clave: 'TODOS', texto: 'Todos' },
+		{ clave: 'PENDIENTE', texto: 'Pendiente' },
+		{ clave: 'EN_PROCESO', texto: 'En proceso' },
+		{ clave: 'A_RESOLVER', texto: 'A resolver' },
+		{ clave: 'LISTO_PARA_ENVIAR', texto: 'Listo para enviar' },
+		{ clave: 'CERRADO', texto: 'Cerrado' }
+	];
+
+	function grupoBandeja(estado: EstadoBandeja): Exclude<FiltroBandeja, 'TODOS'> {
+		if (estado === 'EN_PROCESO' || estado === 'ENVIO_EN_CURSO') return 'EN_PROCESO';
+		if (estado === 'A_RESOLVER' || estado === 'ERROR_CAPTURA') return 'A_RESOLVER';
+		return estado;
+	}
+
+	let bandejaFiltrada = $derived(
+		filtroBandeja === 'TODOS'
+			? bandeja
+			: bandeja.filter((lote) => grupoBandeja(lote.estado) === filtroBandeja)
+	);
+	let conteosBandeja = $derived.by(() => {
+		const c: Record<FiltroBandeja, number> = {
+			TODOS: bandeja.length,
+			PENDIENTE: 0,
+			EN_PROCESO: 0,
+			A_RESOLVER: 0,
+			LISTO_PARA_ENVIAR: 0,
+			CERRADO: 0
+		};
+		for (const lote of bandeja) c[grupoBandeja(lote.estado)] += 1;
+		return c;
+	});
+	let loteSeleccionado = $derived(
+		emisionSeleccionada === null
+			? null
+			: (cola.find((fila) => fila.emisionId === emisionSeleccionada) ?? null)
+	);
+
+	function etiquetaBandeja(estado: EstadoBandeja): string {
+		return {
+			PENDIENTE: 'Pendiente de procesar',
+			EN_PROCESO: 'Procesando captura',
+			ERROR_CAPTURA: 'Error de captura',
+			A_RESOLVER: 'A resolver',
+			LISTO_PARA_ENVIAR: 'Listo para enviar',
+			ENVIO_EN_CURSO: 'Enviando mails',
+			CERRADO: 'Cerrado · mails enviados'
+		}[estado];
+	}
+
+	function claseBandeja(estado: EstadoBandeja): string {
+		if (estado === 'CERRADO') return 'ok';
+		if (estado === 'ERROR_CAPTURA') return 'error';
+		if (estado === 'A_RESOLVER') return 'alerta';
+		if (estado === 'EN_PROCESO' || estado === 'ENVIO_EN_CURSO') return 'corriendo';
+		if (estado === 'LISTO_PARA_ENVIAR') return 'listo';
+		return '';
+	}
+
+	function iconoBandeja(estado: EstadoBandeja): string {
+		if (estado === 'CERRADO') return iconos.checkCirculo;
+		if (estado === 'ERROR_CAPTURA' || estado === 'A_RESOLVER') return iconos.alerta;
+		if (estado === 'EN_PROCESO' || estado === 'ENVIO_EN_CURSO') return iconos.reloj;
+		if (estado === 'LISTO_PARA_ENVIAR') return iconos.enviar;
+		return iconos.capas;
+	}
+
+	function textoBotonBandeja(estado: EstadoBandeja): string {
+		if (estado === 'CERRADO') return 'Ver detalle';
+		if (estado === 'PENDIENTE') return 'Procesar lote';
+		return 'Continuar procesando';
+	}
+
+	async function cargarBandeja() {
+		try {
+			const datos = await listarBandejaCaptura();
+			bandeja = datos.lotes;
+			errorBandeja = null;
+		} catch (e) {
+			errorBandeja = (e as Error).message;
+		} finally {
+			cargandoBandeja = false;
+		}
+	}
+
+	async function abrirLote(lote: LoteBandeja) {
+		emisionSeleccionada = lote.emisionId;
+		vista = 'detalle';
+		soloLectura = lote.estado === 'CERRADO';
+		error = null;
+		if (!loteSeleccionado) await cargar({ silencioso: true });
+
+		if (lote.estado === 'PENDIENTE') {
+			const fila = cola.find((item) => item.emisionId === lote.emisionId);
+			if (fila) abrirModalFechas(fila);
+			return;
+		}
+		if (lote.estado === 'CERRADO') {
+			irAPaso(lote.emisionId, 'envio');
+			return;
+		}
+		const pendientesCaptura = lote.captura?.pendientes ?? 0;
+		const vaAProceso =
+			lote.estado === 'ERROR_CAPTURA' || lote.estado === 'EN_PROCESO' || pendientesCaptura > 0;
+		irAPaso(lote.emisionId, vaAProceso ? 'proceso' : 'envio');
+	}
+
+	function volverALista() {
+		vista = 'lista';
+		emisionSeleccionada = null;
+		soloLectura = false;
+		void cargarBandeja();
+	}
+
+	async function reintentarError() {
+		if (!loteSeleccionado) return;
+		try {
+			await reintentarCaptura(loteSeleccionado.emisionId);
+			aviso = 'Captura reintentada: el lote volvió a la cola.';
+			await cargar();
+			await cargarBandeja();
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
 
 	let timer: ReturnType<typeof setInterval> | null = null;
 	let timerCola: ReturnType<typeof setInterval> | null = null;
@@ -431,11 +578,15 @@
 		timerCola = setInterval(() => {
 			if (document.visibilityState === 'hidden') return;
 			void cargar({ silencioso: true });
+			if (vista === 'lista') void cargarBandeja();
 		}, 5000);
 	}
 
 	function alCambiarVisibilidad() {
-		if (document.visibilityState === 'visible') void cargar({ silencioso: true });
+		if (document.visibilityState === 'visible') {
+			void cargar({ silencioso: true });
+			if (vista === 'lista') void cargarBandeja();
+		}
 	}
 
 	function detenerTodo() {
@@ -595,6 +746,7 @@
 
 	onMount(() => {
 		void cargar();
+		void cargarBandeja();
 		programarRefrescoCola();
 		document.addEventListener('visibilitychange', alCambiarVisibilidad);
 		return () => {
@@ -610,16 +762,37 @@
 	<header class="cabecera-pantalla">
 		<div class="titulo-bloque">
 			<p class="kicker">FASE 2 · POST-MULTIFACTURACIÓN</p>
-			<h1>Captura de emisión</h1>
+			<h1>{vista === 'lista' ? 'Lotes de emisiones a procesar' : 'Captura de emisión'}</h1>
 			<p class="descripcion">
-				Todo lo que sale de la Bandeja forma un lote único. Pedí las fechas del diario,
-				iniciá el proceso y seguí la actividad en vivo: login en Zureo, planilla, matcheo y PDFs.
+				{#if vista === 'lista'}
+					Seleccioná una emisión para validar comprobantes o completar el envío masivo por
+					correo.
+				{:else}
+					Todo lo que sale de la Bandeja forma un lote único. Pedí las fechas del diario,
+					iniciá el proceso y seguí la actividad en vivo: login en Zureo, planilla, matcheo y
+					PDFs.
+				{/if}
 			</p>
 		</div>
-		<button type="button" class="btn-primario" onclick={() => cargar()} disabled={cargando}>
-			<span class="icono-boton" class:girando={cargando}>{@html iconos.recargar}</span>
-			{cargando ? 'Actualizando…' : 'Actualizar cola'}
-		</button>
+		{#if vista === 'lista'}
+			<div class="filtros-bandeja" role="group" aria-label="Filtrar lotes">
+				{#each FILTROS_BANDEJA as filtro (filtro.clave)}
+					<button
+						type="button"
+						class="filtro"
+						class:activo={filtroBandeja === filtro.clave}
+						onclick={() => (filtroBandeja = filtro.clave)}
+					>
+						{filtro.texto} <b>{conteosBandeja[filtro.clave]}</b>
+					</button>
+				{/each}
+			</div>
+		{:else}
+			<button type="button" class="btn-primario" onclick={() => cargar()} disabled={cargando}>
+				<span class="icono-boton" class:girando={cargando}>{@html iconos.recargar}</span>
+				{cargando ? 'Actualizando…' : 'Actualizar cola'}
+			</button>
+		{/if}
 	</header>
 
 	{#if contexto}
@@ -678,19 +851,90 @@
 		</div>
 	{/if}
 
-	{#if cargando}
-		<div class="estado-vacio">
-			<span class="cargando-punto" aria-hidden="true"></span>
-			<p>Cargando la cola de captura…</p>
-		</div>
-	{:else if cola.length === 0}
-		<div class="estado-vacio">
-			<span class="estado-icono">{@html iconos.capas}</span>
-			<h2>Sin emisiones en cola</h2>
-			<p>Cuando generes la planilla de multifacturación desde la Bandeja, la emisión aparece acá.</p>
-		</div>
+	{#if vista === 'lista'}
+		<section class="bandeja">
+			{#if errorBandeja}
+				<div class="aviso error">
+					<span class="aviso-icono">{@html iconos.alerta}</span>
+					<p>{errorBandeja}</p>
+				</div>
+			{/if}
+
+			{#if cargandoBandeja}
+				<div class="estado-vacio">
+					<span class="cargando-punto" aria-hidden="true"></span>
+					<p>Cargando los lotes…</p>
+				</div>
+			{:else if bandejaFiltrada.length === 0}
+				<div class="estado-vacio">
+					<span class="estado-icono">{@html iconos.capas}</span>
+					<h2>Sin lotes en este filtro</h2>
+					<p>
+						Cuando generes la planilla de multifacturación desde la Bandeja, la emisión aparece
+						acá.
+					</p>
+				</div>
+			{:else}
+				<div class="bandeja-lista">
+					{#each bandejaFiltrada as lote (lote.emisionId)}
+						<article class="lote-fila" class:cerrado={lote.estado === 'CERRADO'}>
+							<span class="lote-icono {claseBandeja(lote.estado)}">
+								{@html iconoBandeja(lote.estado)}
+							</span>
+							<div class="lote-datos">
+								<div class="lote-titulo">
+									<h3>Lote E-{lote.emisionId}</h3>
+									<span class="lote-via">· {lote.via}</span>
+								</div>
+								<p class="lote-meta">
+									{lote.cantidad}
+									{lote.cantidad === 1 ? 'factura' : 'facturas'} en este lote
+									{#if lote.errores > 0}
+										<span class="lote-errores">· {lote.errores} a resolver</span>
+									{/if}
+									<span class="lote-fecha">· {fmtFecha(lote.creadoEn)}</span>
+								</p>
+							</div>
+							<span class="insignia {claseBandeja(lote.estado)}">
+								{etiquetaBandeja(lote.estado)}
+							</span>
+							<button
+								type="button"
+								class="btn-primario btn-lote"
+								onclick={() => abrirLote(lote)}
+							>
+								{#if lote.estado === 'CERRADO'}
+									{@html iconos.ojo}
+								{:else if lote.estado === 'PENDIENTE'}
+									{@html iconos.rayo}
+								{:else}
+									{@html iconos.enviar}
+								{/if}
+								{textoBotonBandeja(lote.estado)}
+							</button>
+						</article>
+					{/each}
+				</div>
+			{/if}
+		</section>
 	{:else}
-		{#each cola as fila (fila.emisionId)}
+		<div class="detalle-cab">
+			<button type="button" class="btn-volver" onclick={volverALista}>← Volver a la lista</button>
+			{#if soloLectura}<span class="chip-solo-lectura">Solo lectura · lote cerrado</span>{/if}
+		</div>
+		{#if cargando}
+			<div class="estado-vacio">
+				<span class="cargando-punto" aria-hidden="true"></span>
+				<p>Cargando la cola de captura…</p>
+			</div>
+		{:else if !loteSeleccionado}
+			<div class="estado-vacio">
+				<span class="estado-icono">{@html iconos.capas}</span>
+				<h2>No se encontró el lote</h2>
+				<p>Volvé a la lista y elegí la emisión de nuevo.</p>
+			</div>
+		{:else}
+			{#each [loteSeleccionado] as fila (fila.emisionId)}
 			{@const detalle = detalles[fila.emisionId]}
 			{@const facturas = facturasDe(fila)}
 			{@const estado = detalle?.lote.estado ?? fila.estado}
@@ -828,22 +1072,29 @@
 										{/if}
 									</span>
 									<span class="celda archivos-celda" role="cell">
-										<button
-											type="button"
-											class="btn-archivos"
-											class:pendiente={factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
-											title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Abrir para cargar, ver o marcar archivos.'}`}
-											onclick={() => (archivosFactura = factura)}
-										>
-											{@html iconos.clip}
-											<b>{conteo?.total ?? 0}</b>
-											{#if factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
-												<span class="alerta-adjunto">!</span>
-											{/if}
-										</button>
+										{#if soloLectura}
+											<span class="archivos-solo">
+												{@html iconos.clip}
+												<b>{conteo?.total ?? 0}</b>
+											</span>
+										{:else}
+											<button
+												type="button"
+												class="btn-archivos"
+												class:pendiente={factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
+												title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Abrir para cargar, ver o marcar archivos.'}`}
+												onclick={() => (archivosFactura = factura)}
+											>
+												{@html iconos.clip}
+												<b>{conteo?.total ?? 0}</b>
+												{#if factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
+													<span class="alerta-adjunto">!</span>
+												{/if}
+											</button>
+										{/if}
 									</span>
 									<span class="celda accion-celda" role="cell">
-										{#if factura.filaId !== null && factura.matchTipo === 'REVISAR'}
+										{#if !soloLectura && factura.filaId !== null && factura.matchTipo === 'REVISAR'}
 											<button
 												type="button"
 												class="btn-accion"
@@ -852,7 +1103,7 @@
 											>
 												{@html iconos.lapiz}<span>Resolver</span>
 											</button>
-										{:else if factura.filaId !== null && factura.matchTipo === 'ORDEN'}
+										{:else if !soloLectura && factura.filaId !== null && factura.matchTipo === 'ORDEN'}
 											<button
 												type="button"
 												class="btn-accion"
@@ -920,7 +1171,7 @@
 									{iniciando === fila.emisionId ? 'Iniciando…' : 'Procesar lote'}
 								</button>
 							{/if}
-							{#if estado === 'CERRADO'}
+							{#if !soloLectura && estado === 'CERRADO'}
 								<button
 									type="button"
 									class="btn-primario"
@@ -936,7 +1187,14 @@
 					{#if detalle?.lote.error}
 						<div class="aviso error">
 							<span class="aviso-icono">{@html iconos.alerta}</span>
-							<p>{detalle.lote.error}</p>
+							<div class="aviso-error-cuerpo">
+								<p>{detalle.lote.error}</p>
+								{#if estado === 'ERROR' && !soloLectura}
+									<button type="button" class="btn-secundario compacto" onclick={reintentarError}>
+										{@html iconos.recargar}<span>Reintentar captura</span>
+									</button>
+								{/if}
+							</div>
 						</div>
 					{/if}
 
@@ -976,11 +1234,13 @@
 					<EnvioComprobantes
 						loteCapturaId={detalle.lote.id}
 						emisionId={fila.emisionId}
+						soloLectura={soloLectura}
 						onIrAProceso={() => irAPaso(fila.emisionId, 'proceso')}
 					/>
 				{/if}
 			</article>
 		{/each}
+		{/if}
 	{/if}
 
 	{#if modalFechas}
@@ -2501,5 +2761,155 @@
 		padding: 0.7rem 0.9rem 1rem;
 		font-size: 0.66rem;
 		line-height: 1.55;
+	}
+	/* Bandeja de lotes */
+	.filtros-bandeja {
+		display: flex;
+		gap: 0.3rem;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+	.bandeja {
+		display: grid;
+		gap: 0.8rem;
+	}
+	.bandeja-lista {
+		display: grid;
+		gap: 0.6rem;
+	}
+	.lote-fila {
+		display: grid;
+		grid-template-columns: 3rem minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: 0.9rem;
+		padding: 0.8rem 0.9rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
+	}
+	.lote-fila.cerrado {
+		border-color: var(--borde);
+		background: var(--superficie);
+	}
+	.lote-icono {
+		display: grid;
+		place-items: center;
+		width: 2.6rem;
+		height: 2.6rem;
+		border-radius: 0.7rem;
+		border: 1px solid var(--primario-borde);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+		font-size: 1.1rem;
+	}
+	.lote-icono.ok {
+		border-color: var(--exito-borde);
+		background: var(--exito-tenue);
+		color: var(--exito-texto);
+	}
+	.lote-icono.error {
+		border-color: var(--peligro-borde);
+		background: var(--peligro-tenue);
+		color: var(--peligro-texto);
+	}
+	.lote-icono.alerta {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+	}
+	.lote-icono.corriendo,
+	.lote-icono.listo {
+		border-color: var(--info-borde);
+		background: var(--info-tenue);
+		color: var(--info-texto);
+	}
+	.lote-titulo {
+		display: flex;
+		align-items: baseline;
+		gap: 0.45rem;
+		flex-wrap: wrap;
+	}
+	.lote-titulo h3 {
+		margin: 0;
+		font-size: 0.92rem;
+	}
+	.lote-via {
+		color: var(--texto-suave);
+		font-size: 0.58rem;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+	.lote-meta {
+		margin: 0.15rem 0 0;
+		color: var(--texto-suave);
+		font-size: 0.68rem;
+	}
+	.lote-errores {
+		color: var(--alerta-texto);
+		font-weight: 700;
+	}
+	.lote-fecha {
+		color: var(--texto-suave);
+	}
+	.btn-lote {
+		padding: 0.45rem 0.75rem;
+		font-size: 0.68rem;
+		white-space: nowrap;
+	}
+	.detalle-cab {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		margin-bottom: 0.6rem;
+	}
+	.btn-volver {
+		border: 1px solid var(--borde);
+		border-radius: 0.5rem;
+		padding: 0.35rem 0.6rem;
+		background: var(--superficie-alta);
+		color: var(--texto-suave);
+		font: inherit;
+		font-size: 0.66rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.btn-volver:hover {
+		color: var(--texto);
+		border-color: var(--borde-fuerte);
+	}
+	.chip-solo-lectura {
+		padding: 0.2rem 0.55rem;
+		border: 1px solid var(--borde);
+		border-radius: 999px;
+		color: var(--texto-suave);
+		font-size: 0.6rem;
+		font-weight: 700;
+	}
+	.insignia.alerta {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+	}
+	.insignia.listo {
+		border-color: var(--info-borde);
+		background: var(--info-tenue);
+		color: var(--info-texto);
+	}
+	.aviso-error-cuerpo {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		flex-wrap: wrap;
+	}
+	.aviso-error-cuerpo p {
+		margin: 0;
+	}
+	.archivos-solo {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--texto-suave);
+		font-size: 0.68rem;
 	}
 </style>

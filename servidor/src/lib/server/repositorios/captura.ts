@@ -13,6 +13,7 @@ import {
 	type EstadoLoteCaptura
 } from '../base-datos/index.ts';
 import type { LoteCapturaFilaNueva } from '../base-datos/esquemas/captura.ts';
+import { estadoBandeja, erroresBandeja, type EstadoBandeja } from '../servicios/captura/bandeja.ts';
 
 /**
  * Repositorio: captura de emisión (Fase 2).
@@ -147,6 +148,17 @@ export async function crearLote(
 		.returning({ id: lotesCaptura.id });
 
 	return { id: lote.id };
+}
+
+/** Último lote de captura de una emisión (el intento más reciente). */
+export async function ultimoLoteDeEmision(emisionId: number) {
+	const [lote] = await db
+		.select()
+		.from(lotesCaptura)
+		.where(eq(lotesCaptura.emisionId, emisionId))
+		.orderBy(desc(lotesCaptura.id))
+		.limit(1);
+	return lote ?? null;
 }
 
 /** Un lote con sus filas, ordenadas por serie/número. */
@@ -563,4 +575,178 @@ export async function loteActivo() {
 		.orderBy(desc(lotesCaptura.id))
 		.limit(1);
 	return lote ?? null;
+}
+
+export interface CapturaBandeja {
+	id: number;
+	estado: string;
+	total: number;
+	ok: number;
+	revisar: number;
+	/** Filas sin numeración o sin PDF descargado. */
+	pendientes: number;
+	error: string | null;
+	actualizadoEn: Date | null;
+}
+
+export interface EnvioBandeja {
+	id: number;
+	estado: string;
+	total: number;
+	enviados: number;
+	fallidos: number;
+	inciertos: number;
+	pendientes: number;
+	sinMail: number;
+	incompletos: number;
+	omitidos: number;
+}
+
+export interface LoteBandeja {
+	emisionId: number;
+	cantidad: number;
+	via: string;
+	creadoEn: Date;
+	captura: CapturaBandeja | null;
+	envio: EnvioBandeja | null;
+	/** Errores o pendientes que hay que resolver. */
+	errores: number;
+	estado: EstadoBandeja;
+}
+
+export interface BandejaCaptura {
+	lotes: LoteBandeja[];
+	conteos: Record<EstadoBandeja | 'TODOS', number>;
+}
+
+/**
+ * Listado de la bandeja: todas las emisiones con su último lote de captura y
+ * de envío. El estado se deriva con la regla estricta de cierre.
+ */
+export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
+	const resultado = await db.execute(sql`
+		with ultimo_lote as (
+			select distinct on (emision_id)
+				id, emision_id, estado, total, ok, revisar, error, actualizado_en
+			from lotes_captura
+			order by emision_id, id desc
+		),
+		pendientes_captura as (
+			select lote_id, count(*)::int as pendientes
+			from lote_captura_filas
+			where match_tipo = 'REVISAR' or estado_descarga <> 'DESCARGADO'
+			group by lote_id
+		),
+		ultimo_envio as (
+			select distinct on (emision_id) id, emision_id, estado
+			from lotes_envio_facturacion
+			order by emision_id, id desc
+		),
+		conteos_envio as (
+			select lote_envio_id,
+				count(*)::int as total,
+				count(*) filter (where estado = 'ENVIADO')::int as enviados,
+				count(*) filter (where estado = 'FALLIDO')::int as fallidos,
+				count(*) filter (where estado = 'INCIERTO')::int as inciertos,
+				count(*) filter (where estado in ('PENDIENTE', 'CONFECCIONANDO', 'ENVIANDO'))::int as pendientes,
+				count(*) filter (where estado = 'SIN_MAIL')::int as sin_mail,
+				count(*) filter (where estado = 'INCOMPLETO')::int as incompletos,
+				count(*) filter (where estado = 'OMITIDO')::int as omitidos
+			from envios_facturacion
+			group by lote_envio_id
+		)
+		select
+			e.id as emision_id,
+			e.cantidad,
+			e.via,
+			e.creado_en,
+			l.id as lote_id,
+			l.estado as captura_estado,
+			coalesce(l.total, 0) as captura_total,
+			coalesce(l.ok, 0) as captura_ok,
+			coalesce(l.revisar, 0) as captura_revisar,
+			l.error as captura_error,
+			l.actualizado_en as captura_actualizado,
+			coalesce(p.pendientes, 0) as captura_pendientes,
+			en.id as envio_id,
+			en.estado as envio_estado,
+			coalesce(c.total, 0) as envio_total,
+			coalesce(c.enviados, 0) as envio_enviados,
+			coalesce(c.fallidos, 0) as envio_fallidos,
+			coalesce(c.inciertos, 0) as envio_inciertos,
+			coalesce(c.pendientes, 0) as envio_pendientes,
+			coalesce(c.sin_mail, 0) as envio_sin_mail,
+			coalesce(c.incompletos, 0) as envio_incompletos,
+			coalesce(c.omitidos, 0) as envio_omitidos
+		from emisiones e
+		left join ultimo_lote l on l.emision_id = e.id
+		left join pendientes_captura p on p.lote_id = l.id
+		left join ultimo_envio en on en.emision_id = e.id
+		left join conteos_envio c on c.lote_envio_id = en.id
+		order by e.id desc
+	`);
+
+	const lotes: LoteBandeja[] = [];
+	const conteos: Record<EstadoBandeja | 'TODOS', number> = {
+		TODOS: 0,
+		PENDIENTE: 0,
+		EN_PROCESO: 0,
+		ERROR_CAPTURA: 0,
+		A_RESOLVER: 0,
+		LISTO_PARA_ENVIAR: 0,
+		ENVIO_EN_CURSO: 0,
+		CERRADO: 0
+	};
+
+	for (const crudo of resultado.rows as Record<string, unknown>[]) {
+		const captura =
+			crudo.lote_id === null || crudo.lote_id === undefined
+				? null
+				: {
+						id: Number(crudo.lote_id),
+						estado: String(crudo.captura_estado ?? 'ESPERA'),
+						total: Number(crudo.captura_total ?? 0),
+						ok: Number(crudo.captura_ok ?? 0),
+						revisar: Number(crudo.captura_revisar ?? 0),
+						pendientes: Number(crudo.captura_pendientes ?? 0),
+						error: (crudo.captura_error as string | null) ?? null,
+						actualizadoEn: (crudo.captura_actualizado as Date | null) ?? null
+					};
+		const envio =
+			crudo.envio_id === null || crudo.envio_id === undefined
+				? null
+				: {
+						id: Number(crudo.envio_id),
+						estado: String(crudo.envio_estado ?? 'BORRADOR'),
+						total: Number(crudo.envio_total ?? 0),
+						enviados: Number(crudo.envio_enviados ?? 0),
+						fallidos: Number(crudo.envio_fallidos ?? 0),
+						inciertos: Number(crudo.envio_inciertos ?? 0),
+						pendientes: Number(crudo.envio_pendientes ?? 0),
+						sinMail: Number(crudo.envio_sin_mail ?? 0),
+						incompletos: Number(crudo.envio_incompletos ?? 0),
+						omitidos: Number(crudo.envio_omitidos ?? 0)
+					};
+
+		const datos = {
+			captura: captura ? { estado: captura.estado } : null,
+			capturaPendientes: captura?.pendientes ?? 0,
+			envio
+		};
+		const estado = estadoBandeja(datos);
+		lotes.push({
+			emisionId: Number(crudo.emision_id),
+			cantidad: Number(crudo.cantidad ?? 0),
+			via: String(crudo.via ?? 'MULTIFACTURACION'),
+			creadoEn: crudo.creado_en as Date,
+			captura,
+			envio,
+			errores: erroresBandeja(datos),
+			estado
+		});
+		conteos[estado] += 1;
+		conteos.TODOS += 1;
+	}
+
+	return { lotes, conteos };
 }
