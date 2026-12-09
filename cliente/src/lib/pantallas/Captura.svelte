@@ -1035,7 +1035,8 @@
 				{#if paso === 'proceso'}
 					{@const filtroActual = filtroDe(fila.emisionId)}
 					{@const visibles = filtrarFacturas(facturas, filtroActual)}
-					<div class="tabla-scroll">
+					<div class="tabla-panel">
+						<div class="tabla-scroll">
 						<div class="tabla-facturas" role="table" aria-label={`Facturas de la emisión E-${fila.emisionId}`}>
 							<div class="tabla-cabecera" role="row">
 								<span role="columnheader">Cliente</span>
@@ -1182,6 +1183,7 @@
 								</button>
 							{/if}
 						</div>
+					</div>
 					</div>
 
 					{#if detalle?.lote.error}
@@ -2533,15 +2535,19 @@
 	}
 	/* Rediseño emisión: tarjeta, pasos con filtros y tabla compacta */
 	.emision {
-		border: 1px solid var(--primario-borde);
-		border-radius: 0.9rem;
-		background: var(--superficie-panel);
-		box-shadow: var(--sombra-panel);
+		display: grid;
+		gap: 0.7rem;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+		overflow: visible;
 	}
 	.emision-cab {
-		padding: 1.05rem 1.2rem 0.9rem;
-		border-bottom: 1px solid var(--borde-suave);
-		background: transparent;
+		padding: 1rem 1.2rem 0.9rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
 	}
 	.emision-icono {
 		width: 3rem;
@@ -2572,8 +2578,9 @@
 		flex-wrap: wrap;
 		gap: 0.8rem;
 		padding: 0.6rem 1.2rem;
-		border-bottom: 1px solid var(--borde-suave);
-		background: transparent;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
 	}
 	.pasos-cadena {
 		display: flex;
@@ -2720,14 +2727,22 @@
 	.btn-accion :global(svg) {
 		font-size: 0.8rem;
 	}
+	.tabla-panel {
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
+		overflow: hidden;
+	}
 	.emision-pie {
 		padding: 0.8rem 1.2rem;
+		border-top: 1px solid var(--borde-suave);
 		background: var(--superficie-suave);
 	}
 	.actividad {
-		margin: 0.9rem 1.2rem 1.2rem;
-		border-radius: 0.7rem;
-		background: var(--superficie-suave);
+		margin: 0;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
 	}
 	.actividad-cab {
 		padding: 0.55rem 0.8rem;
