@@ -192,7 +192,7 @@ export async function excluirObservacionCobranza(fila: FilaCobranza, motivo: str
 export async function eliminarComprobanteCobranza(id: number, motivo?: string) {
 	const params = new URLSearchParams({ id: String(id) });
 	if (motivo) params.set('motivo', motivo);
-	const res = await fetch(`/api/cobranza?${params}`, { method: 'DELETE' });
+	const res = await fetch(`/api/cobranza?${params}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error('No se pudo eliminar el comprobante');
 }
 
@@ -351,7 +351,7 @@ export async function quitarEmailDeLista(
 	id: number,
 	lista: 'FACTURACION' | 'COBRANZA'
 ): Promise<{ eliminado: boolean; uso: UsoEmail | null; email: string }> {
-	const res = await fetch(`/api/emails/${id}?lista=${lista}`, { method: 'DELETE' });
+	const res = await fetch(`/api/emails/${id}?lista=${lista}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	const respuesta = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo quitar el email');
 	return respuesta;
@@ -359,7 +359,7 @@ export async function quitarEmailDeLista(
 
 /** Baja completa: el mail deja de recibir facturas y estados de cuenta. */
 export async function eliminarEmailServicio(id: number): Promise<void> {
-	const res = await fetch(`/api/emails/${id}`, { method: 'DELETE' });
+	const res = await fetch(`/api/emails/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error('No se pudo eliminar el email');
 }
 

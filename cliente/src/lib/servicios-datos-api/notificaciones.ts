@@ -51,7 +51,7 @@ export async function listarNotificacionesGenerales(): Promise<NotificacionesGen
 
 export async function marcarTodasNotificaciones(): Promise<number> {
 	const datos = await pedir<{ actualizadas: number }>('/api/notificaciones/leidas', {
-		method: 'POST'
+		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
 	});
 	return datos.actualizadas;
 }

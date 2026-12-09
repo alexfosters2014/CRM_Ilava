@@ -88,13 +88,13 @@ export async function actualizarUsuario(id: string, datos: DatosUsuarioParcial):
 export async function darDeBajaUsuario(id: string, motivo?: string): Promise<void> {
 	const query = motivo ? `?motivo=${encodeURIComponent(motivo)}` : '';
 	const res = await fetch(`/api/usuarios/${encodeURIComponent(id)}${query}`, {
-		method: 'DELETE'
+		method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}'
 	});
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo dar de baja el usuario'));
 }
 
 export async function restaurarUsuario(id: string): Promise<void> {
-	const res = await fetch(`/api/usuarios/${encodeURIComponent(id)}/restaurar`, { method: 'POST' });
+	const res = await fetch(`/api/usuarios/${encodeURIComponent(id)}/restaurar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo restaurar el usuario'));
 }
 
@@ -127,12 +127,12 @@ export async function actualizarArea(
 }
 
 export async function darDeBajaArea(id: number): Promise<void> {
-	const res = await fetch(`/api/areas/${id}`, { method: 'DELETE' });
+	const res = await fetch(`/api/areas/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo dar de baja el área'));
 }
 
 export async function restaurarArea(id: number): Promise<void> {
-	const res = await fetch(`/api/areas/${id}/restaurar`, { method: 'POST' });
+	const res = await fetch(`/api/areas/${id}/restaurar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo restaurar el área'));
 }
 

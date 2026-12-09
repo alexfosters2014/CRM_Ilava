@@ -221,7 +221,7 @@ export async function agregarLineaPlantilla(
 
 /** Elimina una línea de la plantilla de forma definitiva. */
 export async function eliminarLineaPlantilla(plantillaId: number, lineaId: number): Promise<void> {
-	const res = await fetch(`/api/plantillas/${plantillaId}/lineas/${lineaId}`, { method: 'DELETE' });
+	const res = await fetch(`/api/plantillas/${plantillaId}/lineas/${lineaId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) {
 		const datos = await res.json().catch(() => ({}));
 		throw new Error(datos?.error ?? 'No se pudo eliminar la línea');
