@@ -4,8 +4,7 @@ import { db, pool } from './conexion.ts';
 import {
 	seedearAreas,
 	seedearCatalogos,
-	seedearCategoriasTickets,
-	seedearClientes
+	seedearCategoriasTickets
 } from './seed.ts';
 
 /**
@@ -28,7 +27,6 @@ export async function prepararBaseDatos(): Promise<void> {
 
 	await migrate(db, { migrationsFolder });
 	await seedearAreas();
-	await seedearClientes();
 	await seedearCatalogos();
 	await seedearCategoriasTickets();
 }

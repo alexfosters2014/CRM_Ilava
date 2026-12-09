@@ -16,7 +16,6 @@ export const especificacionOpenApi = {
 	],
 	tags: [
 		{ name: 'salud' },
-		{ name: 'clientes', description: 'Clientes facturables (NO son usuarios del sistema)' },
 		{ name: 'autenticacion', description: 'Login OTP de usuarios del CRM (Better Auth)' },
 		{ name: 'catalogos', description: 'Datos de referencia para plantillas' },
 		{ name: 'plantillas', description: 'Plantillas de facturación mensual' },
@@ -47,106 +46,6 @@ export const especificacionOpenApi = {
 							}
 						}
 					}
-				}
-			}
-		},
-		'/api/clientes': {
-			get: {
-				tags: ['clientes'],
-				summary: 'Lista todos los clientes',
-				responses: {
-					'200': {
-						description: 'Listado de clientes',
-						content: {
-							'application/json': {
-								schema: {
-									type: 'array',
-									items: { $ref: '#/components/schemas/Cliente' }
-								}
-							}
-						}
-					}
-				}
-			},
-			post: {
-				tags: ['clientes'],
-				summary: 'Crea un cliente nuevo',
-				requestBody: {
-					required: true,
-					content: {
-						'application/json': {
-							schema: { $ref: '#/components/schemas/ClienteEntrada' }
-						}
-					}
-				},
-				responses: {
-					'201': {
-						description: 'Cliente creado',
-						content: {
-							'application/json': {
-								schema: { $ref: '#/components/schemas/Cliente' }
-							}
-						}
-					},
-					'400': { description: 'Faltan campos obligatorios' },
-					'409': { description: 'Ya existe un cliente con ese email' }
-				}
-			}
-		},
-		'/api/clientes/{id}': {
-			parameters: [
-				{
-					name: 'id',
-					in: 'path',
-					required: true,
-					schema: { type: 'integer' },
-					description: 'Identificador del cliente'
-				}
-			],
-			get: {
-				tags: ['clientes'],
-				summary: 'Obtiene un cliente por su id',
-				responses: {
-					'200': {
-						description: 'Cliente encontrado',
-						content: {
-							'application/json': {
-								schema: { $ref: '#/components/schemas/Cliente' }
-							}
-						}
-					},
-					'404': { description: 'Cliente no encontrado' }
-				}
-			},
-			put: {
-				tags: ['clientes'],
-				summary: 'Actualiza un cliente',
-				requestBody: {
-					required: true,
-					content: {
-						'application/json': {
-							schema: { $ref: '#/components/schemas/ClienteParcial' }
-						}
-					}
-				},
-				responses: {
-					'200': {
-						description: 'Cliente actualizado',
-						content: {
-							'application/json': {
-								schema: { $ref: '#/components/schemas/Cliente' }
-							}
-						}
-					},
-					'404': { description: 'Cliente no encontrado' }
-				}
-			},
-			delete: {
-				tags: ['clientes'],
-				summary: 'Elimina un cliente',
-				responses: {
-					'200': { description: 'Cliente eliminado' },
-					'404': { description: 'Cliente no encontrado' }
 				}
 			}
 		},
@@ -1118,33 +1017,6 @@ export const especificacionOpenApi = {
 							error: { type: 'string' }
 						}
 					}
-				}
-			},
-			Cliente: {
-				type: 'object',
-				properties: {
-					id: { type: 'integer', example: 1 },
-					nombre: { type: 'string', example: 'Ana García' },
-					email: { type: 'string', format: 'email', example: 'ana.garcia@ejemplo.com' },
-					telefono: { type: 'string', nullable: true, example: '+34 600 111 222' },
-					creado_en: { type: 'string', format: 'date-time' }
-				}
-			},
-			ClienteEntrada: {
-				type: 'object',
-				required: ['nombre', 'email'],
-				properties: {
-					nombre: { type: 'string', example: 'Ana García' },
-					email: { type: 'string', format: 'email', example: 'ana.garcia@ejemplo.com' },
-					telefono: { type: 'string', nullable: true, example: '+34 600 111 222' }
-				}
-			},
-			ClienteParcial: {
-				type: 'object',
-				properties: {
-					nombre: { type: 'string' },
-					email: { type: 'string', format: 'email' },
-					telefono: { type: 'string', nullable: true }
 				}
 			},
 			Sesion: {

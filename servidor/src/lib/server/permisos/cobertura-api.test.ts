@@ -86,7 +86,6 @@ describe('cobertura de permisos de la API', () => {
 	it('las rutas sensibles resuelven a una pantalla concreta', () => {
 		const esperado: Record<string, string[]> = {
 			'/api/servicios': ['servicios'],
-			'/api/clientes': ['clientes'],
 			'/api/facturas': ['multifacturador'],
 			'/api/plantillas': ['multifacturador'],
 			'/api/cobranza': ['cobranza'],

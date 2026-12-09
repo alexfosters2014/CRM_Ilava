@@ -4,8 +4,6 @@
  * `drizzle.config.ts` apunta a este archivo (via glob) para conocer todas las
  * tablas y generar las migraciones. Exportá acá cada tabla nueva.
  */
-export { clientes } from './clientes.ts';
-export type { Cliente, ClienteNuevo } from './clientes.ts';
 
 // Esquema core de Better Auth (user, session, account, verification).
 export { user, session, account, verification, ROLES } from './auth.ts';

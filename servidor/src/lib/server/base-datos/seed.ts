@@ -2,7 +2,6 @@ import { db } from './conexion.ts';
 import {
 	areas,
 	articulos,
-	clientes,
 	configuracionFacturacion,
 	gruposFacturacion,
 	modalidadesCobranza,
@@ -29,12 +28,6 @@ import { AREA_TODOS } from './esquemas/areas.ts';
  * moneda→precio, colores de grupos) se carga acá y no en una migración: en una
  * base nueva, un `UPDATE` dentro de `drizzle/` no encuentra filas.
  */
-const CLIENTES_SEED = [
-	{ nombre: 'Ana García', email: 'ana.garcia@ejemplo.com', telefono: '+34 600 111 222' },
-	{ nombre: 'Luis Martínez', email: 'luis.martinez@ejemplo.com', telefono: '+34 600 333 444' },
-	{ nombre: 'Carmen Ruiz', email: 'carmen.ruiz@ejemplo.com', telefono: null }
-];
-
 /**
  * Abreviatura del Diario de ventas de Zureo por tipo de comprobante, según
  * "Abrevitura Diario de ventas.xlsx". La migración 0057 hace este mismo mapeo
@@ -162,20 +155,6 @@ const GRUPOS_FACTURACION_SEED = [
 	// Grupo solicitado por la operativa, aunque todavía no aparezca en el Excel.
 	{ nombre: 'INDIVIDUAL', color: 'amarillo', colorFondo: '#a16207', colorTexto: '#ffffff' }
 ];
-
-/**
- * Inserta los clientes de ejemplo solo si aún no existen (por email).
- *
- * Solo en desarrollo: en producción la cartera se importa o se crea desde la
- * app, y tres clientes de ejemplo ensuciarían los listados reales.
- */
-export async function seedearClientes(): Promise<void> {
-	if (process.env.NODE_ENV === 'production') return;
-	await db
-		.insert(clientes)
-		.values(CLIENTES_SEED)
-		.onConflictDoNothing({ target: clientes.email });
-}
 
 /**
  * Resuelve los ids de moneda y tipo de precio y carga los pares válidos.
