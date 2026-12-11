@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		CopiaGlobal,
@@ -11,13 +12,7 @@
 	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
-	import {
-		APARIENCIA_POR_DEFECTO,
-		aplicarAparienciaLocal,
-		borrarAparienciaLocal,
-		guardarAparienciaLocal,
-		leerAparienciaLocal
-	} from '#lib/servicios/apariencia.ts';
+	import { PRESETS_DEF, esPreset, muestraPreset, type Preset } from '#lib/estilos/presets.ts';
 	import { formatearFechaHora } from '#lib/servicios/fechas.ts';
 	import { puedeVer } from '#lib/servicios/sesion.ts';
 	import { guardarTema, leerTema, type Tema } from '#lib/servicios/tema.ts';
@@ -35,6 +30,7 @@
 		desconectarCuentaGmail,
 		guardarConfiguracionFacturacion,
 		guardarCuentaCorreo,
+		guardarApariencia,
 		listarConfiguracion,
 		listarCuentasCorreo,
 		listarCuentasGmail,
@@ -45,7 +41,6 @@
 		urlConectarGmail,
 		verificarCuentaCorreo,
 		verificarCuentaGmail,
-		type Apariencia,
 		type CatalogoAdmin,
 		type Configuracion,
 		type CuentaCorreo,
@@ -60,7 +55,7 @@
 	 * Pantalla: Configuración.
 	 *
 	 * Catálogos de las importaciones (alta, edición y habilitado), grupos con
-	 * sus colores y apariencia global de tablas y listas.
+	 * sus colores, paleta global del CRM y preferencias de cada usuario.
 	 */
 
 	type Seccion =
@@ -104,9 +99,10 @@
 		}
 	});
 
-	// Apariencia de tablas/listas: se guarda en este navegador. Si no hay nada
-	// guardado se usa la que define el servidor; si tampoco hay, la de fábrica.
-	const aparienciaBase = (page.data.apariencia as Apariencia | undefined) ?? APARIENCIA_POR_DEFECTO;
+	// Paleta global: la define un ADMIN y se aplica a todos. El layout la
+	// inyecta como tokens; acá solo se elige y se guarda.
+	const presetInicial: Preset = esPreset(page.data.preset) ? page.data.preset : 'bonanza';
+	const admin = $derived((page.data as unknown as { admin?: boolean }).admin === true);
 
 	const CATALOGOS: { clave: CatalogoAdmin; etiqueta: string }[] = [
 		{ clave: 'tipos-comprobantes', etiqueta: 'Tipos de comprobante' },
@@ -524,12 +520,8 @@
 		tipoGrupo === 'facturacion' ? (config?.grupos ?? []) : (config?.gruposCobranza ?? [])
 	);
 
-	let apariencia = $state<Apariencia>({ ...aparienciaBase });
-
-	/** Última apariencia guardada en este navegador: avisa si hay cambios sin guardar. */
-	let aparienciaOriginal = $state<Apariencia>({ ...aparienciaBase });
-	/** Evita aplicar la vista previa antes de leer la apariencia local. */
-	let aparienciaLista = $state(false);
+	let preset = $state<Preset>(presetInicial);
+	let guardandoPreset = $state(false);
 
 	// Facturación: serie de la planilla de multifacturación.
 	let serie = $state('A');
@@ -573,13 +565,6 @@
 
 	onMount(() => {
 		tema = leerTema();
-		// La apariencia es por navegador; si no hay nada guardado queda la del servidor.
-		const aparienciaLocal = leerAparienciaLocal();
-		if (aparienciaLocal) {
-			apariencia = { ...aparienciaLocal };
-			aparienciaOriginal = { ...aparienciaLocal };
-		}
-		aparienciaLista = true;
 		void cargar();
 		// Enlace directo a una sección: /configuracion?seccion=usuarios
 		// (la copia de control interno sigue viviendo en la solapa Correo).
@@ -802,91 +787,29 @@
 
 	// ---------- Apariencia ----------
 
-	const PROPS_APARIENCIA = [
-		'--fila-par-fondo',
-		'--fila-par-texto',
-		'--fila-impar-fondo',
-		'--fila-impar-texto',
-		'--tabla-linea-color',
-		'--tabla-linea-grosor',
-		'--fila-padding-y',
-		'--lista-linea-color',
-		'--lista-linea-grosor'
-	] as const;
-
-	/** Quita la vista previa en línea para que manden los tokens del tema. */
-	function limpiarAparienciaInline() {
-		const raiz = document.documentElement;
-		for (const prop of PROPS_APARIENCIA) raiz.style.removeProperty(prop);
-	}
-
 	/** Cambia el tema y lo guarda para este navegador. */
 	function cambiarTema(nuevo: Tema) {
 		tema = nuevo;
 		guardarTema(nuevo);
-		if (nuevo === 'oscuro') limpiarAparienciaInline();
 	}
 
-	/**
-	 * Aplica los colores al instante. La apariencia de filas es del modo claro:
-	 * en oscuro se limpian para que manden los tokens del tema.
-	 */
-	function aplicarVistaPrevia() {
-		const raiz = document.documentElement;
-		if (tema !== 'claro') {
-			limpiarAparienciaInline();
-			return;
+	/** Guarda el preset global y refresca el layout para aplicarlo al instante. */
+	async function elegirPreset(nuevo: Preset) {
+		if (!admin || guardandoPreset || nuevo === preset) return;
+		guardandoPreset = true;
+		error = null;
+		aviso = null;
+		try {
+			await guardarApariencia({ preset: nuevo });
+			preset = nuevo;
+			await invalidateAll();
+			const nombre = PRESETS_DEF.find((item) => item.id === nuevo)?.nombre ?? nuevo;
+			aviso = `Paleta «${nombre}» aplicada a todo el CRM`;
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'No se pudo guardar la paleta';
+		} finally {
+			guardandoPreset = false;
 		}
-		raiz.style.setProperty('--fila-par-fondo', apariencia.filaParFondo);
-		raiz.style.setProperty('--fila-par-texto', apariencia.filaParTexto);
-		raiz.style.setProperty('--fila-impar-fondo', apariencia.filaImparFondo);
-		raiz.style.setProperty('--fila-impar-texto', apariencia.filaImparTexto);
-		raiz.style.setProperty('--tabla-linea-color', apariencia.tablaLineaColor);
-		raiz.style.setProperty('--tabla-linea-grosor', `${apariencia.tablaLineaGrosor}px`);
-		raiz.style.setProperty('--fila-padding-y', `${apariencia.filaPaddingY}px`);
-		raiz.style.setProperty('--lista-linea-color', apariencia.listaLineaColor);
-		raiz.style.setProperty('--lista-linea-grosor', `${apariencia.listaLineaGrosor}px`);
-	}
-
-	/**
-	 * La vista previa va en un `$effect` y no en `oninput`: Svelte ejecuta el
-	 * listener de `oninput` ANTES de actualizar `bind:value`, así que pintar ahí
-	 * dejaba la app con el color anterior (el usuario elegía un color y no veía
-	 * ningún cambio, como si no se hubiera guardado).
-	 */
-	$effect(() => {
-		if (!aparienciaLista) return;
-		aplicarVistaPrevia();
-	});
-
-	/** Hay colores en pantalla que todavía no se guardaron en la base. */
-	let hayCambios = $derived(
-		apariencia.filaParFondo !== aparienciaOriginal.filaParFondo ||
-			apariencia.filaParTexto !== aparienciaOriginal.filaParTexto ||
-			apariencia.filaImparFondo !== aparienciaOriginal.filaImparFondo ||
-			apariencia.filaImparTexto !== aparienciaOriginal.filaImparTexto ||
-			apariencia.tablaLineaColor !== aparienciaOriginal.tablaLineaColor ||
-			apariencia.tablaLineaGrosor !== aparienciaOriginal.tablaLineaGrosor ||
-			apariencia.filaPaddingY !== aparienciaOriginal.filaPaddingY ||
-			apariencia.listaLineaColor !== aparienciaOriginal.listaLineaColor ||
-			apariencia.listaLineaGrosor !== aparienciaOriginal.listaLineaGrosor
-	);
-
-	function guardarColores() {
-		guardarAparienciaLocal(apariencia);
-		limpiarAparienciaInline();
-		aplicarAparienciaLocal(apariencia);
-		aparienciaOriginal = { ...apariencia };
-		aviso = 'Apariencia guardada en este navegador';
-	}
-
-	function restablecerColores() {
-		borrarAparienciaLocal();
-		limpiarAparienciaInline();
-		aplicarAparienciaLocal(null);
-		apariencia = { ...aparienciaBase };
-		aparienciaOriginal = { ...aparienciaBase };
-		aviso = 'Apariencia restablecida a la predeterminada';
 	}
 
 	// ---------- Facturación ----------
@@ -1123,7 +1046,8 @@
 			<section class="grupo-ajustes">
 				<h3>Tema de la interfaz</h3>
 				<p class="texto-ayuda">
-					Se guarda en este navegador. El modo oscuro es el predeterminado.
+					Se guarda en este navegador. Es lo único que elige cada usuario: la paleta la
+					define un administrador para todo el CRM.
 				</p>
 				<div class="rejilla-temas">
 					<button
@@ -1144,158 +1068,59 @@
 						onclick={() => cambiarTema('claro')}
 					>
 						<span class="tema-muestra tema-muestra-claro" aria-hidden="true"><i></i><i></i><i></i></span>
-						<span class="tema-texto"><strong>Claro</strong><small>Paleta original</small></span>
+						<span class="tema-texto"><strong>Claro</strong><small>Con la misma paleta</small></span>
 					</button>
 				</div>
 			</section>
 
-			<p class="texto-ayuda">
-				Los colores de filas y líneas se aplican al instante en modo claro. En oscuro, la
-				tabla usa la paleta del tema. La apariencia se guarda en este navegador: cada uno
-				puede tener la suya.
-			</p>
-
 			<section class="grupo-ajustes">
-				<h3>Colores de las filas · modo claro</h3>
-				<div class="rejilla-colores">
-					<label class="campo">
-						<span>Fila par · fondo</span>
-						<div class="fila-color">
-							<input type="color" bind:value={apariencia.filaParFondo} />
-							<code>{apariencia.filaParFondo}</code>
-						</div>
-					</label>
-					<label class="campo">
-						<span>Fila par · letra</span>
-						<div class="fila-color">
-							<input type="color" bind:value={apariencia.filaParTexto} />
-							<code>{apariencia.filaParTexto}</code>
-						</div>
-					</label>
-					<label class="campo">
-						<span>Fila impar · fondo</span>
-						<div class="fila-color">
-							<input type="color" bind:value={apariencia.filaImparFondo} />
-							<code>{apariencia.filaImparFondo}</code>
-						</div>
-					</label>
-					<label class="campo">
-						<span>Fila impar · letra</span>
-						<div class="fila-color">
-							<input type="color" bind:value={apariencia.filaImparTexto} />
-							<code>{apariencia.filaImparTexto}</code>
-						</div>
-					</label>
-				</div>
-			</section>
-
-			<section class="grupo-ajustes">
-				<h3>Línea y espaciado de la tabla</h3>
-				<p class="texto-ayuda">Se aplica a las tablas de Plantillas, Facturador y Bandeja.</p>
-				<div class="rejilla-colores">
-					<label class="campo">
-						<span>Línea · color</span>
-						<div class="fila-color">
-							<input type="color" bind:value={apariencia.tablaLineaColor} />
-							<code>{apariencia.tablaLineaColor}</code>
-						</div>
-					</label>
-					<label class="campo">
-						<span>Línea · grosor</span>
-						<div class="fila-rango">
-							<input
-								type="range"
-								min="0"
-								max="4"
-								step="1"
-								bind:value={apariencia.tablaLineaGrosor}
-							/>
-							<code>{apariencia.tablaLineaGrosor} px</code>
-						</div>
-					</label>
-					<label class="campo">
-						<span>Espaciado vertical de la fila</span>
-						<div class="fila-rango">
-							<input
-								type="range"
-								min="0"
-								max="20"
-								step="1"
-								bind:value={apariencia.filaPaddingY}
-							/>
-							<code>{apariencia.filaPaddingY} px</code>
-						</div>
-					</label>
-				</div>
-			</section>
-
-			<section class="grupo-ajustes">
-				<h3>Línea de los ítems de lista</h3>
-				<div class="rejilla-colores">
-					<label class="campo">
-						<span>Lista · color</span>
-						<div class="fila-color">
-							<input type="color" bind:value={apariencia.listaLineaColor} />
-							<code>{apariencia.listaLineaColor}</code>
-						</div>
-					</label>
-					<label class="campo">
-						<span>Lista · grosor</span>
-						<div class="fila-rango">
-							<input
-								type="range"
-								min="0"
-								max="4"
-								step="1"
-								bind:value={apariencia.listaLineaGrosor}
-							/>
-							<code>{apariencia.listaLineaGrosor} px</code>
-						</div>
-					</label>
-				</div>
-			</section>
-
-			<div class="vista-previa">
-				<div
-					class="fila-demo"
-					style="background: {apariencia.filaImparFondo}; color: {apariencia.filaImparTexto}; padding-block: {apariencia.filaPaddingY}px; border-bottom: {apariencia.tablaLineaGrosor}px solid {apariencia.tablaLineaColor}"
-				>
-					Fila impar
-				</div>
-				<div
-					class="fila-demo"
-					style="background: {apariencia.filaParFondo}; color: {apariencia.filaParTexto}; padding-block: {apariencia.filaPaddingY}px; border-bottom: {apariencia.tablaLineaGrosor}px solid {apariencia.tablaLineaColor}"
-				>
-					Fila par
-				</div>
-				<div
-					class="fila-demo"
-					style="background: {apariencia.filaImparFondo}; color: {apariencia.filaImparTexto}; padding-block: {apariencia.filaPaddingY}px; border-bottom: {apariencia.tablaLineaGrosor}px solid {apariencia.tablaLineaColor}"
-				>
-					Fila impar
-				</div>
-				<ul class="lista-demo">
-					{#each ['Ítem de lista 1', 'Ítem de lista 2', 'Ítem de lista 3'] as texto}
-						<li
-							style="border-bottom: {apariencia.listaLineaGrosor}px solid {apariencia.listaLineaColor}"
+				<h3>Paleta del CRM</h3>
+				<p class="texto-ayuda">
+					{admin
+						? 'Se aplica a todos los usuarios. Elegí una de las cinco.'
+						: 'La paleta la define un administrador; podés ver cuál está activa.'}
+				</p>
+				<div class="rejilla-presets">
+					{#each PRESETS_DEF as item (item.id)}
+						{@const muestra = muestraPreset(item.id, tema)}
+						<button
+							type="button"
+							class="preset-opcion"
+							class:activo={preset === item.id}
+							aria-pressed={preset === item.id}
+							disabled={!admin || guardandoPreset}
+							onclick={() => elegirPreset(item.id)}
 						>
-							{texto}
-						</li>
+							<span
+								class="preset-muestra"
+								style="background: {muestra.fondo}; border-color: {muestra.borde}"
+								aria-hidden="true"
+							>
+								<span class="preset-barra" style="background: {muestra.encabezado}"></span>
+								<span
+									class="preset-linea"
+									style="background: {muestra.superficie}; border-color: {muestra.borde}"
+								></span>
+								<span
+									class="preset-linea"
+									style="background: {muestra.superficie}; border-color: {muestra.borde}"
+								></span>
+								<span class="preset-punto" style="background: {muestra.primario}"></span>
+							</span>
+							<span class="preset-texto">
+								<strong>{item.nombre}</strong>
+								<small>{item.descripcion}</small>
+							</span>
+							{#if preset === item.id}
+								<span class="preset-activo">Activa</span>
+							{/if}
+						</button>
 					{/each}
-				</ul>
-			</div>
-
-			<div class="acciones">
-				{#if hayCambios}
-					<span class="cambios-pendientes">Cambios sin guardar</span>
+				</div>
+				{#if !admin}
+					<p class="texto-ayuda">Solo un administrador puede cambiar la paleta.</p>
 				{/if}
-				<button type="button" class="btn-secundario" onclick={restablecerColores} disabled={guardando}>
-					Restablecer
-				</button>
-				<button type="button" class="btn-primario" onclick={guardarColores} disabled={guardando}>
-					{guardando ? 'Guardando…' : 'Guardar apariencia'}
-				</button>
-			</div>
+			</section>
 		</div>
 	{:else if seccion === 'facturacion'}
 		<div class="panel-apariencia">
@@ -2018,23 +1843,26 @@
 	.tema-texto { display: grid; gap: .1rem; }
 	.tema-texto strong { font-size: .78rem; }
 	.tema-texto small { color: var(--texto-suave); font-size: .66rem; }
-	.rejilla-colores { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem; }
+	.rejilla-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .8rem; }
+	.preset-opcion { display: flex; align-items: center; gap: .75rem; padding: .65rem .7rem; border: 1px solid var(--borde); border-radius: .7rem; background: var(--superficie); color: var(--texto); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+	.preset-opcion:hover:not(:disabled) { border-color: var(--borde-fuerte); }
+	.preset-opcion.activo { border-color: var(--primario); box-shadow: 0 0 0 2px var(--primario-borde); }
+	.preset-opcion:disabled { cursor: default; }
+	.preset-opcion:disabled:not(.activo) { opacity: .85; }
+	.preset-muestra { display: flex; flex-direction: column; gap: 3px; width: 3.4rem; height: 2.4rem; padding: .3rem; border: 1px solid; border-radius: .45rem; flex: none; }
+	.preset-barra { display: block; height: .35rem; border-radius: 2px; }
+	.preset-linea { display: block; height: .45rem; border: 1px solid; border-radius: 2px; }
+	.preset-punto { display: block; width: .55rem; height: .55rem; border-radius: 999px; }
+	.preset-texto { display: grid; gap: .1rem; min-width: 0; }
+	.preset-texto strong { font-size: .76rem; }
+	.preset-texto small { color: var(--texto-suave); font-size: .62rem; }
+	.preset-activo { margin-left: auto; padding: .12rem .45rem; border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .52rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 	.campo { display: grid; gap: 1px; }
 	.campo span { color: var(--texto-suave); font-size: .6rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 	.campo input, .campo select { padding: .55rem .65rem; border: 1px solid var(--borde); border-radius: .7rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .74rem; }
 	.campo select { min-height: 2.5rem; appearance: none; padding-right: 2rem; background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right .7rem center; background-size: .65rem; }
-	.fila-color { display: flex; align-items: center; gap: .5rem; }
-	.fila-color input[type='color'] { width: 2.6rem; height: 2rem; padding: .1rem; cursor: pointer; }
-	.fila-rango { display: flex; align-items: center; gap: .6rem; }
-	.fila-rango input[type='range'] { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; accent-color: var(--foco); cursor: pointer; }
 	code { padding: .1rem .3rem; border-radius: .3rem; background: var(--primario-tenue); font-family: ui-monospace, monospace; font-size: .66rem; }
-	.vista-previa { display: grid; border: 1px solid var(--borde); border-radius: .7rem; overflow: hidden; }
-	.fila-demo { padding: .5rem .8rem; font-size: .72rem; }
-	.lista-demo { margin: 0; padding: 0; background: var(--superficie); list-style: none; }
-	.lista-demo li { padding: .45rem .8rem; color: var(--texto); font-size: .72rem; }
-	.lista-demo li:last-child { border-bottom: 0 !important; }
 	.acciones { display: flex; align-items: center; justify-content: flex-end; gap: .55rem; }
-	.cambios-pendientes { margin-right: auto; padding: .15rem .5rem; border: 1px solid var(--alerta-borde); border-radius: .45rem; background: var(--alerta-tenue); color: var(--alerta-texto); font-size: .62rem; font-weight: 800; text-transform: uppercase; }
 
 	.estado-vacio { display: grid; place-items: center; min-height: 14rem; border: 1px solid var(--borde); border-radius: 1rem; background: var(--superficie-panel); color: var(--texto-suave); font-size: .85rem; }
 

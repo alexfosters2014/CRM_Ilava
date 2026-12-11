@@ -4,22 +4,14 @@ import { cuentasCorreo, cuentasCorreoAlias } from './correo.ts';
 /**
  * Tabla: configuracion_visual
  *
- * Ajustes globales de las tablas y listas: colores de fila par/impar, color y
- * grosor de la línea separadora, espaciado vertical de las filas y línea de
- * los ítems de lista. Es una única fila (id = 1) que se aplica a todos los
- * usuarios y se inyecta como variables CSS desde el layout raíz.
+ * Paleta global del CRM. Es una única fila (id = 1) con el preset elegido por
+ * un administrador (Bonanza, Ámbar, Turquesa, Cielo Estrellado o Marfil). Cada
+ * usuario decide después si lo ve en claro u oscuro, y eso vive en el
+ * navegador. Los tokens de cada preset están en el frontend.
  */
 export const configuracionVisual = pgTable('configuracion_visual', {
 	id: integer('id').primaryKey().default(1),
-	filaParFondo: varchar('fila_par_fondo', { length: 7 }).notNull().default('#e2e9f7'),
-	filaParTexto: varchar('fila_par_texto', { length: 7 }).notNull().default('#111827'),
-	filaImparFondo: varchar('fila_impar_fondo', { length: 7 }).notNull().default('#ffffff'),
-	filaImparTexto: varchar('fila_impar_texto', { length: 7 }).notNull().default('#111827'),
-	tablaLineaColor: varchar('tabla_linea_color', { length: 7 }).notNull().default('#e3e8f4'),
-	tablaLineaGrosor: integer('tabla_linea_grosor').notNull().default(1),
-	filaPaddingY: integer('fila_padding_y').notNull().default(2),
-	listaLineaColor: varchar('lista_linea_color', { length: 7 }).notNull().default('#e3e8f4'),
-	listaLineaGrosor: integer('lista_linea_grosor').notNull().default(1),
+	preset: varchar('preset', { length: 32 }).notNull().default('bonanza'),
 	actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow()
 });
 

@@ -443,7 +443,7 @@ export const especificacionOpenApi = {
 		'/api/configuracion/apariencia': {
 			get: {
 				tags: ['configuracion'],
-				summary: 'Colores globales de las filas alternadas',
+				summary: 'Preset de paleta global',
 				responses: {
 					'200': {
 						description: 'Apariencia actual',
@@ -457,14 +457,17 @@ export const especificacionOpenApi = {
 			},
 			put: {
 				tags: ['configuracion'],
-				summary: 'Guarda los colores globales',
+				summary: 'Guarda el preset de paleta (solo ADMIN)',
 				requestBody: {
 					required: true,
 					content: {
 						'application/json': { schema: { $ref: '#/components/schemas/Apariencia' } }
 					}
 				},
-				responses: { '200': { description: 'Apariencia guardada' } }
+				responses: {
+					'200': { description: 'Apariencia guardada' },
+					'403': { description: 'Solo un administrador puede cambiarla' }
+				}
 			}
 		},
 		'/api/configuracion/facturacion': {
@@ -1306,27 +1309,14 @@ export const especificacionOpenApi = {
 			},
 			Apariencia: {
 				type: 'object',
-				required: [
-					'filaParFondo',
-					'filaParTexto',
-					'filaImparFondo',
-					'filaImparTexto',
-					'tablaLineaColor',
-					'tablaLineaGrosor',
-					'filaPaddingY',
-					'listaLineaColor',
-					'listaLineaGrosor'
-				],
+				required: ['preset'],
 				properties: {
-					filaParFondo: { type: 'string', example: '#e2e9f7' },
-					filaParTexto: { type: 'string', example: '#111827' },
-					filaImparFondo: { type: 'string', example: '#ffffff' },
-					filaImparTexto: { type: 'string', example: '#111827' },
-					tablaLineaColor: { type: 'string', example: '#e3e8f4' },
-					tablaLineaGrosor: { type: 'integer', minimum: 0, maximum: 4, example: 1 },
-					filaPaddingY: { type: 'integer', minimum: 0, maximum: 24, example: 2 },
-					listaLineaColor: { type: 'string', example: '#e3e8f4' },
-					listaLineaGrosor: { type: 'integer', minimum: 0, maximum: 4, example: 1 }
+					preset: {
+						type: 'string',
+						enum: ['bonanza', 'ambar', 'turquesa', 'cielo-estrellado', 'marfil'],
+						example: 'bonanza',
+						description: 'Paleta global. Cada usuario elige claro u oscuro en su navegador.'
+					}
 				}
 			},
 			GrupoAdmin: {

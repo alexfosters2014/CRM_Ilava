@@ -7,16 +7,22 @@ import type { RequestHandler } from './$types';
  * GET /api/configuracion/apariencia
  * PUT /api/configuracion/apariencia
  *
- * Apariencia global: colores de fila par/impar, línea y espaciado de las
- * tablas y línea de los ítems de lista. Se aplica a todos los usuarios desde
- * el layout raíz.
+ * Paleta global: un preset elegido por un administrador (Bonanza, Ámbar,
+ * Turquesa, Cielo Estrellado o Marfil). Se aplica a todos los usuarios desde
+ * el layout raíz. Cada usuario solo elige claro u oscuro en su navegador.
  */
 export const GET: RequestHandler = async () => {
 	const apariencia = await configuracionRepositorio.obtenerApariencia();
 	return json(apariencia);
 };
 
-export const PUT: RequestHandler = async ({ request }) => {
+export const PUT: RequestHandler = async ({ request, locals }) => {
+	// El permiso de la pestaña se puede otorgar, pero cambiar la imagen del CRM
+	// es una decisión de administración: solo un ADMIN la modifica.
+	if (locals.usuario?.rol !== 'ADMIN') {
+		return json({ error: 'Solo un administrador puede cambiar la paleta' }, { status: 403 });
+	}
+
 	let cuerpo: unknown;
 
 	try {
