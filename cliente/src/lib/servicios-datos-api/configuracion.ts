@@ -45,16 +45,10 @@ export interface GrupoAdmin {
 	activo: boolean;
 }
 
+import type { Preset } from '#lib/estilos/presets.ts';
+
 export interface Apariencia {
-	filaParFondo: string;
-	filaParTexto: string;
-	filaImparFondo: string;
-	filaImparTexto: string;
-	tablaLineaColor: string;
-	tablaLineaGrosor: number;
-	filaPaddingY: number;
-	listaLineaColor: string;
-	listaLineaGrosor: number;
+	preset: Preset;
 }
 
 export interface GrupoCobranzaAdmin extends GrupoAdmin {

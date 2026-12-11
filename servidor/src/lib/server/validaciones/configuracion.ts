@@ -55,17 +55,28 @@ export const grupoParcialSchema = grupoSchema.partial().extend({
 	activo: z.boolean().optional()
 });
 
-/** Colores globales de fila par/impar, líneas y espaciado de tablas/listas. */
+/**
+ * Presets visuales globales. El ADMIN elige uno; cada usuario solo decide si lo
+ * ve en claro u oscuro. Los tokens de cada preset viven en el frontend
+ * (`cliente/src/lib/estilos/presets.ts`); acá solo se valida la clave.
+ */
+export const PRESETS_APARIENCIA = [
+	'bonanza',
+	'ambar',
+	'turquesa',
+	'cielo-estrellado',
+	'marfil'
+] as const;
+
+export type PresetApariencia = (typeof PRESETS_APARIENCIA)[number];
+
+const presetSchema = z.enum(PRESETS_APARIENCIA, {
+	message: `El preset debe ser uno de: ${PRESETS_APARIENCIA.join(', ')}`
+});
+
+/** Apariencia global: un preset de paleta, no colores sueltos. */
 export const aparienciaSchema = z.object({
-	filaParFondo: colorHex,
-	filaParTexto: colorHex,
-	filaImparFondo: colorHex,
-	filaImparTexto: colorHex,
-	tablaLineaColor: colorHex,
-	tablaLineaGrosor: z.number().int().min(0).max(4),
-	filaPaddingY: z.number().int().min(0).max(24),
-	listaLineaColor: colorHex,
-	listaLineaGrosor: z.number().int().min(0).max(4)
+	preset: presetSchema
 });
 
 export type Apariencia = z.infer<typeof aparienciaSchema>;

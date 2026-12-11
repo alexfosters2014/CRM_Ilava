@@ -18,7 +18,11 @@ import {
 	tiposGestionFacturacion,
 	tiposPrecios
 } from '../base-datos/index.ts';
-import type { CatalogoAdmin } from '../validaciones/configuracion.ts';
+import {
+	PRESETS_APARIENCIA,
+	type CatalogoAdmin,
+	type PresetApariencia
+} from '../validaciones/configuracion.ts';
 
 /**
  * Repositorio: configuración.
@@ -59,28 +63,16 @@ export interface GrupoAdmin {
 }
 
 export interface Apariencia {
-	filaParFondo: string;
-	filaParTexto: string;
-	filaImparFondo: string;
-	filaImparTexto: string;
-	tablaLineaColor: string;
-	tablaLineaGrosor: number;
-	filaPaddingY: number;
-	listaLineaColor: string;
-	listaLineaGrosor: number;
+	preset: PresetApariencia;
 }
 
-const APARIENCIA_POR_DEFECTO: Apariencia = {
-	filaParFondo: '#e2e9f7',
-	filaParTexto: '#111827',
-	filaImparFondo: '#ffffff',
-	filaImparTexto: '#111827',
-	tablaLineaColor: '#e3e8f4',
-	tablaLineaGrosor: 1,
-	filaPaddingY: 2,
-	listaLineaColor: '#e3e8f4',
-	listaLineaGrosor: 1
-};
+const PRESET_POR_DEFECTO: PresetApariencia = 'bonanza';
+
+function normalizarPreset(valor: unknown): PresetApariencia {
+	return PRESETS_APARIENCIA.includes(valor as PresetApariencia)
+		? (valor as PresetApariencia)
+		: PRESET_POR_DEFECTO;
+}
 
 /** Lista todos los valores de todos los catálogos (incluye deshabilitados). */
 export async function listarCatalogosAdmin(): Promise<CatalogosAdmin> {
@@ -383,31 +375,19 @@ export async function actualizarGrupo(
 	return Boolean(fila);
 }
 
-/** Apariencia global: colores de fila, líneas y espaciado de tablas y listas. */
+/** Apariencia global: preset de paleta elegido por un administrador. */
 export async function obtenerApariencia(): Promise<Apariencia> {
 	const [fila] = await db.select().from(configuracionVisual).where(eq(configuracionVisual.id, 1)).limit(1);
-	if (!fila) return APARIENCIA_POR_DEFECTO;
-
-	return {
-		filaParFondo: fila.filaParFondo,
-		filaParTexto: fila.filaParTexto,
-		filaImparFondo: fila.filaImparFondo,
-		filaImparTexto: fila.filaImparTexto,
-		tablaLineaColor: fila.tablaLineaColor,
-		tablaLineaGrosor: fila.tablaLineaGrosor,
-		filaPaddingY: fila.filaPaddingY,
-		listaLineaColor: fila.listaLineaColor,
-		listaLineaGrosor: fila.listaLineaGrosor
-	};
+	return { preset: normalizarPreset(fila?.preset) };
 }
 
 export async function actualizarApariencia(datos: Apariencia): Promise<void> {
 	await db
 		.insert(configuracionVisual)
-		.values({ id: 1, ...datos })
+		.values({ id: 1, preset: normalizarPreset(datos.preset) })
 		.onConflictDoUpdate({
 			target: configuracionVisual.id,
-			set: { ...datos, actualizadoEn: new Date() }
+			set: { preset: normalizarPreset(datos.preset), actualizadoEn: new Date() }
 		});
 }
 
@@ -584,4 +564,4 @@ export async function obtenerAccesosZureo(): Promise<{
 	};
 }
 
-export { APARIENCIA_POR_DEFECTO, SERIE_POR_DEFECTO };
+export { PRESET_POR_DEFECTO, SERIE_POR_DEFECTO };
