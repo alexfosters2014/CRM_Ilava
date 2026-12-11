@@ -43,8 +43,19 @@ function contraste(a: string, b: string): number {
 }
 
 describe('presets de apariencia', () => {
-	it('declara exactamente los cinco presets acordados', () => {
-		expect([...PRESETS]).toEqual(['bonanza', 'ambar', 'turquesa', 'cielo-estrellado', 'marfil']);
+	it('declara exactamente los diez presets acordados', () => {
+		expect([...PRESETS]).toEqual([
+			'bonanza',
+			'ambar',
+			'turquesa',
+			'cielo-estrellado',
+			'marfil',
+			'cobalto',
+			'rubi',
+			'esmeralda',
+			'grafito',
+			'coral'
+		]);
 		expect(PRESETS_DEF.map((preset) => preset.id)).toEqual([...PRESETS]);
 		expect(PRESETS_DEF.every((preset) => preset.nombre.length > 0)).toBe(true);
 	});
@@ -73,8 +84,7 @@ describe('presets de apariencia', () => {
 		expect(claro['--primario']).toBe('#5048f5');
 	});
 
-	it('mantiene contraste AA de texto sobre cada superficie', () => {
-		// `--texto-suave` sobre el canvas queda en 4.0: Bonanza conserva el gris
+	it('mantiene contraste AA de texto sobre cada superficie', () => {		// `--texto-suave` sobre el canvas queda en 4.0: Bonanza conserva el gris
 		// original y el texto principal sí cumple 4.5 en todas las superficies.
 		const pares: { texto: string; fondos: string[]; minimo: number }[] = [
 			{
@@ -104,6 +114,31 @@ describe('presets de apariencia', () => {
 						).toBeGreaterThanOrEqual(par.minimo);
 					}
 				}
+			}
+		}
+	});
+
+	it('diferencia las filas alternadas en todos los presets', () => {
+		for (const preset of PRESETS) {
+			for (const modo of MODOS) {
+				const tokens = tokensDe(preset, modo);
+				const ratio = contraste(tokens['--fila-par-fondo'], tokens['--fila-impar-fondo']);
+				expect(ratio, `${preset}/${modo}: filas alternadas = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(
+					1.05
+				);
+			}
+		}
+	});
+
+	it('los presets nuevos marcan fuerte las filas alternadas', () => {
+		const nuevos = ['cobalto', 'rubi', 'esmeralda', 'grafito', 'coral'] as const;
+		for (const preset of nuevos) {
+			for (const modo of MODOS) {
+				const tokens = tokensDe(preset, modo);
+				const ratio = contraste(tokens['--fila-par-fondo'], tokens['--fila-impar-fondo']);
+				expect(ratio, `${preset}/${modo}: filas alternadas = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(
+					1.3
+				);
 			}
 		}
 	});

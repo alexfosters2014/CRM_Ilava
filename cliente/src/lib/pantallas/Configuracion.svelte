@@ -1077,7 +1077,7 @@
 				<h3>Paleta del CRM</h3>
 				<p class="texto-ayuda">
 					{admin
-						? 'Se aplica a todos los usuarios. Elegí una de las cinco.'
+						? 'Se aplica a todos los usuarios. Elegí una de las diez.'
 						: 'La paleta la define un administrador; podés ver cuál está activa.'}
 				</p>
 				<div class="rejilla-presets">

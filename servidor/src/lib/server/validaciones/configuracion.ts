@@ -65,7 +65,12 @@ export const PRESETS_APARIENCIA = [
 	'ambar',
 	'turquesa',
 	'cielo-estrellado',
-	'marfil'
+	'marfil',
+	'cobalto',
+	'rubi',
+	'esmeralda',
+	'grafito',
+	'coral'
 ] as const;
 
 export type PresetApariencia = (typeof PRESETS_APARIENCIA)[number];
