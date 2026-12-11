@@ -6,19 +6,24 @@ import { PRESETS_APARIENCIA, aparienciaSchema } from './configuracion.ts';
  * que un valor arbitrario llegue a la tabla y al CSS del layout.
  */
 describe('aparienciaSchema', () => {
-	it('acepta los cinco presets', () => {
+	it('acepta los diez presets', () => {
 		for (const preset of PRESETS_APARIENCIA) {
 			expect(aparienciaSchema.safeParse({ preset }).success, preset).toBe(true);
 		}
 	});
 
-	it('acepta exactamente los cinco nombres acordados', () => {
+	it('acepta exactamente los diez nombres acordados', () => {
 		expect([...PRESETS_APARIENCIA]).toEqual([
 			'bonanza',
 			'ambar',
 			'turquesa',
 			'cielo-estrellado',
-			'marfil'
+			'marfil',
+			'cobalto',
+			'rubi',
+			'esmeralda',
+			'grafito',
+			'coral'
 		]);
 	});
 

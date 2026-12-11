@@ -1313,7 +1313,18 @@ export const especificacionOpenApi = {
 				properties: {
 					preset: {
 						type: 'string',
-						enum: ['bonanza', 'ambar', 'turquesa', 'cielo-estrellado', 'marfil'],
+						enum: [
+							'bonanza',
+							'ambar',
+							'turquesa',
+							'cielo-estrellado',
+							'marfil',
+							'cobalto',
+							'rubi',
+							'esmeralda',
+							'grafito',
+							'coral'
+						],
 						example: 'bonanza',
 						description: 'Paleta global. Cada usuario elige claro u oscuro en su navegador.'
 					}
