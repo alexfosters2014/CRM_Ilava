@@ -4,6 +4,7 @@ import {
 	CLAVES_HOJA,
 	HOJAS,
 	PANTALLAS,
+	catalogoDePermisos,
 	clavesDeApi,
 	hojasDe,
 	validarCatalogo
@@ -61,6 +62,53 @@ describe('catálogo de permisos', () => {
 				'configuracion.whatsapp'
 			].sort()
 		);
+	});
+
+	describe('catálogo del modal de usuarios', () => {
+		it('lista las nueve opciones de Configuración, no solo las otorgables', () => {
+			const configuracion = catalogoDePermisos().find((grupo) => grupo.clave === 'configuracion');
+			expect(configuracion).toBeDefined();
+			expect(configuracion!.hojas.map((hoja) => hoja.clave)).toEqual([
+				'configuracion.catalogos',
+				'configuracion.grupos',
+				'configuracion.apariencia',
+				'configuracion.facturacion',
+				'configuracion.documentos',
+				'configuracion.correo',
+				'configuracion.google',
+				'configuracion.whatsapp',
+				'configuracion.usuarios'
+			]);
+		});
+
+		it('marca Usuarios, Documentos, Google y WhatsApp como soloAdmin', () => {
+			const hojas = catalogoDePermisos().flatMap((grupo) => grupo.hojas);
+			const restringidas = hojas
+				.filter((hoja) => hoja.soloAdmin)
+				.map((hoja) => hoja.clave)
+				.sort();
+
+			expect(restringidas).toEqual([
+				'configuracion.documentos',
+				'configuracion.google',
+				'configuracion.usuarios',
+				'configuracion.whatsapp'
+			]);
+		});
+
+		it('deja otorgables las pantallas de primer nivel', () => {
+			const pantallas = catalogoDePermisos().filter((grupo) => grupo.clave !== 'configuracion');
+			expect(pantallas.map((grupo) => grupo.clave)).toEqual([
+				'inicio',
+				'multifacturador',
+				'captura',
+				'cobranza',
+				'tickets',
+				'seguimientos',
+				'servicios'
+			]);
+			expect(pantallas.every((grupo) => grupo.hojas.every((hoja) => !hoja.soloAdmin))).toBe(true);
+		});
 	});
 
 	describe('resolución de API', () => {

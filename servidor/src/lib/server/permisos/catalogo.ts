@@ -19,7 +19,8 @@
  *   tener UNA de las dos llaves (endpoints compartidos por varias pantallas).
  * - `apiExacta` matchea solo la ruta exacta, para que el agregado de
  *   Configuración no se convierta en un comodín de todo el subárbol.
- * - `soloAdmin` nunca aparece como switch: no se puede otorgar.
+ * - `soloAdmin` no se puede otorgar: el modal la muestra bloqueada y la
+ *   validación de escritura la rechaza.
  */
 
 export interface PantallaDef {
@@ -154,7 +155,8 @@ export const PERMISOS: readonly PantallaDef[] = [
 		// La conexión contiene tokens OAuth de la cuenta de Drive: solo un
 		// ADMIN puede autorizarla o revocarla.
 		api: ['/api/configuracion/drive', '/api/drive'],
-		orden: 52,
+		// El orden sigue el de las pestañas de Configuración (Configuracion.svelte).
+		orden: 50,
 		soloAdmin: true
 	},
 	{
@@ -162,7 +164,7 @@ export const PERMISOS: readonly PantallaDef[] = [
 		etiqueta: 'Correo',
 		padre: 'configuracion',
 		api: ['/api/correo', '/api/gmail'],
-		orden: 50
+		orden: 51
 	},
 	{
 		clave: 'configuracion.google',
@@ -170,7 +172,7 @@ export const PERMISOS: readonly PantallaDef[] = [
 		padre: 'configuracion',
 		// Credenciales de la app: solo un ADMIN puede verlas o reemplazarlas.
 		api: ['/api/configuracion/google'],
-		orden: 51,
+		orden: 52,
 		soloAdmin: true
 	},
 	{
@@ -244,6 +246,49 @@ export const PANTALLAS: readonly PantallaDef[] = PERMISOS.filter(
 export const RUTAS: readonly { ruta: string; clave: string }[] = PERMISOS.filter(
 	(p): p is PantallaDef & { ruta: string } => typeof p.ruta === 'string'
 ).map((p) => ({ ruta: p.ruta, clave: p.clave }));
+
+// --- Catálogo para el modal de usuarios --------------------------------------
+
+/** Opción (hoja) tal como la lista el modal de usuarios. */
+export interface HojaCatalogo {
+	clave: string;
+	etiqueta: string;
+	/** Se muestra, pero no se puede otorgar: un ADMIN la tiene por rol. */
+	soloAdmin: boolean;
+}
+
+/** Pantalla de primer nivel con sus opciones. */
+export interface GrupoCatalogo {
+	clave: string;
+	etiqueta: string;
+	orden: number;
+	soloAdmin: boolean;
+	hojas: HojaCatalogo[];
+}
+
+/**
+ * Catálogo completo para la grilla del modal de usuarios.
+ *
+ * Incluye TODAS las hojas, también las `soloAdmin`: el modal las muestra
+ * bloqueadas para que se entienda qué incluye un administrador.
+ * No son otorgables; quien lo garantiza es `pantallasValidas` al guardar.
+ */
+export function catalogoDePermisos(): GrupoCatalogo[] {
+	return PANTALLAS.map((pantalla) => ({
+		clave: pantalla.clave,
+		etiqueta: pantalla.etiqueta,
+		orden: pantalla.orden,
+		soloAdmin: pantalla.soloAdmin === true,
+		hojas: hojasDe(pantalla.clave)
+			.map((clave) => definicionDe(clave))
+			.filter((definicion): definicion is PantallaDef => definicion !== undefined)
+			.map((hoja) => ({
+				clave: hoja.clave,
+				etiqueta: hoja.etiqueta,
+				soloAdmin: hoja.soloAdmin === true
+			}))
+	}));
+}
 
 // --- Índices de API derivados del catálogo -----------------------------------
 

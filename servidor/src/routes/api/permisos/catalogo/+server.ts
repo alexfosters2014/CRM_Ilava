@@ -5,8 +5,8 @@ import type { RequestHandler } from './$types';
 /**
  * GET /api/permisos/catalogo
  *
- * Pantallas y opciones otorgables, para la grilla de switches. Excluye las
- * `soloAdmin` (Usuarios), que no se pueden dar a un operador.
+ * Pantallas y opciones para el modal de usuarios. Incluye las `soloAdmin` con
+ * su flag: el modal las muestra bloqueadas porque no se otorgan.
  */
 export const GET: RequestHandler = async ({ locals }) => {
 	if (locals.usuario?.rol !== 'ADMIN') {

@@ -62,11 +62,38 @@
 		((page.data as unknown as { usuario?: { email?: string } }).usuario?.email ?? '').toLowerCase()
 	);
 
+	const esAdminForm = $derived(formulario?.rol === 'ADMIN');
 	const hojas = $derived(catalogo.flatMap((grupo) => grupo.hojas));
+	const gruposPantalla = $derived(catalogo.filter((grupo) => grupo.clave !== 'configuracion'));
+	const grupoConfiguracion = $derived(catalogo.find((grupo) => grupo.clave === 'configuracion'));
+	const opcionesConfiguracion = $derived(grupoConfiguracion?.hojas ?? []);
+
+	/** Hojas que realmente se pueden otorgar (las `soloAdmin` no). */
+	const otorgables = $derived(hojas.filter((hoja) => !hoja.soloAdmin));
+
+	const seleccionadasPantallas = $derived(
+		esAdminForm
+			? gruposPantalla.flatMap((grupo) => grupo.hojas).filter((hoja) => !hoja.soloAdmin).length
+			: gruposPantalla
+					.flatMap((grupo) => grupo.hojas)
+					.filter((hoja) => !hoja.soloAdmin && formulario?.pantallas.includes(hoja.clave)).length
+	);
+	const totalPantallas = $derived(
+		gruposPantalla.flatMap((grupo) => grupo.hojas).filter((hoja) => !hoja.soloAdmin).length
+	);
+
+	const seleccionadasConfiguracion = $derived(
+		esAdminForm
+			? opcionesConfiguracion.filter((hoja) => !hoja.soloAdmin).length
+			: opcionesConfiguracion.filter(
+					(hoja) => !hoja.soloAdmin && formulario?.pantallas.includes(hoja.clave)
+				).length
+	);
+	const totalConfiguracion = $derived(opcionesConfiguracion.filter((hoja) => !hoja.soloAdmin).length);
+
 	const adminsActivos = $derived(
 		usuarios.filter((usuario) => usuario.rol === 'ADMIN' && usuario.activo).length
 	);
-	const esAdminForm = $derived(formulario?.rol === 'ADMIN');
 
 	function etiquetaDe(clave: string): string {
 		return hojas.find((hoja) => hoja.clave === clave)?.etiqueta ?? clave;
@@ -125,6 +152,11 @@
 		formulario = null;
 	}
 
+	function esOtorgable(clave: string): boolean {
+		if (esAdminForm) return false;
+		return hojas.find((hoja) => hoja.clave === clave)?.soloAdmin !== true;
+	}
+
 	function tiene(clave: string): boolean {
 		if (!formulario) return false;
 		if (esAdminForm) return true;
@@ -132,27 +164,14 @@
 	}
 
 	function alternar(clave: string): void {
-		if (!formulario || esAdminForm) return;
+		if (!formulario || !esOtorgable(clave)) return;
 		formulario.pantallas = formulario.pantallas.includes(clave)
 			? formulario.pantallas.filter((item) => item !== clave)
 			: [...formulario.pantallas, clave];
 	}
 
-	function todasGrupo(grupo: GrupoPermisos): boolean {
-		if (esAdminForm) return true;
-		return grupo.hojas.every((hoja) => tiene(hoja.clave));
-	}
-
-	function alternarGrupo(grupo: GrupoPermisos): void {
-		if (!formulario || esAdminForm) return;
-		const claves = grupo.hojas.map((hoja) => hoja.clave);
-		formulario.pantallas = todasGrupo(grupo)
-			? formulario.pantallas.filter((clave) => !claves.includes(clave))
-			: [...new Set([...formulario.pantallas, ...claves])];
-	}
-
 	function pantallasParaGuardar(): string[] {
-		if (esAdminForm) return hojas.map((hoja) => hoja.clave);
+		if (esAdminForm) return otorgables.map((hoja) => hoja.clave);
 		return formulario?.pantallas ?? [];
 	}
 
@@ -488,57 +507,81 @@
 			</div>
 
 			<div class="permisos">
-				<div class="permisos-cabecera">
-					<h3>Pantallas habilitadas</h3>
+				<section class="seccion-permisos">
+					<div class="permisos-cabecera">
+						<div>
+							<h3>Pantallas</h3>
+							<p class="nota">Acceso a cada pantalla del menú.</p>
+						</div>
+						{#if !esAdminForm}
+							<span class="contador">{seleccionadasPantallas} / {totalPantallas}</span>
+						{/if}
+					</div>
+
 					{#if esAdminForm}
 						<p class="nota">Un administrador tiene acceso total: los switches no se editan.</p>
 					{:else if formulario.pantallas.length === 0}
 						<p class="nota alerta">Sin pantallas: el usuario podría ingresar y no ver nada.</p>
 					{/if}
-				</div>
 
-				<div class="grupos">
-					{#each catalogo as grupo (grupo.clave)}
-						{#if grupo.hojas.length === 1 && grupo.hojas[0].clave === grupo.clave}
-							<label class="switch-linea simple">
+					<div class="tarjetas-pantalla">
+						{#each gruposPantalla as grupo (grupo.clave)}
+							<label
+								class="tarjeta-pantalla"
+								class:activa={tiene(grupo.clave)}
+								class:bloqueada={!esOtorgable(grupo.clave)}
+							>
 								<input
 									type="checkbox"
 									checked={tiene(grupo.clave)}
-									disabled={esAdminForm}
+									disabled={!esOtorgable(grupo.clave)}
 									onchange={() => alternar(grupo.clave)}
 								/>
 								<span>{grupo.etiqueta}</span>
 							</label>
-						{:else}
-							<fieldset class="grupo">
-								<legend>
-									<label class="switch-linea">
-										<input
-											type="checkbox"
-											checked={todasGrupo(grupo)}
-											disabled={esAdminForm}
-											onchange={() => alternarGrupo(grupo)}
-										/>
-										<strong>{grupo.etiqueta}</strong>
-									</label>
-								</legend>
-								<div class="grupo-hojas">
-									{#each grupo.hojas as hoja (hoja.clave)}
-										<label class="switch-linea">
-											<input
-												type="checkbox"
-												checked={tiene(hoja.clave)}
-												disabled={esAdminForm}
-												onchange={() => alternar(hoja.clave)}
-											/>
-											<span>{hoja.etiqueta}</span>
-										</label>
-									{/each}
-								</div>
-							</fieldset>
+						{/each}
+					</div>
+				</section>
+
+				{#if grupoConfiguracion}
+					<section class="seccion-permisos">
+						<div class="permisos-cabecera">
+							<div>
+								<h3>Configuración</h3>
+								<p class="nota">Pestañas de Configuración que puede abrir el usuario.</p>
+							</div>
+							{#if !esAdminForm}
+								<span class="contador">{seleccionadasConfiguracion} / {totalConfiguracion}</span>
+							{/if}
+						</div>
+
+						<div class="opciones-configuracion">
+							{#each opcionesConfiguracion as hoja (hoja.clave)}
+								<label
+									class="switch-linea"
+									class:bloqueada={!esOtorgable(hoja.clave)}
+								>
+									<input
+										type="checkbox"
+										checked={tiene(hoja.clave)}
+										disabled={!esOtorgable(hoja.clave)}
+										onchange={() => alternar(hoja.clave)}
+									/>
+									<span>{hoja.etiqueta}</span>
+									{#if hoja.soloAdmin}
+										<span class="chip-solo-admin">Solo admin</span>
+									{/if}
+								</label>
+							{/each}
+						</div>
+
+						{#if opcionesConfiguracion.some((hoja) => hoja.soloAdmin)}
+							<p class="nota">
+								Las opciones «Solo admin» no se otorgan: un administrador las tiene siempre.
+							</p>
 						{/if}
-					{/each}
-				</div>
+					</section>
+				{/if}
 			</div>
 				</div>
 
@@ -686,17 +729,27 @@
 	.area-fila { display: flex; align-items: center; gap: .35rem; }
 	.area-fila select { flex: 1; min-width: 0; }
 
-	.permisos { display: grid; gap: .7rem; padding-top: .9rem; border-top: 1px solid var(--borde-suave); }
+	.permisos { display: grid; gap: 1rem; padding-top: .9rem; border-top: 1px solid var(--borde-suave); }
+	.seccion-permisos { display: grid; gap: .6rem; align-content: start; }
+	.seccion-permisos + .seccion-permisos { padding-top: 1rem; border-top: 1px solid var(--borde-suave); }
+	.permisos-cabecera { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
 	.permisos-cabecera h3 { margin: 0; color: var(--texto-suave); font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+	.contador { padding: .18rem .5rem; border: 1px solid var(--borde-suave); border-radius: 999px; background: var(--superficie-alta); color: var(--texto-suave); font-size: .62rem; font-weight: 800; white-space: nowrap; }
 	.nota { margin: .25rem 0 0; color: var(--texto-suave); font-size: .7rem; }
 	.nota.alerta { color: var(--alerta-texto); }
-	.grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .7rem; }
-	.grupo { margin: 0; padding: .6rem .75rem .7rem; border: 1px solid var(--borde-suave); border-radius: .75rem; background: var(--superficie-alta); }
-	.grupo legend { padding: 0 .3rem; }
-	.grupo-hojas { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .3rem .8rem; margin-top: .35rem; }
+
+	.tarjetas-pantalla { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .55rem; align-items: start; }
+	.tarjeta-pantalla { display: flex; align-items: center; gap: .55rem; padding: .65rem .8rem; border: 1px solid var(--borde-suave); border-radius: .75rem; background: var(--superficie-alta); color: var(--texto); font-size: .74rem; font-weight: 600; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+	.tarjeta-pantalla:hover:not(.bloqueada) { border-color: var(--borde-fuerte); }
+	.tarjeta-pantalla.activa { border-color: var(--borde-fuerte); background: var(--primario-tenue); }
+	.tarjeta-pantalla.bloqueada { cursor: default; opacity: .8; }
+	.tarjeta-pantalla input { accent-color: var(--foco); }
+
+	.opciones-configuracion { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .4rem .9rem; padding: .8rem .9rem; border: 1px solid var(--borde-suave); border-radius: .75rem; background: var(--superficie-alta); }
 	.switch-linea { display: flex; align-items: center; gap: .45rem; font-size: .72rem; color: var(--texto); cursor: pointer; }
-	.switch-linea.simple { padding: .55rem .75rem; border: 1px solid var(--borde-suave); border-radius: .75rem; background: var(--superficie-alta); }
+	.switch-linea.bloqueada { cursor: default; color: var(--texto-suave); }
 	.switch-linea input { accent-color: var(--foco); }
+	.chip-solo-admin { margin-left: auto; padding: .1rem .4rem; border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .52rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 
 	.espacio { flex: 1; }
 

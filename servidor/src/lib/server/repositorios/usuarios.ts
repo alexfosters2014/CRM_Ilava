@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { areas, db, esViolacionUnica, permisosUsuario, session, user } from '../base-datos/index.ts';
-import { CLAVES_HOJA, definicionDe, hojasDe, PANTALLAS } from '../permisos/catalogo.ts';
+import { CLAVES_HOJA, catalogoDePermisos, definicionDe, hojasDe, PANTALLAS } from '../permisos/catalogo.ts';
 import type { DatosArea, DatosUsuario, DatosUsuarioParcial } from '../validaciones/usuarios.ts';
 
 /**
@@ -478,21 +478,16 @@ export interface GrupoPermisos {
 	clave: string;
 	etiqueta: string;
 	orden: number;
-	hojas: { clave: string; etiqueta: string }[];
+	soloAdmin: boolean;
+	hojas: { clave: string; etiqueta: string; soloAdmin: boolean }[];
 }
 
 /**
- * Pantallas y opciones otorgables. Excluye las `soloAdmin`: esas no se pueden
- * dar a un operador ni aunque alguien las pida por API.
+ * Pantallas y opciones para el modal de usuarios.
+ *
+ * Incluye las `soloAdmin` con su flag: el modal las muestra bloqueadas porque
+ * no se pueden otorgar, pero forman parte de lo que ve un administrador.
  */
 export function catalogoPermisos(): GrupoPermisos[] {
-	return PANTALLAS.filter((pantalla) => !pantalla.soloAdmin).map((pantalla) => ({
-		clave: pantalla.clave,
-		etiqueta: pantalla.etiqueta,
-		orden: pantalla.orden,
-		hojas: hojasDe(pantalla.clave)
-			.map((clave) => definicionDe(clave))
-			.filter((definicion) => definicion && !definicion.soloAdmin)
-			.map((definicion) => ({ clave: definicion!.clave, etiqueta: definicion!.etiqueta }))
-	}));
+	return catalogoDePermisos();
 }

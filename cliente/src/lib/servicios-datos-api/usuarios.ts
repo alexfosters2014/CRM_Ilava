@@ -30,7 +30,8 @@ export interface GrupoPermisos {
 	clave: string;
 	etiqueta: string;
 	orden: number;
-	hojas: { clave: string; etiqueta: string }[];
+	soloAdmin: boolean;
+	hojas: { clave: string; etiqueta: string; soloAdmin: boolean }[];
 }
 
 export interface DatosUsuario {
