@@ -85,3 +85,25 @@ export function erroresBandeja(datos: DatosEstadoBandeja): number {
 		(envio?.incompletos ?? 0)
 	);
 }
+
+/**
+ * ¿La fila del lote todavía necesita su PDF archivado?
+ *
+ * Cuenta la factura propia o la factura anulada por una nota de crédito. Las
+ * filas sin ninguna de las dos (notas sueltas) no exigen documento.
+ */
+export function faltaPdf(fila: {
+	facturaId: number | null;
+	facturaAnuladaId?: number | null;
+	documentoId: number | null;
+}): boolean {
+	const tieneFactura = fila.facturaId !== null || (fila.facturaAnuladaId ?? null) !== null;
+	return tieneFactura && fila.documentoId === null;
+}
+
+/** Comprobantes del lote que todavía no tienen su PDF en Drive. */
+export function contarFaltantesPdf(
+	filas: { facturaId: number | null; facturaAnuladaId?: number | null; documentoId: number | null }[]
+): number {
+	return filas.filter((fila) => faltaPdf(fila)).length;
+}

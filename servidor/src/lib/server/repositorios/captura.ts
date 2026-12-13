@@ -392,6 +392,7 @@ export async function filasDelLote(loteId: number) {
 			documentoId: loteCapturaFilas.documentoId,
 			error: loteCapturaFilas.error,
 			facturaId: loteCapturaFilas.facturaId,
+			facturaAnuladaId: loteCapturaFilas.facturaAnuladaId,
 			contacto: facturas.contactoFacturacion,
 			estadoFactura: facturas.estado,
 			llevaAdjuntos: facturas.llevaAdjuntos,

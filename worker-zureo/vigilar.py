@@ -46,7 +46,16 @@ def procesar_pendientes(raiz: Path) -> None:
 
         log(f"=== Lote {lote.name}: procesando ===")
         try:
-            capturar_lote(lote, tiempo_espera=1800)
+            solo_pdfs = False
+            modo = lote / "modo.json"
+            if modo.exists():
+                try:
+                    solo_pdfs = bool(
+                        json.loads(modo.read_text(encoding="utf-8")).get("soloPdfs", False)
+                    )
+                except (OSError, json.JSONDecodeError):
+                    solo_pdfs = False
+            capturar_lote(lote, tiempo_espera=1800, solo_pdfs=solo_pdfs)
         except Exception as error:  # noqa: BLE001
             log(f"ERROR en lote {lote.name}: {error}")
             traceback.print_exc()
