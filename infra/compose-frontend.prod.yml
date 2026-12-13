@@ -1,0 +1,13 @@
+# Overlay de PRODUCCION del frontend: se combina con compose-frontend.yml.
+#
+# Fija el origin publico del CRM (Cloudflare Tunnel -> https://crmvector.top)
+# para el chequeo CSRF de SvelteKit en POST multipart y para que las cookies de
+# sesion se emitan con Secure. En local NO se usa: sin estas variables,
+# adapter-node deriva el origin del socket y del Host real, y el CSRF acepta
+# localhost/127.0.0.1, asi `iniciar.bat` funciona sin configuracion extra.
+services:
+  frontend:
+    environment:
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
+      ORIGIN: ${PUBLIC_ORIGIN:-https://crmvector.top}

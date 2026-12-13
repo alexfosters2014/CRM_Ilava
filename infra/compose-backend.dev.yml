@@ -14,10 +14,6 @@ services:
     environment:
       # SvelteKit necesita esto para habilitar el modo desarrollo y el HMR.
       NODE_ENV: development
-      # En desarrollo no se fija el ORIGIN publico: adapter-node lo deriva del
-      # request (y de x-forwarded-proto/host del proxy). Si quedara el de
-      # produccion, el CSRF rechazaria los POST multipart locales con 403.
-      ORIGIN: ""
       # Los eventos de archivos no cruzan el bind mount de Windows: Vite consulta
       # el disco periodicamente (ver vite.config.ts).
       VITE_USE_POLLING: "true"

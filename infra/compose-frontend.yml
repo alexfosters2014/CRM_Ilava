@@ -26,16 +26,10 @@ services:
       # La planilla/adjuntos se envían por multipart; el default de adapter-node
       # es 512K. El límite real de documentos es 20 MB.
       BODY_SIZE_LIMIT: "25M"
-      # Detras de Cloudflare Tunnel / Caddy el TLS lo resuelve el proxy. Con
-      # estas cabeceras adapter-node reconstruye el origin publico (https) en
-      # event.url, y asi las cookies de sesion se emiten con Secure.
-      PROTOCOL_HEADER: x-forwarded-proto
-      HOST_HEADER: x-forwarded-host
-      # Origin publico explicito para el chequeo CSRF de SvelteKit. Sin esto,
-      # detras del tunel event.url.origin puede quedar en 127.0.0.1:4173 y los
-      # POST multipart (subir adjuntos) responden 403 "Cross-site POST form
-      # submissions are forbidden". El deploy exporta PUBLIC_ORIGIN.
-      ORIGIN: ${PUBLIC_ORIGIN:-https://crmvector.top}
+      # OJO: PROTOCOL_HEADER, HOST_HEADER y ORIGIN NO van aca: los define el
+      # overlay de produccion (compose-frontend.prod.yml). En local, sin esas
+      # variables, adapter-node deriva el origin del socket y del Host real,
+      # y el CSRF acepta http://localhost:4173 y http://127.0.0.1:4173.
     networks:
       - crm-net
     ports:

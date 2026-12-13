@@ -23,20 +23,25 @@ fi
 echo "PUBLIC_ORIGIN=$PUBLIC_ORIGIN"
 echo "PUBLIC_ORIGIN_TRUSTED=$PUBLIC_ORIGIN_TRUSTED"
 
+# Overlays de produccion: fijan el ORIGIN publico para el CSRF de SvelteKit.
+# En local no se usan: sin la variable, adapter-node deriva el origin.
+BACKEND_FILES="-f compose-backend.yml -f compose-backend.prod.yml"
+FRONTEND_FILES="-f compose-frontend.yml -f compose-frontend.prod.yml"
+
 $DOCKER network inspect crm-net >/dev/null 2>&1 || $DOCKER network create crm-net
 
 if [ "${1:-}" = "--build" ] || ! $DOCKER image inspect crm-backend:latest >/dev/null 2>&1 || ! $DOCKER image inspect crm-frontend:latest >/dev/null 2>&1; then
 	echo "--- build backend ---"
-	$DOCKER compose --env-file ../servidor/.env -f compose-backend.yml build
+	$DOCKER compose --env-file ../servidor/.env $BACKEND_FILES build
 	echo "--- build frontend ---"
-	$DOCKER compose -f compose-frontend.yml build
+	$DOCKER compose $FRONTEND_FILES build
 fi
 
 echo "--- backend + worker production ---"
-$DOCKER compose --env-file ../servidor/.env -f compose-backend.yml up -d --force-recreate backend worker
+$DOCKER compose --env-file ../servidor/.env $BACKEND_FILES up -d --force-recreate backend worker
 
 echo "--- frontend production ---"
-$DOCKER compose -f compose-frontend.yml up -d --force-recreate frontend
+$DOCKER compose $FRONTEND_FILES up -d --force-recreate frontend
 
 $DOCKER update --restart unless-stopped crm-backend crm-frontend crm-worker-zureo >/dev/null
 

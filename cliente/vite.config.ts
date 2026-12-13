@@ -28,7 +28,14 @@ export default defineConfig(({ mode }) => {
 					runes: ({ filename }) =>
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
-				adapter: adapter()
+				adapter: adapter(),
+				// El frontend es un pasamanos del proxy /api: el chequeo CSRF real
+				// lo hace el BACKEND, que recibe del proxy x-forwarded-proto y
+				// x-forwarded-host correctos y compara con el Origin del navegador.
+				// Aca no se puede validar: en local el navegador usa http:// y
+				// adapter-node sin cabeceras deriva https://, rechazando las
+				// subidas multipart con 403. '*' deshabilita el chequeo.
+				csrf: { trustedOrigins: ['*'] }
 			})
 		],
 		// En Docker sobre Windows los eventos del sistema de archivos no cruzan
