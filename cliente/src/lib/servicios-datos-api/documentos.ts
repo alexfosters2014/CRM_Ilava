@@ -71,7 +71,9 @@ async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
 		throw new Error(
 			typeof datos.error === 'string'
 				? `${datos.error}${detalles}`
-				: 'No se pudo completar la operación'
+				: typeof datos.message === 'string'
+					? `${datos.message} (HTTP ${respuesta.status})`
+					: `No se pudo completar la operación (HTTP ${respuesta.status})`
 		);
 	}
 	return datos as T;

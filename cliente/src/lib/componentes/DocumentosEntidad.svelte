@@ -146,43 +146,64 @@
 
 	async function alElegirArchivo(evento: Event) {
 		const entrada = evento.currentTarget as HTMLInputElement;
-		const archivo = entrada.files?.[0];
+		const archivos = Array.from(entrada.files ?? []);
 		entrada.value = '';
-		if (!archivo) return;
-
-		const extension = archivo.name.toLowerCase().match(/\.[a-z0-9]{2,6}$/)?.[0] ?? '';
-		const permitido = MIMES_PERMITIDOS.has(archivo.type) || EXTENSIONES_PERMITIDAS.has(extension);
-		if (!permitido) {
-			error = 'Formato no permitido. Usá PDF, Excel, Word o una imagen.';
-			return;
-		}
-		if (archivo.size > MAX_BYTES) {
-			error = 'El archivo supera el máximo de 20 MB';
-			return;
-		}
+		if (archivos.length === 0) return;
 
 		subiendo = true;
 		error = null;
 		aviso = null;
-		try {
-			const documento = await subirDocumento({
-				archivo,
-				modulo,
-				entidadTipo,
-				entidadId,
-				periodo
-			});
-			documentos = [documento, ...documentos.filter((item) => item.id !== documento.id)];
-			aviso =
-				documento.version > 1
-					? `Documento subido como versión ${documento.version}`
-					: 'Documento subido';
-			onCambio?.();
-		} catch (e) {
-			error = (e as Error).message;
-		} finally {
-			subiendo = false;
+		const subidos: DocumentoVista[] = [];
+		const fallidos: string[] = [];
+
+		for (const [indice, archivo] of archivos.entries()) {
+			if (archivos.length > 1) {
+				aviso = `Subiendo ${indice + 1} de ${archivos.length}…`;
+			}
+
+			const extension = archivo.name.toLowerCase().match(/\.[a-z0-9]{2,6}$/)?.[0] ?? '';
+			const permitido = MIMES_PERMITIDOS.has(archivo.type) || EXTENSIONES_PERMITIDAS.has(extension);
+			if (!permitido) {
+				fallidos.push(`${archivo.name}: formato no permitido`);
+				continue;
+			}
+			if (archivo.size > MAX_BYTES) {
+				fallidos.push(`${archivo.name}: supera el máximo de 20 MB`);
+				continue;
+			}
+
+			try {
+				const documento = await subirDocumento({
+					archivo,
+					modulo,
+					entidadTipo,
+					entidadId,
+					periodo
+				});
+				subidos.push(documento);
+			} catch (e) {
+				fallidos.push(`${archivo.name}: ${(e as Error).message}`);
+			}
 		}
+
+		if (subidos.length > 0) {
+			documentos = [
+				...subidos,
+				...documentos.filter((item) => !subidos.some((nuevo) => nuevo.id === item.id))
+			];
+			onCambio?.();
+		}
+
+		aviso =
+			subidos.length === 1
+				? subidos[0].version > 1
+					? `Documento subido como versión ${subidos[0].version}`
+					: 'Documento subido'
+				: subidos.length > 1
+					? `${subidos.length} documentos subidos`
+					: null;
+		error = fallidos.length > 0 ? fallidos.join(' · ') : null;
+		subiendo = false;
 	}
 
 	async function cambiarEnvio(documento: DocumentoVista, enviarPorCorreo: boolean) {
@@ -249,13 +270,15 @@
 			<input
 				bind:this={inputArchivo}
 				type="file"
+				multiple
 				accept="application/pdf,image/jpeg,image/png,image/webp,image/gif,.xlsx,.xls,.docx,.doc,.pdf"
 				hidden
 				onchange={alElegirArchivo}
 			/>
 		{/if}
 		<span class="ayuda">
-			PDF, Excel, Word o imágenes de hasta 20 MB. Se guarda en la carpeta del módulo.
+			PDF, Excel, Word o imágenes de hasta 20 MB cada uno. Podés elegir varios. Se guardan en
+			la carpeta del módulo.
 		</span>
 	</div>
 
