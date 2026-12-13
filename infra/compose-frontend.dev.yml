@@ -11,6 +11,10 @@ services:
     image: crm-frontend-dev
     environment:
       NODE_ENV: development
+      # En desarrollo no se fija el ORIGIN publico: adapter-node lo deriva del
+      # request. Si quedara el de produccion, el CSRF rechazaria las subidas
+      # multipart locales (403).
+      ORIGIN: ""
       # Los eventos de archivos no cruzan el bind mount de Windows: Vite consulta
       # el disco periodicamente (ver vite.config.ts).
       VITE_USE_POLLING: "true"

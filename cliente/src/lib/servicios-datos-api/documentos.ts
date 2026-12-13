@@ -60,7 +60,13 @@ export interface VerificacionDrive {
 
 async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
 	const respuesta = await fetch(url, { cache: 'no-store', ...init });
-	const datos = (await respuesta.json().catch(() => ({}))) as Record<string, unknown>;
+	const texto = await respuesta.text();
+	let datos: Record<string, unknown> = {};
+	try {
+		datos = JSON.parse(texto) as Record<string, unknown>;
+	} catch {
+		datos = {};
+	}
 	if (!respuesta.ok) {
 		const detalles = Array.isArray(datos.detalles)
 			? `: ${datos.detalles
@@ -68,12 +74,20 @@ async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
 					.filter(Boolean)
 					.join('; ')}`
 			: '';
+		// El CSRF de SvelteKit responde texto plano; mostrarlo ayuda a
+		// distinguirlo de un error JSON de la API.
+		const plano =
+			texto.trim() && !texto.trim().startsWith('{') && !texto.trim().startsWith('[')
+				? texto.trim().slice(0, 200)
+				: '';
 		throw new Error(
 			typeof datos.error === 'string'
 				? `${datos.error}${detalles}`
 				: typeof datos.message === 'string'
 					? `${datos.message} (HTTP ${respuesta.status})`
-					: `No se pudo completar la operación (HTTP ${respuesta.status})`
+					: plano
+						? `${plano} (HTTP ${respuesta.status})`
+						: `No se pudo completar la operación (HTTP ${respuesta.status})`
 		);
 	}
 	return datos as T;
