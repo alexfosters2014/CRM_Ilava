@@ -48,6 +48,10 @@ services:
       # reconstruir el origin publico (sin ellas Better Auth rechaza el Origin).
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
+      # Origin publico explicito para el chequeo CSRF de SvelteKit en POST
+      # multipart (subida de adjuntos). El proxy del frontend reenvia el Origin
+      # del navegador y este valor tiene que coincidir.
+      ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:4173}
 
       # --- Better Auth (obligatorio, sin default publico) ---
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?define BETTER_AUTH_SECRET en el entorno o en el --env-file}
