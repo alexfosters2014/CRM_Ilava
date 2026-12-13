@@ -32,13 +32,13 @@ if [ "${1:-}" = "--build" ] || ! $DOCKER image inspect crm-backend:latest >/dev/
 	$DOCKER compose -f compose-frontend.yml build
 fi
 
-echo "--- backend production ---"
-$DOCKER compose --env-file ../servidor/.env -f compose-backend.yml up -d --force-recreate backend
+echo "--- backend + worker production ---"
+$DOCKER compose --env-file ../servidor/.env -f compose-backend.yml up -d --force-recreate backend worker
 
 echo "--- frontend production ---"
 $DOCKER compose -f compose-frontend.yml up -d --force-recreate frontend
 
-$DOCKER update --restart unless-stopped crm-backend crm-frontend >/dev/null
+$DOCKER update --restart unless-stopped crm-backend crm-frontend crm-worker-zureo >/dev/null
 
 echo "--- estado ---"
 $DOCKER ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
