@@ -1,0 +1,10 @@
+# Overlay de PRODUCCION del backend: se combina con compose-backend.yml.
+#
+# Solo fija el ORIGIN publico del CRM (Cloudflare Tunnel -> https://crmvector.top)
+# para el chequeo CSRF de SvelteKit en POST multipart. En local NO se usa:
+# sin la variable, adapter-node deriva el origin del request y acepta
+# localhost/127.0.0.1, asi `iniciar.bat` funciona sin configuracion extra.
+services:
+  backend:
+    environment:
+      ORIGIN: ${PUBLIC_ORIGIN:-https://crmvector.top}
