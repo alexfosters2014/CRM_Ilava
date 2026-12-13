@@ -31,6 +31,11 @@ services:
       # event.url, y asi las cookies de sesion se emiten con Secure.
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
+      # Origin publico explicito para el chequeo CSRF de SvelteKit. Sin esto,
+      # detras del tunel event.url.origin puede quedar en 127.0.0.1:4173 y los
+      # POST multipart (subir adjuntos) responden 403 "Cross-site POST form
+      # submissions are forbidden". El deploy exporta PUBLIC_ORIGIN.
+      ORIGIN: ${PUBLIC_ORIGIN:-https://crmvector.top}
     networks:
       - crm-net
     ports:
