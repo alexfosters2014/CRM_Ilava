@@ -937,6 +937,10 @@
 			{#each [loteSeleccionado] as fila (fila.emisionId)}
 			{@const detalle = detalles[fila.emisionId]}
 			{@const facturas = facturasDe(fila)}
+			{@const faltantes = facturas.filter((factura) => !factura.numero || !factura.documentoId).length}
+			{@const errorDrive =
+				/drive|google/i.test(detalle?.lote.error ?? '') ||
+				facturas.some((factura) => /drive|google/i.test(factura.detalleEstado ?? ''))}
 			{@const estado = detalle?.lote.estado ?? fila.estado}
 			{@const paso = pasoDe(fila.emisionId, estado)}
 			{@const contadores = contadoresDe(fila)}
@@ -951,7 +955,9 @@
 							<div class="emision-datos">
 								<div class="titulo-linea">
 									<h2>Emisión E-{fila.emisionId}</h2>
-									<span class="insignia {claseEstado(estado)}">{etiquetaEstado(estado)}</span>
+									<span class="insignia {claseEstado(faltantes > 0 ? 'ERROR' : estado)}">
+							{faltantes > 0 ? 'A resolver' : etiquetaEstado(estado)}
+						</span>
 								</div>
 								<p class="emision-meta">
 									{fila.emision.cantidad} facturas · vía {fila.emision.via}
@@ -1043,7 +1049,9 @@
 								<span role="columnheader">Servicio</span>
 								<span class="num" role="columnheader">Ítems</span>
 								<span class="num" role="columnheader">Neto</span>
-								<span role="columnheader">Comprobante</span>
+								<span role="columnheader">Serie</span>
+								<span role="columnheader">Número</span>
+								<span role="columnheader">Moneda</span>
 								<span role="columnheader">Estado</span>
 								<span role="columnheader">Archivos</span>
 								<span role="columnheader">Acción</span>
@@ -1056,20 +1064,18 @@
 									</span>
 									<span class="celda servicio" role="cell">
 										<span class="servicio-tipo">{factura.tipoComprobante ?? '—'}</span>
-										<small class="moneda-chip">{factura.moneda}</small>
 									</span>
 									<span class="celda num" role="cell">{factura.items}</span>
 									<span class="celda num neto" role="cell">{fmtMonto(factura.neto, factura.moneda)}</span>
-									<span class="celda mono comprobante" role="cell">
-										<span class="serie">{factura.serie ?? '—'}</span>
-										<b>{factura.numero ?? '—'}</b>
-									</span>
+									<span class="celda mono serie-celda" role="cell">{factura.serie ?? '—'}</span>
+									<span class="celda mono numero-celda" role="cell">{factura.numero ?? '—'}</span>
+									<span class="celda moneda-celda" role="cell">{factura.moneda}</span>
 									<span class="celda estado-celda" role="cell">
 										<span class="insignia {claseProceso(factura.estadoProceso)}">
 											{etiquetaProceso(factura.estadoProceso)}
 										</span>
 										{#if factura.detalleEstado}
-											<small class="detalle-estado">{factura.detalleEstado}</small>
+											<small class="detalle-estado" title={factura.detalleEstado}>{factura.detalleEstado}</small>
 										{/if}
 									</span>
 									<span class="celda archivos-celda" role="cell">
@@ -1172,7 +1178,7 @@
 									{iniciando === fila.emisionId ? 'Iniciando…' : 'Procesar lote'}
 								</button>
 							{/if}
-							{#if !soloLectura && estado === 'CERRADO'}
+							{#if !soloLectura && estado === 'CERRADO' && faltantes === 0}
 								<button
 									type="button"
 									class="btn-primario"
@@ -1181,21 +1187,39 @@
 									<span class="icono-boton">{@html iconos.enviar}</span>
 									Continuar al envío
 								</button>
+							{:else if !soloLectura && faltantes > 0}
+								<span class="chip-pendientes" title="Resolvé los comprobantes pendientes para habilitar el envío">
+									Faltan {faltantes} comprobante{faltantes === 1 ? '' : 's'}
+								</span>
 							{/if}
 						</div>
 					</div>
 					</div>
 
-					{#if detalle?.lote.error}
+					{#if detalle?.lote.error || faltantes > 0}
 						<div class="aviso error">
 							<span class="aviso-icono">{@html iconos.alerta}</span>
 							<div class="aviso-error-cuerpo">
-								<p>{detalle.lote.error}</p>
-								{#if estado === 'ERROR' && !soloLectura}
-									<button type="button" class="btn-secundario compacto" onclick={reintentarError}>
-										{@html iconos.recargar}<span>Reintentar captura</span>
-									</button>
-								{/if}
+								<p>
+									{detalle?.lote.error ??
+										`Faltan ${faltantes} comprobante(s) sin PDF. Resolvelos antes de pasar al envío.`}
+								</p>
+								<div class="aviso-acciones">
+									{#if errorDrive}
+										<a class="btn-secundario compacto" href="/configuracion?seccion=documentos">
+											{@html iconos.config}<span>Reconectar Drive</span>
+										</a>
+									{/if}
+									{#if !soloLectura && (estado === 'ERROR' || faltantes > 0)}
+										<button type="button" class="btn-secundario compacto" onclick={reintentarError}>
+											{@html iconos.recargar}<span>
+												{faltantes > 0
+													? `Reintentar pendientes (${faltantes})`
+													: 'Reintentar captura'}
+											</span>
+										</button>
+									{/if}
+								</div>
 							</div>
 						</div>
 					{/if}
@@ -1946,17 +1970,17 @@
 		overflow-x: auto;
 	}
 	.tabla-facturas {
-		min-width: 71.5rem;
+		min-width: 78rem;
 	}
 	.tabla-cabecera,
 	.fila {
 		display: grid;
 		grid-template-columns:
-			minmax(11rem, 1.5fr) minmax(6rem, 0.85fr) 3.25rem 3.25rem 6.5rem 5.5rem
-			minmax(8.5rem, 1fr) 8.75rem 5rem 5.75rem;
+			minmax(10rem, 1.4fr) minmax(7rem, 0.9fr) 3rem 6.5rem 3.2rem 4.2rem 3.2rem
+			minmax(9rem, 1fr) 5.5rem 6rem;
 		align-items: center;
-		gap: 0.75rem;
-		padding: 0 1.15rem;
+		gap: 0.65rem;
+		padding: 0 1.1rem;
 	}
 	.tabla-cabecera {
 		min-height: 2.7rem;
@@ -2009,28 +2033,20 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
-	.comprobante {
-		display: flex;
-		align-items: baseline;
-		gap: 0.3rem;
-	}
-	.comprobante .serie {
-		color: var(--texto-suave);
-	}
-	.comprobante b {
-		font-weight: 700;
+	.serie-celda,
+	.numero-celda {
 		font-variant-numeric: tabular-nums;
 	}
-	.moneda-chip {
-		display: inline-block;
-		padding: 0.08rem 0.4rem;
-		border: 1px solid var(--borde);
-		border-radius: 0.35rem;
-		background: var(--superficie-suave);
+	.serie-celda {
 		color: var(--texto-suave);
-		font-family: ui-monospace, Consolas, monospace;
-		font-size: 0.62rem;
+	}
+	.numero-celda {
 		font-weight: 700;
+	}
+	.moneda-celda {
+		color: var(--texto-suave);
+		font-size: 0.66rem;
+		font-weight: 800;
 	}
 	.detalle-estado {
 		display: block;
@@ -2636,14 +2652,14 @@
 		color: var(--texto);
 	}
 	.tabla-facturas {
-		min-width: 74rem;
+		min-width: 78rem;
 	}
 	.tabla-cabecera,
 	.fila {
 		grid-template-columns:
-			minmax(12rem, 1.5fr) minmax(8.5rem, 1fr) 4rem 7rem minmax(8rem, 1fr)
-			minmax(10rem, 1.15fr) 5.8rem 7.5rem;
-		gap: 0.8rem;
+			minmax(10rem, 1.4fr) minmax(6.5rem, 0.9fr) 3rem 6.5rem 3rem 4rem 3rem
+			minmax(8rem, 1fr) 5rem 5.5rem;
+		gap: 0.65rem;
 	}
 	.tabla-cabecera {
 		background: var(--superficie-alta);
@@ -2674,16 +2690,6 @@
 	.servicio-tipo {
 		font-size: 0.72rem;
 		color: var(--texto);
-	}
-	.moneda-chip {
-		display: inline-flex;
-		width: auto;
-		padding: 1px 0.35rem;
-		border: 1px solid var(--borde);
-		border-radius: 0.35rem;
-		color: var(--texto-suave);
-		font-size: 0.58rem;
-		font-weight: 800;
 	}
 	.estado-celda {
 		gap: 0.25rem;
@@ -2919,6 +2925,26 @@
 	}
 	.aviso-error-cuerpo p {
 		margin: 0;
+		flex: 1 1 100%;
+	}
+	.aviso-acciones {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.aviso-acciones a {
+		text-decoration: none;
+	}
+	.chip-pendientes {
+		padding: 0.3rem 0.6rem;
+		border: 1px solid var(--alerta-borde);
+		border-radius: 999px;
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+		font-size: 0.64rem;
+		font-weight: 800;
+		white-space: nowrap;
 	}
 	.archivos-solo {
 		display: inline-flex;

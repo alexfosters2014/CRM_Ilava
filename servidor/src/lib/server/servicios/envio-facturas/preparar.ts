@@ -11,6 +11,7 @@ import {
 	type FacturaEnvio,
 	type GrupoEnvio
 } from './agrupar.ts';
+import { contarFaltantesPdf } from '../captura/bandeja.ts';
 
 /**
  * Capa: Servicios — preparación del lote de envío.
@@ -48,6 +49,16 @@ export async function prepararEnvio(datos: {
 	if (detalle.lote.estado !== 'CERRADO') {
 		throw new enviosRepo.ErrorEnvioFacturacion(
 			'El lote de captura todavía no terminó: esperá a que cierre para preparar el envío'
+		);
+	}
+
+	// No se arma el envío con comprobantes sin PDF: primero se resuelve la
+	// captura (reintento o carga manual).
+	const filasLote = await capturaRepositorio.filasDelLote(datos.loteCapturaId);
+	const pendientes = contarFaltantesPdf(filasLote);
+	if (pendientes > 0) {
+		throw new enviosRepo.ErrorEnvioFacturacion(
+			`Faltan ${pendientes} comprobante(s) sin PDF: resolvé la captura antes de preparar el envío`
 		);
 	}
 

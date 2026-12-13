@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { capturaRepositorio } from '#lib/server/repositorios/index.ts';
-import { iniciarCaptura } from '#lib/server/servicios/captura/job.ts';
+import { iniciarCaptura, reintentarPendientes } from '#lib/server/servicios/captura/job.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -18,14 +18,28 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 
 	const ultimo = await capturaRepositorio.ultimoLoteDeEmision(emisionId);
 	if (!ultimo) return json({ error: 'La emisión no tiene lotes' }, { status: 404 });
+	if (!ultimo.fechaDesde || !ultimo.fechaHasta) {
+		return json({ error: 'El lote anterior no tiene fechas guardadas' }, { status: 400 });
+	}
+
+	// Si el lote ya tiene números matcheados, no hace falta re-capturar: se
+	// reintenta solo lo pendiente (PDFs/archivado) conservando la numeración.
+	// Vale también para lotes viejos que quedaron CERRADO con PDFs fallidos.
+	const filas = await capturaRepositorio.filasDelLote(ultimo.id);
+	if (filas.some((fila) => fila.numero)) {
+		const reintento = await reintentarPendientes(ultimo.id, locals.usuario?.id ?? null);
+		if (!reintento.ok) {
+			const status = reintento.codigo === 'EN_CURSO' ? 409 : 400;
+			return json(reintento, { status });
+		}
+		return json({ id: ultimo.id, ...reintento }, { status: 202 });
+	}
+
 	if (ultimo.estado !== 'ERROR') {
 		return json(
 			{ error: 'Solo se puede reintentar un lote con error de captura' },
 			{ status: 409 }
 		);
-	}
-	if (!ultimo.fechaDesde || !ultimo.fechaHasta) {
-		return json({ error: 'El lote anterior no tiene fechas guardadas' }, { status: 400 });
 	}
 
 	const creado = await capturaRepositorio.crearLote(emisionId, {

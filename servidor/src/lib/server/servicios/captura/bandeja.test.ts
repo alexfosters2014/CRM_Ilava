@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { erroresBandeja, estadoBandeja, type DatosEstadoBandeja } from './bandeja.ts';
+import {
+	contarFaltantesPdf,
+	erroresBandeja,
+	estadoBandeja,
+	faltaPdf,
+	type DatosEstadoBandeja
+} from './bandeja.ts';
 
 function base(overrides: Partial<DatosEstadoBandeja> = {}): DatosEstadoBandeja {
 	return {
@@ -192,3 +198,28 @@ describe('erroresBandeja', () => {
 		expect(erroresBandeja(base())).toBe(0);
 	});
 });
+
+
+describe('faltantes de PDF', () => {
+	it('cuenta las facturas sin documento', () => {
+		expect(
+			contarFaltantesPdf([
+				{ facturaId: 1, documentoId: 10 },
+				{ facturaId: 2, documentoId: null }
+			])
+		).toBe(1);
+	});
+
+	it('una nota de crédito con factura anulada también exige PDF', () => {
+		expect(faltaPdf({ facturaId: null, facturaAnuladaId: 3, documentoId: null })).toBe(true);
+	});
+
+	it('las filas sin factura no cuentan', () => {
+		expect(faltaPdf({ facturaId: null, facturaAnuladaId: null, documentoId: null })).toBe(false);
+	});
+
+	it('una factura ya archivada no cuenta', () => {
+		expect(faltaPdf({ facturaId: 1, documentoId: 22 })).toBe(false);
+	});
+});
+

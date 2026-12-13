@@ -799,7 +799,7 @@ def leer_credenciales(directorio: Path) -> tuple[str, str, str]:
 
 # ------------------------------------------------------- flujo principal
 
-def capturar_lote(directorio: Path, tiempo_espera: int) -> int:
+def capturar_lote(directorio: Path, tiempo_espera: int, solo_pdfs: bool = False) -> int:
     global _LOG_PATH
     _LOG_PATH = directorio / "log.txt"
     rut, usuario, password = leer_credenciales(directorio)
@@ -827,31 +827,44 @@ def capturar_lote(directorio: Path, tiempo_espera: int) -> int:
             login(page, rut, usuario, password)
             log("Sesión OK")
 
-            # ---------- Fase 1: diario ----------
-            log("Abriendo Diario de ventas...")
-            abrir_diario_ventas(page)
-            consultar_periodo(page, desde, hasta)
-            ruta_diario = descargar_diario(page, directorio)
-            parsear_diario_json(ruta_diario, directorio)
-            (directorio / "fase1.json").write_text(
-                json.dumps({"estado": "OK", "diario": ruta_diario.name}, ensure_ascii=False),
-                encoding="utf-8",
-            )
-            log(f"Fase 1 completa: {ruta_diario.name}")
-
-            # ---------- Espera del matcheo (la sesión sigue abierta) ----------
             numeros_json = directorio / "numeros.json"
-            log("Esperando numeros.json (el backend está matcheando; la sesión queda abierta)...")
-            limite = time.time() + tiempo_espera
-            while time.time() < limite:
-                if numeros_json.exists():
-                    break
-                time.sleep(1)
-            if not numeros_json.exists():
-                raise RuntimeError("Se agotó la espera de numeros.json sin que el backend matchee.")
 
-            numeros = json.loads(numeros_json.read_text(encoding="utf-8")).get("numeros", [])
-            log(f"Misma sesión: descargando {len(numeros)} comprobantes...")
+            if solo_pdfs:
+                # ---------- Reintento: solo PDFs, sin bajar el diario ----------
+                log("Modo solo-PDFs: se reutilizan las fechas y los números ya matcheados")
+                abrir_diario_ventas(page)
+                consultar_periodo(page, desde, hasta)
+                if not numeros_json.exists():
+                    raise RuntimeError(
+                        "Modo solo-PDFs sin numeros.json: el lote no tiene números para reintentar."
+                    )
+                numeros = json.loads(numeros_json.read_text(encoding="utf-8")).get("numeros", [])
+                log(f"Reintento: descargando {len(numeros)} comprobantes ya matcheados...")
+            else:
+                # ---------- Fase 1: diario ----------
+                log("Abriendo Diario de ventas...")
+                abrir_diario_ventas(page)
+                consultar_periodo(page, desde, hasta)
+                ruta_diario = descargar_diario(page, directorio)
+                parsear_diario_json(ruta_diario, directorio)
+                (directorio / "fase1.json").write_text(
+                    json.dumps({"estado": "OK", "diario": ruta_diario.name}, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                log(f"Fase 1 completa: {ruta_diario.name}")
+
+                # ---------- Espera del matcheo (la sesión sigue abierta) ----------
+                log("Esperando numeros.json (el backend está matcheando; la sesión queda abierta)...")
+                limite = time.time() + tiempo_espera
+                while time.time() < limite:
+                    if numeros_json.exists():
+                        break
+                    time.sleep(1)
+                if not numeros_json.exists():
+                    raise RuntimeError("Se agotó la espera de numeros.json sin que el backend matchee.")
+
+                numeros = json.loads(numeros_json.read_text(encoding="utf-8")).get("numeros", [])
+                log(f"Misma sesión: descargando {len(numeros)} comprobantes...")
 
             # ---------- Fase 2: PDFs ----------
             for i, numero in enumerate(numeros, 1):
@@ -927,7 +940,15 @@ def main() -> int:
     if "--tiempo-espera" in sys.argv:
         tiempo_espera = int(sys.argv[sys.argv.index("--tiempo-espera") + 1])
 
-    return capturar_lote(directorio, tiempo_espera)
+    solo_pdfs = "--solo-pdfs" in sys.argv
+    modo = directorio / "modo.json"
+    if modo.exists():
+        try:
+            solo_pdfs = bool(json.loads(modo.read_text(encoding="utf-8")).get("soloPdfs", solo_pdfs))
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    return capturar_lote(directorio, tiempo_espera, solo_pdfs=solo_pdfs)
 
 
 if __name__ == "__main__":
