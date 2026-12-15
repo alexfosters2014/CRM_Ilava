@@ -8,6 +8,7 @@ import {
 	facturas,
 	loteCapturaFilas,
 	lotesCaptura,
+	lotesEnvioFacturacion,
 	tiposComprobantes,
 	type EstadoDescarga,
 	type EstadoLoteCaptura
@@ -148,6 +149,128 @@ export async function crearLote(
 		.returning({ id: lotesCaptura.id });
 
 	return { id: lote.id };
+}
+
+export type ResultadoUnirLotes =
+	| {
+			ok: true;
+			emisionId: number;
+			cantidad: number;
+			emisionesUnidas: number[];
+	  }
+	| { error: 'SIN_EMISION'; emisiones: number[] }
+	| { error: 'CAPTURA_INICIADA'; emisiones: number[] };
+
+/**
+ * Une varias emisiones (cada una con su lote) en una sola emisión/lote.
+ *
+ * Solo permite emisiones cuyo proceso de captura NO arrancó: sin lotes en
+ * otro estado que ESPERA, sin filas del diario y sin envío asociado. Conserva
+ * la emisión de menor id como destino, renumera las facturas por orden de
+ * salida y elimina las emisiones origen dentro de la misma transacción.
+ */
+export async function unirEmisiones(emisionIds: number[]): Promise<ResultadoUnirLotes> {
+	const ids = [...new Set(emisionIds)].sort((a, b) => a - b);
+	if (ids.length < 2) return { error: 'SIN_EMISION', emisiones: ids };
+
+	return db.transaction(async (tx) => {
+		// Bloquea las emisiones seleccionadas para que no se inicie una captura
+		// en paralelo mientras se valida y se consolida.
+		const emisionesSel = await tx
+			.select({ id: emisiones.id, cantidad: emisiones.cantidad })
+			.from(emisiones)
+			.where(inArray(emisiones.id, ids))
+			.for('update');
+		const existentes = new Set(emisionesSel.map((fila) => fila.id));
+		const faltantes = ids.filter((id) => !existentes.has(id));
+		if (faltantes.length > 0) return { error: 'SIN_EMISION', emisiones: faltantes };
+
+		const lotes = await tx
+			.select({ id: lotesCaptura.id, emisionId: lotesCaptura.emisionId, estado: lotesCaptura.estado })
+			.from(lotesCaptura)
+			.where(inArray(lotesCaptura.emisionId, ids))
+			.for('update');
+		const loteIds = lotes.map((lote) => lote.id);
+
+		const [filasLote, envios] = await Promise.all([
+			loteIds.length > 0
+				? tx
+						.select({ id: loteCapturaFilas.id, loteId: loteCapturaFilas.loteId })
+						.from(loteCapturaFilas)
+						.where(inArray(loteCapturaFilas.loteId, loteIds))
+						.limit(1)
+				: Promise.resolve([]),
+			tx
+				.select({ id: lotesEnvioFacturacion.id, emisionId: lotesEnvioFacturacion.emisionId })
+				.from(lotesEnvioFacturacion)
+				.where(inArray(lotesEnvioFacturacion.emisionId, ids))
+				.limit(1)
+		]);
+
+		const iniciadas = new Set<number>();
+		for (const lote of lotes) {
+			if (lote.estado !== 'ESPERA') iniciadas.add(lote.emisionId);
+		}
+		if (filasLote.length > 0) {
+			const loteConFilas = new Set(filasLote.map((fila) => fila.loteId));
+			for (const lote of lotes) {
+				if (loteConFilas.has(lote.id)) iniciadas.add(lote.emisionId);
+			}
+		}
+		for (const envio of envios) iniciadas.add(envio.emisionId);
+		if (iniciadas.size > 0) {
+			return { error: 'CAPTURA_INICIADA', emisiones: [...iniciadas].sort((a, b) => a - b) };
+		}
+
+		// Los lotes ESPERA no arrancaron: se descartan para que el lote unificado
+		// nazca limpio y pida el rango de fechas al iniciar.
+		if (loteIds.length > 0) {
+			await tx.delete(lotesCaptura).where(inArray(lotesCaptura.id, loteIds));
+		}
+
+		const objetivo = ids[0];
+		const origenes = ids.slice(1);
+		const facturasSel = await tx
+			.select({
+				id: emisionFacturas.id,
+				emisionId: emisionFacturas.emisionId,
+				orden: emisionFacturas.orden
+			})
+			.from(emisionFacturas)
+			.where(inArray(emisionFacturas.emisionId, ids));
+
+		// Primero las facturas de la emisión destino y después las de las demás,
+		// respetando el orden original de cada salida de la Bandeja.
+		const ordenadas = [...facturasSel].sort((a, b) => {
+			if (a.emisionId === objetivo && b.emisionId !== objetivo) return -1;
+			if (a.emisionId !== objetivo && b.emisionId === objetivo) return 1;
+			if (a.emisionId !== b.emisionId) return a.emisionId - b.emisionId;
+			if ((a.orden ?? 0) !== (b.orden ?? 0)) return (a.orden ?? 0) - (b.orden ?? 0);
+			return a.id - b.id;
+		});
+
+		for (let indice = 0; indice < ordenadas.length; indice++) {
+			const fila = ordenadas[indice];
+			if (fila.emisionId === objetivo && fila.orden === indice + 1) continue;
+			await tx
+				.update(emisionFacturas)
+				.set({ emisionId: objetivo, orden: indice + 1 })
+				.where(eq(emisionFacturas.id, fila.id));
+		}
+
+		await tx.delete(emisiones).where(inArray(emisiones.id, origenes));
+		await tx
+			.update(emisiones)
+			.set({ cantidad: ordenadas.length })
+			.where(eq(emisiones.id, objetivo));
+
+		return {
+			ok: true as const,
+			emisionId: objetivo,
+			cantidad: ordenadas.length,
+			emisionesUnidas: ids
+		};
+	});
 }
 
 /** Último lote de captura de una emisión (el intento más reciente). */
@@ -612,6 +735,8 @@ export interface LoteBandeja {
 	envio: EnvioBandeja | null;
 	/** Errores o pendientes que hay que resolver. */
 	errores: number;
+	/** true si todavía no arrancó la captura y se puede unir con otros lotes. */
+	unible: boolean;
 	estado: EstadoBandeja;
 }
 
@@ -678,7 +803,23 @@ export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
 			coalesce(c.pendientes, 0) as envio_pendientes,
 			coalesce(c.sin_mail, 0) as envio_sin_mail,
 			coalesce(c.incompletos, 0) as envio_incompletos,
-			coalesce(c.omitidos, 0) as envio_omitidos
+			coalesce(c.omitidos, 0) as envio_omitidos,
+			(
+				not exists (
+					select 1
+					from lotes_captura lc
+					where lc.emision_id = e.id
+						and (
+							lc.estado <> 'ESPERA'
+							or exists (
+								select 1 from lote_captura_filas f where f.lote_id = lc.id
+							)
+						)
+				)
+				and not exists (
+					select 1 from lotes_envio_facturacion le where le.emision_id = e.id
+				)
+			) as unible
 		from emisiones e
 		left join ultimo_lote l on l.emision_id = e.id
 		left join pendientes_captura p on p.lote_id = l.id
@@ -743,6 +884,7 @@ export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
 			captura,
 			envio,
 			errores: erroresBandeja(datos),
+			unible: Boolean(crudo.unible),
 			estado
 		});
 		conteos[estado] += 1;

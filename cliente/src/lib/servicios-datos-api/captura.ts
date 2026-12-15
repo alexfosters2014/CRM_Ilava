@@ -130,6 +130,20 @@ export async function crearLoteCaptura(datos: {
 	return res.json();
 }
 
+export async function unirLotesCaptura(emisionIds: number[]): Promise<{
+	emisionId: number;
+	cantidad: number;
+	emisionesUnidas: number[];
+}> {
+	const res = await fetch('/api/captura/lotes/unir', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ emisionIds })
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudieron unir los lotes'));
+	return res.json();
+}
+
 export async function obtenerLoteCaptura(id: number): Promise<DetalleLote> {
 	const res = await fetch(`/api/captura/lotes/${id}`, { cache: 'no-store' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo cargar el lote'));
@@ -272,6 +286,8 @@ export interface LoteBandeja {
 		omitidos: number;
 	} | null;
 	errores: number;
+	/** true si todavía no arrancó la captura y se puede unir con otros lotes. */
+	unible: boolean;
 	estado: EstadoBandeja;
 }
 
