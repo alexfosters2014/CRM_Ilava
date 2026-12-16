@@ -32,7 +32,7 @@ export const ENCABEZADOS_MULTIFACTURACION = [
 	'UTE fecha vencimiento:',
 	'Detalle',
 	'Información Adicional',
-	'Etiqueta'
+	'Grupo Facturación'
 ] as const;
 
 export type CeldaMultifacturacion = string | number;
@@ -81,8 +81,8 @@ export function construirFilas(
 			vencimiento: formatearFecha(factura.uteVencimiento),
 			detalleAuxiliar: texto(factura.detalleAuxiliar),
 			informacionAdicional: texto(factura.informacionAdicional),
-			// Destino del envío: se completa a mano en la planilla.
-			etiqueta: ''
+			// Grupo al que pertenece la factura: se usa al reimportar la planilla.
+			grupoFacturacion: texto(factura.grupoNombre)
 		};
 
 		for (const linea of factura.lineas) {
@@ -104,7 +104,7 @@ export function construirFilas(
 				filaBase.vencimiento,
 				filaBase.detalleAuxiliar,
 				filaBase.informacionAdicional,
-				filaBase.etiqueta
+				filaBase.grupoFacturacion
 			]);
 		}
 
@@ -169,7 +169,7 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		'',
 		'',
 		'',
-		''
+		'FIJOS'
 	],
 	[
 		'CONTACTO DE EJEMPLO S.A.',
@@ -189,7 +189,7 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		'',
 		'',
 		'',
-		''
+		'FIJOS'
 	],
 	[
 		'CONTACTO DE EJEMPLO S.A.',
@@ -209,7 +209,7 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		'',
 		'',
 		'',
-		''
+		'FIJOS'
 	],
 	[
 		'CONTACTO DE EJEMPLO S.A.',
@@ -229,7 +229,7 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		'15/12/2026',
 		'',
 		'Información adicional de la factura',
-		''
+		'FIJOS'
 	]
 ];
 

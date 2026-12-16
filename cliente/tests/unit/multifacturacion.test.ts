@@ -68,7 +68,7 @@ describe('construirFilas', () => {
 		expect(ENCABEZADOS_MULTIFACTURACION).toHaveLength(18);
 		expect(ENCABEZADOS_MULTIFACTURACION[0]).toBe('Contacto: nombre');
 		expect(ENCABEZADOS_MULTIFACTURACION[16]).toBe('Información Adicional');
-		expect(ENCABEZADOS_MULTIFACTURACION[17]).toBe('Etiqueta');
+		expect(ENCABEZADOS_MULTIFACTURACION[17]).toBe('Grupo Facturación');
 	});
 
 	it('numera por factura, empezando en 1, y agrupa sus líneas', () => {
@@ -112,6 +112,7 @@ describe('construirFilas', () => {
 			expect(fila[14]).toBe('15/10/2026');
 			expect(fila[15]).toBe('Detalle del documento');
 			expect(fila[16]).toBe('Info extra');
+			expect(fila[17]).toBe('FIJOS');
 		}
 	});
 
@@ -170,6 +171,7 @@ describe('plantilla de importación', () => {
 		expect(filas[0].contacto).toBe('CONTACTO DE EJEMPLO S.A.');
 		expect(filas[0].fecha).toBe('2026-12-01');
 		expect(filas[0].detalle).toBe('SERVICIO DE EJEMPLO');
+		expect(filas[0].grupoFacturacion).toBe('FIJOS');
 		expect(filas[0].cantidad).toBe(2);
 		expect(filas[0].importeUnitario).toBeCloseTo(385.59, 2);
 		expect(filas[3].idCliente).toBe('2000065');

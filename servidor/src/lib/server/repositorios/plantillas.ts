@@ -279,13 +279,16 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 			serviciosOmitidos: []
 		};
 
-		const [monedasDb, comprobantesDb, preciosDb, articulosDb] = await Promise.all([
+		const [monedasDb, comprobantesDb, preciosDb, articulosDb, gruposDb] = await Promise.all([
 			tx.select({ id: monedas.id, nombre: monedas.codigo, activo: monedas.activo }).from(monedas),
 			tx
 				.select({ id: tiposComprobantes.id, nombre: tiposComprobantes.nombre, activo: tiposComprobantes.activo })
 				.from(tiposComprobantes),
 			tx.select({ id: tiposPrecios.id, nombre: tiposPrecios.nombre, activo: tiposPrecios.activo }).from(tiposPrecios),
-			tx.select({ id: articulos.id, nombre: articulos.codigo, activo: articulos.activo }).from(articulos)
+			tx.select({ id: articulos.id, nombre: articulos.codigo, activo: articulos.activo }).from(articulos),
+			tx
+				.select({ id: gruposFacturacion.id, nombre: gruposFacturacion.nombre, activo: gruposFacturacion.activo })
+				.from(gruposFacturacion)
 		]);
 
 		// Validación de catálogos: no se crean valores y los deshabilitados no cuentan.
@@ -303,6 +306,15 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 		const comprobantesMap = indexar(comprobantesDb.filter((fila) => fila.activo));
 		const preciosMap = indexar(preciosDb.filter((fila) => fila.activo));
 		const articulosPorCodigo = indexar(articulosDb.filter((fila) => fila.activo));
+		const gruposPorNombre = indexar(gruposDb.filter((fila) => fila.activo));
+
+		/** `null` = sin grupo; `undefined` = la planilla pidió uno inexistente/inactivo. */
+		const resolverGrupo = (nombre: string | null | undefined): number | null | undefined => {
+			const limpio = (nombre ?? '').trim();
+			if (!limpio) return null;
+			return gruposPorNombre.get(normalizarTexto(limpio));
+		};
+		const gruposInvalidos: string[] = [];
 
 		// Servicios existentes por nombre normalizado.
 		const serviciosDb = await tx
@@ -389,8 +401,15 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 				continue;
 			}
 
+			const grupoFacturacionId = resolverGrupo(fila.grupoFacturacion);
+			if (grupoFacturacionId === undefined) {
+				gruposInvalidos.push(`${fila.grupoFacturacion} (${contacto})`);
+				continue;
+			}
+
 			const cabecera = {
 				servicioId: servicio.id,
+				grupoId: grupoFacturacionId,
 				agrupador,
 				fecha: fila.fecha ?? null,
 				serie: fila.serie?.trim() || null,
@@ -429,6 +448,17 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 						etiqueta: [`${contacto}: la misma plantilla tiene dos etiquetas distintas`]
 					});
 				}
+				if (
+					acumulada.cabecera.grupoId &&
+					cabecera.grupoId &&
+					acumulada.cabecera.grupoId !== cabecera.grupoId
+				) {
+					throw new ErrorCatalogosFaltantes({
+						GRUPO_FACTURACION: [
+							`${contacto}: la misma plantilla tiene dos grupos de facturación distintos`
+						]
+					});
+				}
 				acumulada.lineas.push(linea);
 				// La primera fila con dato completa el auxiliar del documento.
 				acumulada.cabecera.comentarioGeneral ??= cabecera.comentarioGeneral;
@@ -437,6 +467,7 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 				acumulada.cabecera.informacionAdicional ??= cabecera.informacionAdicional;
 				acumulada.cabecera.etiquetaId ??= cabecera.etiquetaId;
 				acumulada.cabecera.etiquetaEnvio ??= cabecera.etiquetaEnvio;
+				acumulada.cabecera.grupoId ??= cabecera.grupoId;
 			} else {
 				porPlantilla.set(clavePlantilla, { cabecera, lineas: [linea] });
 			}
@@ -444,6 +475,10 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 
 		if (etiquetasInvalidas.length > 0) {
 			throw new ErrorCatalogosFaltantes({ etiqueta: [...new Set(etiquetasInvalidas)] });
+		}
+
+		if (gruposInvalidos.length > 0) {
+			throw new ErrorCatalogosFaltantes({ GRUPO_FACTURACION: [...new Set(gruposInvalidos)] });
 		}
 
 		// Persistencia: una plantilla por clave; si ya existía se le reemplazan
@@ -476,17 +511,24 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 				resumen.plantillasReutilizadas += 1;
 
 				if (plantillaId) {
-					// Si la planilla no trae etiqueta, no se pisa la que ya tenía:
-					// reimportar el mes sin la columna no borra destinos.
-					const { etiquetaId: _etiquetaId, etiquetaEnvio: _etiquetaEnvio, ...sinEtiqueta } =
-						cabecera;
-					await tx
-						.update(plantillas)
-						.set({
-							...(cabecera.etiquetaId ? cabecera : sinEtiqueta),
-							eliminadoEn: null
-						})
-						.where(eq(plantillas.id, plantillaId));
+					// Si la planilla no trae etiqueta ni grupo, no se pisan los que ya
+					// tenía: reimportar el mes sin esas columnas no borra destinos.
+					const {
+						etiquetaId: _etiquetaId,
+						etiquetaEnvio: _etiquetaEnvio,
+						grupoId: _grupoId,
+						...sinOpcionales
+					} = cabecera;
+					const cambios: Partial<typeof plantillas.$inferInsert> = {
+						...sinOpcionales,
+						eliminadoEn: null
+					};
+					if (cabecera.etiquetaId) {
+						cambios.etiquetaId = cabecera.etiquetaId;
+						cambios.etiquetaEnvio = cabecera.etiquetaEnvio;
+					}
+					if (cabecera.grupoId) cambios.grupoId = cabecera.grupoId;
+					await tx.update(plantillas).set(cambios).where(eq(plantillas.id, plantillaId));
 					await tx.delete(plantillasLineas).where(eq(plantillasLineas.plantillaId, plantillaId));
 				}
 			}

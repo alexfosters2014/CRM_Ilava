@@ -1226,6 +1226,12 @@ export const especificacionOpenApi = {
 						nullable: true,
 						description: 'Numérico, opcional',
 						example: '200'
+					},
+					grupoFacturacion: {
+						type: 'string',
+						nullable: true,
+						description: 'Nombre del grupo de facturación activo al que se asocia la plantilla',
+						example: 'FIJOS'
 					}
 				}
 			},
