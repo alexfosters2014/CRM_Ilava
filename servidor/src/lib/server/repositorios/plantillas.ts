@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
 	articulos,
 	db,
@@ -117,7 +117,9 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			etiquetaEnvio: plantillas.etiquetaEnvio,
 			etiquetaId: plantillas.etiquetaId,
 			correoEnvio: plantillas.correoEnvio,
-			grupoId: servicios.grupoId,
+			// El grupo propio de la plantilla pisa al del servicio; si es null,
+			// hereda el del servicio (comportamiento histórico).
+			grupoId: sql<number>`coalesce(${plantillas.grupoId}, ${servicios.grupoId})`,
 			grupoNombre: gruposFacturacion.nombre,
 			grupoColorFondo: gruposFacturacion.colorFondo,
 			grupoColorTexto: gruposFacturacion.colorTexto,
@@ -131,7 +133,10 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 		})
 		.from(plantillas)
 		.innerJoin(servicios, eq(plantillas.servicioId, servicios.id))
-		.innerJoin(gruposFacturacion, eq(servicios.grupoId, gruposFacturacion.id))
+		.innerJoin(
+			gruposFacturacion,
+			eq(sql`coalesce(${plantillas.grupoId}, ${servicios.grupoId})`, gruposFacturacion.id)
+		)
 		.leftJoin(monedas, eq(plantillas.monedaId, monedas.id))
 		.leftJoin(tiposComprobantes, eq(plantillas.tipoComprobanteId, tiposComprobantes.id))
 		.leftJoin(tiposPrecios, eq(plantillas.tipoPrecioId, tiposPrecios.id))
@@ -699,6 +704,33 @@ export async function actualizarLineaPlantilla(
 	await db.update(plantillas).set({ actualizadoEn: new Date() }).where(eq(plantillas.id, plantillaId));
 
 	return lineaListado(actualizada);
+}
+
+/**
+ * Asigna un grupo de facturación propio a un lote de plantillas. No modifica
+ * el grupo del servicio ni las facturas ya creadas (son snapshots).
+ */
+export async function asignarGrupoPlantillas(ids: number[], grupoId: number): Promise<number> {
+	if (ids.length === 0) return 0;
+
+	return db.transaction(async (tx) => {
+		const [grupo] = await tx
+			.select({ id: gruposFacturacion.id })
+			.from(gruposFacturacion)
+			.where(and(eq(gruposFacturacion.id, grupoId), eq(gruposFacturacion.activo, true)))
+			.limit(1);
+		if (!grupo) throw new ErrorPlantilla('El grupo de facturación no existe o está inactivo');
+
+		const actualizadas = await tx
+			.update(plantillas)
+			.set({ grupoId, actualizadoEn: new Date() })
+			.where(and(inArray(plantillas.id, ids), isNull(plantillas.eliminadoEn)))
+			.returning({ id: plantillas.id });
+		if (actualizadas.length === 0) {
+			throw new ErrorPlantilla('Las plantillas seleccionadas ya no existen');
+		}
+		return actualizadas.length;
+	});
 }
 
 /**

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
 	articulos,
 	db,
@@ -234,7 +234,7 @@ export async function crearDesdePlantillas(
 		const cabeceras = await tx
 			.select({
 				id: plantillas.id,
-				grupoId: servicios.grupoId,
+				grupoId: sql<number>`coalesce(${plantillas.grupoId}, ${servicios.grupoId})`,
 				servicioId: plantillas.servicioId,
 				contactoFacturacion: servicios.contactoFacturacion,
 				nombreFantasia: servicios.nombreFantasia,

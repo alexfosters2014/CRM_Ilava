@@ -112,3 +112,9 @@ export const actualizarLineaPlantillaSchema = z
 export const eliminacionSchema = z.object({
 	ids: z.array(z.number().int().positive()).min(1, 'Elegí al menos una plantilla').max(500)
 });
+
+/** Body de POST /api/plantillas/grupo (asignar grupo de facturación por lote). */
+export const asignarGrupoSchema = z.object({
+	ids: z.array(z.number().int().positive()).min(1, 'Elegí al menos una plantilla').max(500),
+	grupoId: z.number().int().positive()
+});
