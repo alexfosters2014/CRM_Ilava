@@ -45,6 +45,7 @@
 	let aviso = $state<string | null>(null);
 
 	let facturasPorEmision = $state<Record<number, FacturaEmisionResumen[]>>({});
+	let cantidadesEmision = $state<Record<number, number>>({});
 	let detalles = $state<Record<number, DetalleLote>>({});
 	let errores = $state<Record<number, string | null>>({});
 	let iniciando = $state<number | null>(null);
@@ -225,12 +226,15 @@
 			lotesSeleccionados = [];
 			const afectadas = new Set(resultado.emisionesUnidas);
 			const facturasRestantes = { ...facturasPorEmision };
+			const cantidadesRestantes = { ...cantidadesEmision };
 			const detallesRestantes = { ...detalles };
 			for (const id of afectadas) {
 				delete facturasRestantes[id];
+				delete cantidadesRestantes[id];
 				delete detallesRestantes[id];
 			}
 			facturasPorEmision = facturasRestantes;
+			cantidadesEmision = cantidadesRestantes;
 			detalles = detallesRestantes;
 			aviso = `Lotes unidos en E-${resultado.emisionId}: ${resultado.cantidad} facturas en un solo lote.`;
 			await Promise.all([cargar(), cargarBandeja()]);
@@ -611,10 +615,15 @@
 			contexto = datos.contexto;
 			await Promise.all(
 				cola.map(async (fila) => {
-					if (!facturasPorEmision[fila.emisionId]) {
-						facturasPorEmision = {
-							...facturasPorEmision,
-							[fila.emisionId]: await listarFacturasEmision(fila.emisionId)
+					if (
+						!facturasPorEmision[fila.emisionId] ||
+						cantidadesEmision[fila.emisionId] !== fila.emision.cantidad
+					) {
+						const facturas = await listarFacturasEmision(fila.emisionId);
+						facturasPorEmision = { ...facturasPorEmision, [fila.emisionId]: facturas };
+						cantidadesEmision = {
+							...cantidadesEmision,
+							[fila.emisionId]: fila.emision.cantidad
 						};
 					}
 					if (fila.id !== null) await refrescarDetalle(fila.id);
@@ -631,14 +640,17 @@
 		}
 	}
 
-	/** La cola se actualiza sola para todos: lote nuevo, avance o cierre. */
+	/**
+	 * La cola se actualiza sola para todos los usuarios: lote nuevo, avance o
+	 * cierre de cualquier usuario, sin botón manual y sin recargar la página.
+	 */
 	function programarRefrescoCola() {
 		if (timerCola) return;
 		timerCola = setInterval(() => {
 			if (document.visibilityState === 'hidden') return;
 			void cargar({ silencioso: true });
 			if (vista === 'lista') void cargarBandeja();
-		}, 5000);
+		}, 3000);
 	}
 
 	function alCambiarVisibilidad() {
@@ -808,8 +820,10 @@
 		void cargarBandeja();
 		programarRefrescoCola();
 		document.addEventListener('visibilitychange', alCambiarVisibilidad);
+		window.addEventListener('focus', alCambiarVisibilidad);
 		return () => {
 			document.removeEventListener('visibilitychange', alCambiarVisibilidad);
+			window.removeEventListener('focus', alCambiarVisibilidad);
 			detenerTodo();
 		};
 	});
@@ -822,64 +836,54 @@
 		<div class="titulo-bloque">
 			<p class="kicker">FASE 2 · POST-MULTIFACTURACIÓN</p>
 			<h1>{vista === 'lista' ? 'Lotes de emisiones a procesar' : 'Captura de emisión'}</h1>
-			<p class="descripcion">
-				{#if vista === 'lista'}
+			{#if vista === 'lista'}
+				<p class="descripcion">
 					Seleccioná una emisión para validar comprobantes o completar el envío masivo por
 					correo. También podés unir varios lotes pendientes en un solo lote.
-				{:else}
-					Todo lo que sale de la Bandeja forma un lote único. Pedí las fechas del diario,
-					iniciá el proceso y seguí la actividad en vivo: login en Zureo, planilla, matcheo y
-					PDFs.
-				{/if}
-			</p>
+				</p>
+			{/if}
 		</div>
-		{#if vista === 'lista'}
-			<div class="filtros-bandeja" role="group" aria-label="Filtrar lotes">
-				{#each FILTROS_BANDEJA as filtro (filtro.clave)}
-					<button
-						type="button"
-						class="filtro"
-						class:activo={filtroBandeja === filtro.clave}
-						onclick={() => (filtroBandeja = filtro.clave)}
-					>
-						{filtro.texto} <b>{conteosBandeja[filtro.clave]}</b>
-					</button>
-				{/each}
-			</div>
-		{:else}
-			<button type="button" class="btn-primario" onclick={() => cargar()} disabled={cargando}>
-				<span class="icono-boton" class:girando={cargando}>{@html iconos.recargar}</span>
-				{cargando ? 'Actualizando…' : 'Actualizar cola'}
-			</button>
-		{/if}
+		<div class="cabecera-derecha">
+			{#if contexto}
+				<div class="conexiones" aria-label="Conexiones configuradas">
+					<div class="conexion" class:falta={faltaDrive}>
+						<span class="conexion-icono">{@html iconos.exterior}</span>
+						<div class="conexion-datos">
+							<span class="conexion-etiqueta">Google Drive</span>
+							<strong>{contexto.driveEmail ?? 'sin conexión'}</strong>
+						</div>
+						<span class="semaforo" class:apagado={faltaDrive} aria-hidden="true"></span>
+					</div>
+					<div class="conexion" class:falta={faltaZureo}>
+						<span class="conexion-icono">{@html iconos.usuario}</span>
+						<div class="conexion-datos">
+							<span class="conexion-etiqueta">Zureo</span>
+							<strong>{contexto.zureoUsuario ?? 'sin configurar'}</strong>
+						</div>
+						<span class="semaforo" class:apagado={faltaZureo} aria-hidden="true"></span>
+					</div>
+				</div>
+				<div class="resumen-cola">
+					<strong>{cola.length}</strong>
+					<span>{cola.length === 1 ? 'emisión en cola' : 'emisiones en cola'}</span>
+				</div>
+			{/if}
+			{#if vista === 'lista'}
+				<div class="filtros-bandeja" role="group" aria-label="Filtrar lotes">
+					{#each FILTROS_BANDEJA as filtro (filtro.clave)}
+						<button
+							type="button"
+							class="filtro"
+							class:activo={filtroBandeja === filtro.clave}
+							onclick={() => (filtroBandeja = filtro.clave)}
+						>
+							{filtro.texto} <b>{conteosBandeja[filtro.clave]}</b>
+						</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
 	</header>
-
-	{#if contexto}
-		<div class="banda-contexto">
-			<div class="conexiones">
-				<div class="conexion" class:falta={faltaDrive}>
-					<span class="conexion-icono">{@html iconos.exterior}</span>
-					<div class="conexion-datos">
-						<span class="conexion-etiqueta">Google Drive</span>
-						<strong>{contexto.driveEmail ?? 'sin conexión'}</strong>
-					</div>
-					<span class="semaforo" class:apagado={faltaDrive} aria-hidden="true"></span>
-				</div>
-				<div class="conexion" class:falta={faltaZureo}>
-					<span class="conexion-icono">{@html iconos.usuario}</span>
-					<div class="conexion-datos">
-						<span class="conexion-etiqueta">Zureo</span>
-						<strong>{contexto.zureoUsuario ?? 'sin configurar'}</strong>
-					</div>
-					<span class="semaforo" class:apagado={faltaZureo} aria-hidden="true"></span>
-				</div>
-			</div>
-			<div class="resumen-cola">
-				<strong>{cola.length}</strong>
-				<span>{cola.length === 1 ? 'emisión en cola' : 'emisiones en cola'}</span>
-			</div>
-		</div>
-	{/if}
 
 	{#if faltanRequisitos}
 		<div class="aviso error requisitos">
@@ -1065,6 +1069,7 @@
 				/drive|google/i.test(detalle?.lote.error ?? '') ||
 				facturas.some((factura) => /drive|google/i.test(factura.detalleEstado ?? ''))}
 			{@const estado = detalle?.lote.estado ?? fila.estado}
+			{@const procesoListo = estado === 'CERRADO' && faltantes === 0}
 			{@const paso = pasoDe(fila.emisionId, estado)}
 			{@const contadores = contadoresDe(fila)}
 			{@const lineas = lineasConsola(fila)}
@@ -1095,51 +1100,37 @@
 							</span>
 						</div>
 					</div>
-					{#if contadores.total > 0}
-						{@const porcentaje = Math.min(
-							100,
-							Math.round((contadores.ok / contadores.total) * 100)
-						)}
-						<div class="progreso-fila">
-							<div
-								class="progreso"
-								role="progressbar"
-								aria-label="Avance de la captura"
-								aria-valuemin="0"
-								aria-valuemax={contadores.total}
-								aria-valuenow={contadores.ok}
-							>
-								<span class:completo={porcentaje >= 100} style={`width: ${porcentaje}%`}></span>
-							</div>
-							<span class="progreso-texto">
-								{contadores.ok}/{contadores.total} PDFs · {porcentaje}%
-							</span>
-						</div>
-					{/if}
 				</header>
 
 				<nav class="pasos" aria-label={`Pasos de la emisión E-${fila.emisionId}`}>
-					<div class="pasos-cadena">
+					<div class="pasos-segmentado" role="tablist" aria-label="Etapas de la emisión">
 						<button
 							type="button"
-							class="paso"
+							role="tab"
+							aria-selected={paso === 'proceso'}
+							class="paso-segmento"
 							class:activo={paso === 'proceso'}
+							disabled={paso === 'envio'}
+							title={paso === 'envio'
+								? 'El proceso de comprobantes ya fue resuelto'
+								: 'Proceso de comprobantes'}
 							onclick={() => irAPaso(fila.emisionId, 'proceso')}
 						>
-							<span class="paso-numero">1</span>
-							<span class="paso-texto">Proceso de comprobantes</span>
+							Proceso de comprobantes
 						</button>
-						<span class="paso-conector" aria-hidden="true"></span>
 						<button
 							type="button"
-							class="paso"
+							role="tab"
+							aria-selected={paso === 'envio'}
+							class="paso-segmento"
 							class:activo={paso === 'envio'}
-							disabled={estado !== 'CERRADO'}
-							title={estado !== 'CERRADO' ? 'Disponible cuando el proceso termine' : 'Envío por mail'}
+							disabled={!procesoListo}
+							title={!procesoListo
+								? 'Primero resolvé el proceso de comprobantes'
+								: 'Envío por mail'}
 							onclick={() => irAPaso(fila.emisionId, 'envio')}
 						>
-							<span class="paso-numero">2</span>
-							<span class="paso-texto">Envío por mail</span>
+							Envío por mail
 						</button>
 					</div>
 
@@ -1164,6 +1155,30 @@
 				{#if paso === 'proceso'}
 					{@const filtroActual = filtroDe(fila.emisionId)}
 					{@const visibles = filtrarFacturas(facturas, filtroActual)}
+					{#if contadores.total > 0}
+						{@const porcentaje = Math.min(
+							100,
+							Math.round((contadores.ok / contadores.total) * 100)
+						)}
+						<div class="barra-pantalla">
+							<div class="barra-pantalla-cab">
+								<span class="barra-pantalla-titulo">Avance de proceso de comprobantes</span>
+								<span class="barra-pantalla-texto">
+									{contadores.ok}/{contadores.total} PDFs · {porcentaje}%
+								</span>
+							</div>
+							<div
+								class="barra-pantalla-track"
+								role="progressbar"
+								aria-label="Avance del proceso de comprobantes"
+								aria-valuemin="0"
+								aria-valuemax={contadores.total}
+								aria-valuenow={contadores.ok}
+							>
+								<span class:completo={porcentaje >= 100} style={`width: ${porcentaje}%`}></span>
+							</div>
+						</div>
+					{/if}
 					<div class="tabla-panel">
 						<div class="tabla-scroll">
 						<div class="tabla-facturas" role="table" aria-label={`Facturas de la emisión E-${fila.emisionId}`}>
@@ -1301,7 +1316,7 @@
 									{iniciando === fila.emisionId ? 'Iniciando…' : 'Procesar lote'}
 								</button>
 							{/if}
-							{#if !soloLectura && estado === 'CERRADO' && faltantes === 0}
+							{#if !soloLectura && procesoListo}
 								<button
 									type="button"
 									class="btn-primario"
@@ -1384,7 +1399,6 @@
 						loteCapturaId={detalle.lote.id}
 						emisionId={fila.emisionId}
 						soloLectura={soloLectura}
-						onIrAProceso={() => irAPaso(fila.emisionId, 'proceso')}
 					/>
 				{/if}
 			</article>
@@ -1669,57 +1683,59 @@
 		line-height: 1.55;
 	}
 
-	/* Banda de contexto: accesos y tamaño de la cola */
-	.banda-contexto {
+	/* Configuración y cola: chips compactos alineados a la derecha. */
+	.cabecera-derecha {
 		display: flex;
-		align-items: stretch;
-		justify-content: space-between;
-		gap: 1rem;
-		flex-wrap: wrap;
-		padding: 0.9rem 1.15rem;
-		border: 1px solid var(--borde);
-		border-radius: 1rem;
-		background: var(--superficie-panel);
-		box-shadow: 0 12px 30px rgba(49, 64, 129, 0.08);
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.55rem;
+		min-width: 0;
 	}
 	.conexiones {
 		display: flex;
-		gap: 1.6rem;
+		gap: 0.5rem;
 		flex-wrap: wrap;
+		justify-content: flex-end;
 		min-width: 0;
 	}
 	.conexion {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: 0.55rem;
 		min-width: 0;
+		padding: 0.42rem 0.7rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.85rem;
+		background: var(--superficie-panel);
+		box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
 	}
 	.conexion-icono {
 		display: grid;
 		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		border-radius: 0.6rem;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 0.55rem;
 		background: var(--primario-tenue);
 		color: var(--primario-texto);
-		font-size: 0.95rem;
+		font-size: 0.85rem;
 		flex: 0 0 auto;
 	}
 	.conexion-datos {
 		display: grid;
-		gap: 1px;
+		gap: 0;
 		min-width: 0;
 	}
 	.conexion-etiqueta {
 		color: var(--texto-suave);
-		font-size: 0.58rem;
-		font-weight: 800;
-		letter-spacing: 0.07em;
+		font-size: 0.52rem;
+		font-weight: 850;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}
 	.conexion-datos strong {
-		font-size: 0.76rem;
-		font-weight: 650;
+		font-size: 0.69rem;
+		font-weight: 700;
+		max-width: 15rem;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -1746,16 +1762,13 @@
 	.resumen-cola {
 		display: flex;
 		align-items: baseline;
-		gap: 0.45rem;
-		padding-left: 1rem;
-		border-left: 1px solid var(--borde-suave);
+		gap: 0.4rem;
 		color: var(--texto-suave);
-		font-size: 0.72rem;
-		align-self: center;
+		font-size: 0.68rem;
 	}
 	.resumen-cola strong {
 		color: var(--texto);
-		font-size: 1.35rem;
+		font-size: 1rem;
 		font-weight: 800;
 		font-variant-numeric: tabular-nums;
 	}
@@ -2006,86 +2019,60 @@
 		color: var(--alerta-texto);
 	}
 
-	.progreso-fila {
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-	}
-	.progreso {
-		flex: 1;
-		height: 0.35rem;
-		border-radius: 999px;
-		background: var(--superficie-suave);
-		overflow: hidden;
-	}
-	.progreso span {
-		display: block;
-		height: 100%;
-		border-radius: inherit;
-		background: var(--accion-gradiente);
-		transition: width 400ms ease;
-	}
-	.progreso span.completo {
-		background: var(--exito);
-	}
-	.progreso-texto {
-		color: var(--texto-suave);
-		font-size: 0.64rem;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-
-	/* Cadena de la emisión: captura → envío por mail. */
+	/* Navegación segmentada de la emisión: proceso → envío por mail. */
 	.pasos {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		padding: 0.55rem 1.15rem;
-		border-bottom: 1px solid var(--borde-suave);
-		background: var(--superficie-suave);
+		justify-content: space-between;
+		gap: 0.8rem;
+		flex-wrap: wrap;
+		padding: 0.6rem 1.2rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
 	}
-	.paso {
+	.pasos-segmentado {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
-		border: 1px solid transparent;
+		gap: 0.2rem;
+		padding: 0.22rem;
+		border: 1px solid #263a61;
+		border-radius: 999px;
+		background: linear-gradient(135deg, #07142c, #0b1d3d);
+		box-shadow: 0 8px 20px rgba(2, 8, 23, 0.35);
+	}
+	.paso-segmento {
+		border: 0;
 		background: transparent;
-		color: var(--texto-suave);
+		color: #c7d2e6;
 		font: inherit;
-		font-size: 0.74rem;
-		font-weight: 700;
-		padding: 0.3rem 0.6rem;
+		font-size: 0.72rem;
+		font-weight: 800;
+		padding: 0.42rem 0.95rem;
 		border-radius: 999px;
 		cursor: pointer;
+		white-space: nowrap;
+		transition:
+			background 180ms ease,
+			color 180ms ease,
+			opacity 180ms ease;
 	}
-	.paso:disabled {
-		opacity: 0.45;
+	.paso-segmento:hover:not(:disabled):not(.activo) {
+		color: #ffffff;
+		background: rgba(255, 255, 255, 0.06);
+	}
+	.paso-segmento.activo {
+		background: var(--accion-gradiente);
+		color: #ffffff;
+		box-shadow: 0 6px 16px rgba(124, 58, 237, 0.38);
+	}
+	.paso-segmento:disabled {
+		opacity: 0.42;
 		cursor: not-allowed;
 	}
-	.paso.activo {
-		background: var(--superficie);
-		border-color: var(--borde);
-		color: var(--texto);
-	}
-	.paso-numero {
-		display: grid;
-		place-items: center;
-		width: 1.25rem;
-		height: 1.25rem;
-		border-radius: 999px;
-		background: var(--superficie-alta);
-		font-size: 0.66rem;
-		font-weight: 800;
-	}
-	.paso.activo .paso-numero {
-		background: var(--primario);
-		color: var(--texto-inverso);
-	}
-	.paso-conector {
-		flex: 0 1 3rem;
-		height: 1px;
-		background: var(--borde);
+	.paso-segmento.activo:disabled {
+		opacity: 1;
+		cursor: default;
 	}
 
 	/* Tabla de facturas */
@@ -2107,12 +2094,14 @@
 	}
 	.tabla-cabecera {
 		min-height: 2.7rem;
-		background: var(--tabla-gradiente);
-		color: var(--texto-inverso);
+		background: linear-gradient(90deg, #06152f 0%, #0c2553 100%);
+		color: #f4f7ff;
+		border-bottom: 1px solid #264b8f;
 		font-size: 0.6rem;
-		font-weight: 800;
-		letter-spacing: 0.03em;
+		font-weight: 850;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
+		box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 	}
 	.fila {
 		min-height: 3rem;
@@ -2653,15 +2642,14 @@
 			flex-direction: column;
 			align-items: stretch;
 		}
-		.cabecera-pantalla .btn-primario {
-			align-self: flex-start;
+		.cabecera-derecha {
+			align-items: flex-start;
+		}
+		.conexiones {
+			justify-content: flex-start;
 		}
 	}
 	@media (max-width: 48rem) {
-		.resumen-cola {
-			border-left: 0;
-			padding-left: 0;
-		}
 		.acciones-pie {
 			width: 100%;
 		}
@@ -2703,46 +2691,12 @@
 		padding: 0.3rem 0.7rem;
 		font-size: 0.66rem;
 	}
-	.progreso {
-		height: 0.4rem;
+	.pasos-segmentado {
+		padding: 0.24rem;
 	}
-	.progreso-fila {
-		gap: 0.8rem;
-	}
-	.progreso-texto {
-		font-size: 0.66rem;
-	}
-	.pasos {
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 0.8rem;
-		padding: 0.6rem 1.2rem;
-		border: 1px solid var(--primario-borde);
-		border-radius: 0.8rem;
-		background: var(--superficie-panel);
-	}
-	.pasos-cadena {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.paso {
-		padding: 0.38rem 0.75rem;
-		border-radius: 999px;
+	.paso-segmento {
 		font-size: 0.74rem;
-	}
-	.paso.activo {
-		border-color: var(--primario-borde);
-		background: var(--primario-tenue);
-		color: var(--primario-texto);
-		box-shadow: inset 0 0 0 1px var(--primario-borde);
-	}
-	.paso.activo .paso-numero {
-		background: var(--primario);
-		color: var(--texto-inverso);
-	}
-	.paso-conector {
-		flex: 0 0 2.4rem;
+		padding: 0.44rem 1rem;
 	}
 	.filtros {
 		display: flex;
@@ -2785,9 +2739,9 @@
 		gap: 0.65rem;
 	}
 	.tabla-cabecera {
-		background: var(--superficie-alta);
-		color: var(--texto-suave);
-		border-bottom: 1px solid var(--borde);
+		background: linear-gradient(90deg, #06152f 0%, #0c2553 100%);
+		color: #f4f7ff;
+		border-bottom: 1px solid #264b8f;
 		font-size: 0.58rem;
 		letter-spacing: 0.08em;
 	}
