@@ -14,6 +14,21 @@ export const crearLoteCapturaSchema = z
 
 export type CrearLoteCaptura = z.infer<typeof crearLoteCapturaSchema>;
 
+/**
+ * Unión de lotes de captura: dos o más emisiones que todavía no empezaron el
+ * proceso de numeración/PDF se consolidan en una sola emisión y un solo lote.
+ */
+export const unirLotesCapturaSchema = z
+	.object({
+		emisionIds: z
+			.array(z.number().int().positive('La emisión es obligatoria'))
+			.min(2, 'Elegí al menos dos lotes para unir')
+	})
+	.transform((datos) => [...new Set(datos.emisionIds)].sort((a, b) => a - b))
+	.refine((ids) => ids.length >= 2, 'Elegí al menos dos lotes distintos');
+
+export type UnirLotesCaptura = z.infer<typeof unirLotesCapturaSchema>;
+
 /** Intercambio manual de numeración entre dos filas del lote (resolución REVISAR). */
 export const intercambioNumeracionSchema = z.object({
 	filaA: z.number().int().positive(),

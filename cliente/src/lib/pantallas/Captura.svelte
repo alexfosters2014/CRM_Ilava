@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
+	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import {
 		crearLoteCaptura,
@@ -12,6 +13,7 @@
 		obtenerLoteCaptura,
 		reintentarCaptura,
 		resolverFilaManual,
+		unirLotesCaptura,
 		type ContextoLote,
 		type DetalleLote,
 		type EstadoBandeja,
@@ -89,6 +91,8 @@
 	let bandeja = $state<LoteBandeja[]>([]);
 	let cargandoBandeja = $state(true);
 	let errorBandeja = $state<string | null>(null);
+	let lotesSeleccionados = $state<number[]>([]);
+	let uniendo = $state(false);
 	type FiltroBandeja =
 		| 'TODOS'
 		| 'PENDIENTE'
@@ -117,6 +121,12 @@
 		filtroBandeja === 'TODOS'
 			? bandeja
 			: bandeja.filter((lote) => grupoBandeja(lote.estado) === filtroBandeja)
+	);
+	let hayLotesUnibles = $derived(bandeja.some((lote) => lote.unible));
+	let facturasSeleccionadas = $derived(
+		bandeja
+			.filter((lote) => lotesSeleccionados.includes(lote.emisionId))
+			.reduce((total, lote) => total + lote.cantidad, 0)
 	);
 	let conteosBandeja = $derived.by(() => {
 		const c: Record<FiltroBandeja, number> = {
@@ -175,11 +185,60 @@
 		try {
 			const datos = await listarBandejaCaptura();
 			bandeja = datos.lotes;
+			const unibles = new Set(datos.lotes.filter((lote) => lote.unible).map((lote) => lote.emisionId));
+			const seleccionVigente = lotesSeleccionados.filter((id) => unibles.has(id));
+			if (seleccionVigente.length !== lotesSeleccionados.length) {
+				lotesSeleccionados = seleccionVigente;
+			}
 			errorBandeja = null;
 		} catch (e) {
 			errorBandeja = (e as Error).message;
 		} finally {
 			cargandoBandeja = false;
+		}
+	}
+
+	function alternarSeleccion(emisionId: number) {
+		if (uniendo) return;
+		lotesSeleccionados = lotesSeleccionados.includes(emisionId)
+			? lotesSeleccionados.filter((id) => id !== emisionId)
+			: [...lotesSeleccionados, emisionId];
+	}
+
+	async function unirSeleccionados() {
+		if (uniendo || lotesSeleccionados.length < 2) return;
+		const ids = [...lotesSeleccionados].sort((a, b) => a - b);
+		const confirmado = await confirmar({
+			titulo: `Unir ${ids.length} lotes en uno solo`,
+			mensaje:
+				'Las facturas de los lotes seleccionados pasan a un único lote. Solo se permite porque la captura todavía no comenzó.',
+			detalle: `E-${ids.join(' · E-')} · ${facturasSeleccionadas} ${facturasSeleccionadas === 1 ? 'factura' : 'facturas'}`,
+			etiquetaConfirmar: 'Unir lotes'
+		});
+		if (!confirmado) return;
+
+		uniendo = true;
+		error = null;
+		aviso = null;
+		try {
+			const resultado = await unirLotesCaptura(ids);
+			lotesSeleccionados = [];
+			const afectadas = new Set(resultado.emisionesUnidas);
+			const facturasRestantes = { ...facturasPorEmision };
+			const detallesRestantes = { ...detalles };
+			for (const id of afectadas) {
+				delete facturasRestantes[id];
+				delete detallesRestantes[id];
+			}
+			facturasPorEmision = facturasRestantes;
+			detalles = detallesRestantes;
+			aviso = `Lotes unidos en E-${resultado.emisionId}: ${resultado.cantidad} facturas en un solo lote.`;
+			await Promise.all([cargar(), cargarBandeja()]);
+		} catch (e) {
+			error = (e as Error).message;
+			await cargarBandeja();
+		} finally {
+			uniendo = false;
 		}
 	}
 
@@ -766,7 +825,7 @@
 			<p class="descripcion">
 				{#if vista === 'lista'}
 					Seleccioná una emisión para validar comprobantes o completar el envío masivo por
-					correo.
+					correo. También podés unir varios lotes pendientes en un solo lote.
 				{:else}
 					Todo lo que sale de la Bandeja forma un lote único. Pedí las fechas del diario,
 					iniciá el proceso y seguí la actividad en vivo: login en Zureo, planilla, matcheo y
@@ -860,6 +919,51 @@
 				</div>
 			{/if}
 
+			{#if !cargandoBandeja && hayLotesUnibles}
+				<div class="union-barra" class:activa={lotesSeleccionados.length > 0}>
+					<p class="union-info">
+						<span class="union-icono">{@html iconos.capas}</span>
+						{#if lotesSeleccionados.length === 0}
+							Podés unir en un solo lote los pendientes que todavía no iniciaron la captura de
+							numeración y PDF.
+						{:else}
+							<strong>{lotesSeleccionados.length}</strong>
+							{lotesSeleccionados.length === 1 ? 'lote seleccionado' : 'lotes seleccionados'}
+							· <strong>{facturasSeleccionadas}</strong>
+							{facturasSeleccionadas === 1 ? 'factura' : 'facturas'}
+						{/if}
+					</p>
+					<div class="union-acciones">
+						{#if lotesSeleccionados.length > 0}
+							<button
+								type="button"
+								class="btn-secundario compacto"
+								onclick={() => (lotesSeleccionados = [])}
+								disabled={uniendo}
+							>
+								Limpiar
+							</button>
+						{/if}
+						<button
+							type="button"
+							class="btn-primario btn-unir"
+							onclick={unirSeleccionados}
+							disabled={lotesSeleccionados.length < 2 || uniendo}
+							title={lotesSeleccionados.length < 2
+								? 'Elegí al menos dos lotes pendientes'
+								: 'Unir los lotes seleccionados en uno solo'}
+						>
+							<span class="icono-boton">{@html uniendo ? iconos.reloj : iconos.capas}</span>
+							{uniendo
+								? 'Uniendo…'
+								: lotesSeleccionados.length >= 2
+									? `Unir ${lotesSeleccionados.length} lotes`
+									: 'Unir lotes'}
+						</button>
+					</div>
+				</div>
+			{/if}
+
 			{#if cargandoBandeja}
 				<div class="estado-vacio">
 					<span class="cargando-punto" aria-hidden="true"></span>
@@ -877,7 +981,26 @@
 			{:else}
 				<div class="bandeja-lista">
 					{#each bandejaFiltrada as lote (lote.emisionId)}
-						<article class="lote-fila" class:cerrado={lote.estado === 'CERRADO'}>
+						<article
+							class="lote-fila"
+							class:cerrado={lote.estado === 'CERRADO'}
+							class:seleccionado={lotesSeleccionados.includes(lote.emisionId)}
+						>
+							<label
+								class="lote-check"
+								class:no-unible={!lote.unible}
+								title={lote.unible
+									? 'Seleccionar para unir en un solo lote'
+									: 'La captura de este lote ya comenzó; no se puede unir'}
+							>
+								<input
+									type="checkbox"
+									checked={lote.unible && lotesSeleccionados.includes(lote.emisionId)}
+									disabled={!lote.unible || uniendo}
+									onchange={() => alternarSeleccion(lote.emisionId)}
+									aria-label={`Seleccionar lote E-${lote.emisionId} para unir`}
+								/>
+							</label>
 							<span class="lote-icono {claseBandeja(lote.estado)}">
 								{@html iconoBandeja(lote.estado)}
 							</span>
@@ -2798,9 +2921,54 @@
 		display: grid;
 		gap: 0.6rem;
 	}
+	.union-barra {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.8rem;
+		flex-wrap: wrap;
+		padding: 0.7rem 0.9rem;
+		border: 1px dashed var(--primario-borde);
+		border-radius: 0.8rem;
+		background: var(--superficie-panel);
+	}
+	.union-barra.activa {
+		border-style: solid;
+		background: var(--primario-tenue);
+	}
+	.union-info {
+		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		flex-wrap: wrap;
+		color: var(--texto-suave);
+		font-size: 0.72rem;
+		line-height: 1.45;
+	}
+	.union-info strong {
+		color: var(--texto);
+		font-variant-numeric: tabular-nums;
+	}
+	.union-icono {
+		display: grid;
+		place-items: center;
+		color: var(--primario-texto);
+		font-size: 0.95rem;
+	}
+	.union-acciones {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+	.btn-unir {
+		padding: 0.45rem 0.75rem;
+		font-size: 0.68rem;
+	}
 	.lote-fila {
 		display: grid;
-		grid-template-columns: 3rem minmax(0, 1fr) auto auto;
+		grid-template-columns: 1.35rem 3rem minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0.9rem;
 		padding: 0.8rem 0.9rem;
@@ -2811,6 +2979,29 @@
 	.lote-fila.cerrado {
 		border-color: var(--borde);
 		background: var(--superficie);
+	}
+	.lote-fila.seleccionado {
+		border-color: var(--primario);
+		background: color-mix(in srgb, var(--primario) 7%, var(--superficie-panel));
+	}
+	.lote-check {
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+	}
+	.lote-check.no-unible {
+		cursor: not-allowed;
+	}
+	.lote-check input {
+		width: 1.05rem;
+		height: 1.05rem;
+		margin: 0;
+		accent-color: var(--primario);
+		cursor: pointer;
+	}
+	.lote-check.no-unible input {
+		cursor: not-allowed;
+		opacity: 0.4;
 	}
 	.lote-icono {
 		display: grid;
