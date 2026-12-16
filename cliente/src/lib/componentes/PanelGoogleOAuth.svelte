@@ -297,13 +297,25 @@
 		</div>
 
 		<details class="requisitos">
-			<summary>Requisitos en Google Cloud (URIs de redirección)</summary>
+			<summary>Datos para Google Cloud (orígenes y URIs de redirección)</summary>
 			<p>
 				En <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">
 					Google Cloud → Credenciales
-				</a> el cliente OAuth de tipo <b>Aplicación web</b> debe tener registradas estas dos
-				URIs exactas, y las APIs de Gmail y Drive habilitadas.
+				</a> el cliente OAuth de tipo <b>Aplicación web</b> debe tener registradas las dos
+				URIs de redirección, y las APIs de Gmail y Drive habilitadas. El origen de JavaScript
+				se muestra como dato informativo.
 			</p>
+			<div class="uri">
+				<span>Origen JS (informativo)</span>
+				<code>{config.origenJavaScript}</code>
+				<button
+					type="button"
+					class="btn-copiar"
+					onclick={() => copiar(config.origenJavaScript, 'Origen de JavaScript')}
+				>
+					Copiar
+				</button>
+			</div>
 			<div class="uri">
 				<span>Gmail</span>
 				<code>{config.redirectGmail}</code>
@@ -318,7 +330,11 @@
 					Copiar
 				</button>
 			</div>
-			<p class="nota">La guía completa está en <code>GOOGLE-CLOUD.md</code>.</p>
+			<p class="nota">
+				El origen de JavaScript va en <b>Orígenes de JavaScript autorizados</b>; Gmail y Drive
+				van en <b>URIs de redireccionamiento autorizados</b>. La guía completa está en
+				<code>GOOGLE-CLOUD.md</code>.
+			</p>
 		</details>
 	{/if}
 </section>
