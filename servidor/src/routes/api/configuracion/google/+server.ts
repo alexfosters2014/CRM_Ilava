@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { BETTER_AUTH_URL } from '$app/env/private';
 import { redirectUriDrive } from '#lib/server/drive/oauth.ts';
 import {
 	guardarConfiguracionGoogle,
@@ -18,9 +19,19 @@ import type { RequestHandler } from './$types';
  * Cloud, pero no se guardan acá.
  */
 
+function origenApp(): string {
+	const base = BETTER_AUTH_URL ?? 'http://localhost:5173';
+	try {
+		return new URL(base).origin;
+	} catch {
+		return base.replace(/\/$/, '');
+	}
+}
+
 function respuesta(estado: EstadoConfiguracionGoogle): Response {
 	return json({
 		...estado,
+		origenJavaScript: origenApp(),
 		redirectGmail: redirectUriGmail(),
 		redirectDrive: redirectUriDrive()
 	});

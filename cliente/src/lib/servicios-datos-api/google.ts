@@ -14,6 +14,7 @@ export interface ConfiguracionGoogle {
 	secretoConfigurado: boolean;
 	actualizadoEn: string | null;
 	actualizadoPor: string | null;
+	origenJavaScript: string;
 	redirectGmail: string;
 	redirectDrive: string;
 }
