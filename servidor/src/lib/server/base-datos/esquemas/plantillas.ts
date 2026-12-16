@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import {
 	articulos,
+	gruposFacturacion,
 	monedas,
 	tiposComprobantes,
 	tiposPrecios
@@ -44,6 +45,13 @@ export const plantillas = pgTable(
 		servicioId: integer('servicio_id')
 			.notNull()
 			.references(() => servicios.id),
+		/**
+		 * Grupo de facturación propio de la plantilla. Null = hereda el grupo
+		 * del servicio. Se asigna desde Plantillas sin mover el servicio.
+		 */
+		grupoId: integer('grupo_id').references(() => gruposFacturacion.id, {
+			onDelete: 'set null'
+		}),
 		agrupador: varchar('agrupador', { length: 40 }).notNull(),
 		fecha: date('fecha'),
 		serie: varchar('serie', { length: 20 }),
@@ -78,7 +86,8 @@ export const plantillas = pgTable(
 	},
 	(t) => [
 		// Identidad de negocio: evita duplicar plantillas al reimportar el mismo archivo.
-		uniqueIndex('plantillas_servicio_agrupador_uq').on(t.servicioId, t.agrupador)
+		uniqueIndex('plantillas_servicio_agrupador_uq').on(t.servicioId, t.agrupador),
+		index('plantillas_grupo_idx').on(t.grupoId)
 	]
 );
 

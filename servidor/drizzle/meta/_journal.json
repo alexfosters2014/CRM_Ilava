@@ -463,6 +463,13 @@
       "when": 1796857200000,
       "tag": "0065_preset_apariencia",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796860000000,
+      "tag": "0066_grupo_plantilla",
+      "breakpoints": true
     }
   ]
 }

@@ -69,6 +69,7 @@ export {
 	actualizarLineaPlantilla,
 	actualizarPlantilla,
 	agregarLineaPlantilla,
+	asignarGrupoPlantillas,
 	eliminarLineaPlantilla,
 	eliminarPlantillas,
 	ErrorImportacionPlantillas,

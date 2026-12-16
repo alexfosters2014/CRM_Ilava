@@ -329,6 +329,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/plantillas/eliminar": [
     "multifacturador",
   ],
+  "/api/plantillas/grupo": [
+    "multifacturador",
+  ],
   "/api/plantillas/importar": [
     "multifacturador",
   ],

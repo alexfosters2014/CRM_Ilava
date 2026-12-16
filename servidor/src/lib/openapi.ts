@@ -225,6 +225,48 @@ export const especificacionOpenApi = {
 				}
 			}
 		},
+		'/api/plantillas/grupo': {
+			post: {
+				tags: ['plantillas'],
+				summary: 'Asigna un grupo de facturación a un lote de plantillas',
+				description:
+					'Guarda un grupo propio en las plantillas indicadas sin modificar el grupo del servicio. Las facturas ya creadas conservan su snapshot.',
+				requestBody: {
+					required: true,
+					content: {
+						'application/json': {
+							schema: {
+								type: 'object',
+								required: ['ids', 'grupoId'],
+								properties: {
+									ids: {
+										type: 'array',
+										minItems: 1,
+										maxItems: 500,
+										items: { type: 'integer', example: 12 }
+									},
+									grupoId: { type: 'integer', example: 3 }
+								}
+							}
+						}
+					}
+				},
+				responses: {
+					'200': {
+						description: 'Grupo asignado',
+						content: {
+							'application/json': {
+								schema: {
+									type: 'object',
+									properties: { actualizadas: { type: 'integer', example: 3 } }
+								}
+							}
+						}
+					},
+					'400': { description: 'Selección o grupo inválido' }
+				}
+			}
+		},
 		'/api/plantillas/importar': {
 			post: {
 				tags: ['plantillas'],

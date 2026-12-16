@@ -228,6 +228,22 @@ export async function eliminarLineaPlantilla(plantillaId: number, lineaId: numbe
 	}
 }
 
+/** Asigna un grupo de facturación propio a un lote de plantillas. */
+export async function asignarGrupoPlantillas(ids: number[], grupoId: number): Promise<number> {
+	const res = await fetch('/api/plantillas/grupo', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ ids, grupoId })
+	});
+
+	const datos = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		throw new Error(datos?.error ?? 'No se pudo asignar el grupo a las plantillas');
+	}
+
+	return datos.actualizadas ?? 0;
+}
+
 /** Borrado lógico de plantillas por lote. Devuelve cuántas se eliminaron. */
 export async function eliminarPlantillas(ids: number[]): Promise<number> {
 	const res = await fetch('/api/plantillas/eliminar', {

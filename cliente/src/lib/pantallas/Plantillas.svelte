@@ -8,6 +8,7 @@
 		actualizarLineaPlantilla,
 		actualizarPlantilla,
 		agregarLineaPlantilla,
+		asignarGrupoPlantillas,
 		eliminarLineaPlantilla,
 		eliminarPlantillas,
 		enviarAlFacturador,
@@ -57,6 +58,12 @@
 	let inputArchivo: HTMLInputElement | undefined = $state();
 	/** Modal con las dos acciones: descargar el modelo o importar la planilla. */
 	let modalImportacion = $state(false);
+
+	/** Asignación masiva de grupo de facturación a las plantillas seleccionadas. */
+	let modalGrupo = $state(false);
+	let grupoAsignar = $state<number | ''>('');
+	let guardandoGrupo = $state(false);
+	let errorGrupo = $state<string | null>(null);
 
 	/** Reporte de la importación: éxito total, parcial o rechazada. */
 	type Reporte =
@@ -618,6 +625,43 @@
 
 	function mostrarPendiente(accion: string) {
 		notificar(`${accion}: funcionalidad prevista para la siguiente iteración.`, 'info');
+	}
+
+	function abrirModalGrupo() {
+		errorGrupo = null;
+		grupoAsignar = '';
+		modalGrupo = true;
+	}
+
+	function cantidadPlantillasEnGrupo(grupoId: number): number {
+		return grupos.reduce(
+			(total, grupo) => total + (grupo.id === grupoId ? grupo.plantillas.length : 0),
+			0
+		);
+	}
+
+	async function confirmarAsignacionGrupo() {
+		if (grupoAsignar === '' || guardandoGrupo) return;
+		const cantidad = seleccionadas.length;
+		const grupoId = Number(grupoAsignar);
+		const nombre =
+			(catalogos?.grupos ?? []).find((grupo) => grupo.id === grupoId)?.nombre ?? 'el grupo elegido';
+
+		guardandoGrupo = true;
+		errorGrupo = null;
+		try {
+			await asignarGrupoPlantillas(seleccionadas, grupoId);
+			seleccionadas = [];
+			modalGrupo = false;
+			notificar(
+				`${cantidad} ${cantidad === 1 ? 'plantilla movida' : 'plantillas movidas'} a "${nombre}".`
+			);
+			await cargar(true);
+		} catch (e) {
+			errorGrupo = (e as Error).message;
+		} finally {
+			guardandoGrupo = false;
+		}
 	}
 
 	/** Borrado lógico del lote seleccionado. */
@@ -1220,6 +1264,15 @@
 		<BarraLotes
 			etiqueta={`${seleccionadas.length} ${seleccionadas.length === 1 ? 'plantilla seleccionada' : 'plantillas seleccionadas'}`}
 		>
+				<button
+					type="button"
+					class="lote-accion"
+					onclick={abrirModalGrupo}
+					disabled={eliminando || guardandoGrupo}
+				>
+					<span class="lote-icono">{@html iconos.capas}</span>
+					<span class="lote-etiqueta">Asignar grupo</span>
+				</button>
 				<button type="button" class="lote-accion" onclick={eliminarSeleccionadas} disabled={eliminando}>
 					<span class="lote-icono">{@html iconos.papelera}</span>
 					<span class="lote-etiqueta">{eliminando ? 'Eliminando…' : 'Eliminar'}</span>
@@ -1488,6 +1541,75 @@
 			</p>
 		</ModalPanel>
 	{/if}
+
+	<!-- Asignación masiva de grupo de facturación a las plantillas seleccionadas. -->
+	{#if modalGrupo}
+		<ModalPanel
+			titulo="Asignar grupo de facturación"
+			subtitulo={`${seleccionadas.length} ${seleccionadas.length === 1 ? 'plantilla seleccionada' : 'plantillas seleccionadas'}`}
+			etiqueta="ACCIÓN MASIVA"
+			compacto
+			onCerrar={() => (modalGrupo = false)}
+		>
+			<div class="asignar-grupo">
+				{#if errorGrupo}<div class="aviso error">{errorGrupo}</div>{/if}
+				<span class="grupo-rotulo">Grupo de facturación</span>
+				{#if (catalogos?.grupos ?? []).filter((grupo) => grupo.activo).length === 0}
+					<p class="nota">
+						No hay grupos de facturación activos. Creá uno en Configuración → Grupos.
+					</p>
+				{:else}
+					<div class="grupo-lista" role="radiogroup" aria-label="Grupo de facturación">
+						{#each (catalogos?.grupos ?? []).filter((grupo) => grupo.activo) as grupo (grupo.id)}
+							<label class="grupo-opcion" class:seleccionado={grupoAsignar === grupo.id}>
+								<span
+									class="grupo-muestra"
+									style={`background:${grupo.colorFondo};color:${grupo.colorTexto}`}
+								>
+									{grupo.nombre.slice(0, 1).toUpperCase()}
+								</span>
+								<span class="grupo-texto">
+									<strong>{grupo.nombre}</strong>
+									<small>
+										{cantidadPlantillasEnGrupo(grupo.id)}
+										{cantidadPlantillasEnGrupo(grupo.id) === 1 ? 'plantilla' : 'plantillas'}
+									</small>
+								</span>
+								<input
+									type="radio"
+									name="grupo-facturacion"
+									value={grupo.id}
+									bind:group={grupoAsignar}
+								/>
+							</label>
+						{/each}
+					</div>
+				{/if}
+				<p class="nota">
+					El cambio afecta solo a las plantillas seleccionadas; las facturas ya creadas en el
+					Facturador conservan su grupo.
+				</p>
+				<div class="asignar-acciones">
+					<button
+						type="button"
+						class="btn-secundario"
+						disabled={guardandoGrupo}
+						onclick={() => (modalGrupo = false)}
+					>
+						Cancelar
+					</button>
+					<button
+						type="button"
+						class="btn-primario"
+						disabled={guardandoGrupo || grupoAsignar === ''}
+						onclick={confirmarAsignacionGrupo}
+					>
+						{guardandoGrupo ? 'Asignando…' : 'Asignar grupo'}
+					</button>
+				</div>
+			</div>
+		</ModalPanel>
+	{/if}
 </section>
 
 <style>
@@ -1678,6 +1800,24 @@
 	.btn-primario { border: 0; border-radius: .7rem; padding: .62rem 1rem; background: var(--primario); color: var(--texto-inverso); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
 	.btn-secundario { border: 1px solid var(--borde); border-radius: .7rem; padding: .62rem 1rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
 	.btn-primario:disabled, .btn-secundario:disabled { opacity: .55; cursor: progress; }
+
+	/* Modal: asignar grupo de facturación a las plantillas seleccionadas. */
+	.asignar-grupo { display: grid; gap: .7rem; }
+	.grupo-rotulo { color: var(--texto-suave); font-size: .64rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+	.grupo-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; max-height: 16rem; overflow: auto; padding: .1rem; }
+	.grupo-opcion { display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .5rem .6rem; border: 1px solid var(--borde); border-radius: .65rem; background: var(--superficie-alta); color: var(--texto); font-size: .8rem; font-weight: 600; cursor: pointer; }
+	.grupo-opcion:hover { background: var(--primario-tenue); }
+	.grupo-opcion.seleccionado { border-color: var(--primario); background: var(--primario-tenue); box-shadow: inset 0 0 0 1px var(--primario); }
+	.grupo-opcion input[type='radio'] { width: 1rem; height: 1rem; min-width: auto; margin: 0 0 0 auto; padding: 0; border: 0; background: none; accent-color: var(--foco); }
+	.grupo-muestra { display: grid; flex: 0 0 auto; place-items: center; width: 2rem; height: 2rem; border-radius: .45rem; background: var(--superficie-suave); color: var(--texto-suave); font-size: .78rem; font-weight: 800; }
+	.grupo-texto { display: grid; gap: .05rem; min-width: 0; }
+	.grupo-texto strong { overflow: hidden; font-size: .78rem; text-overflow: ellipsis; white-space: nowrap; }
+	.grupo-texto small { color: var(--texto-suave); font-size: .64rem; font-weight: 500; }
+	.asignar-grupo .nota { margin: 0; color: var(--texto-suave); font-size: .7rem; line-height: 1.45; }
+	.asignar-grupo .aviso { padding: .55rem .7rem; border-radius: .55rem; font-size: .72rem; }
+	.asignar-grupo .aviso.error { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
+	.asignar-acciones { display: flex; justify-content: flex-end; gap: .55rem; }
+	@media (max-width: 48rem) { .grupo-lista { grid-template-columns: 1fr; } }
 
 	/* En pantallas angostas no hay lugar libre en el banner: la píldora vuelve
 	   al flujo normal debajo de él. */
