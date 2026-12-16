@@ -1,7 +1,10 @@
 import { json } from '@sveltejs/kit';
 import { enviosFacturacionRepositorio } from '#lib/server/repositorios/index.ts';
 import { ErrorEnvioFacturacion } from '#lib/server/repositorios/envios-facturacion.ts';
-import { prepararEnvio } from '#lib/server/servicios/envio-facturas/preparar.ts';
+import {
+	prepararEnvio,
+	sincronizarEnvioPendiente
+} from '#lib/server/servicios/envio-facturas/preparar.ts';
 import { prepararEnvioSchema } from '#lib/server/validaciones/envios-facturacion.ts';
 import type { RequestHandler } from './$types';
 
@@ -19,10 +22,29 @@ export const GET: RequestHandler = async ({ params }) => {
 	const loteCapturaId = idValido(params.id);
 	if (!loteCapturaId) return json({ error: 'Lote inválido' }, { status: 400 });
 
-	const lote = await enviosFacturacionRepositorio.obtenerLoteDeCaptura(loteCapturaId);
+	let lote = await enviosFacturacionRepositorio.obtenerLoteDeCaptura(loteCapturaId);
 	if (!lote) return json({ lote: null, grupos: [] });
 
-	const grupos = await enviosFacturacionRepositorio.gruposDelLote(lote.id);
+	let grupos = await enviosFacturacionRepositorio.gruposDelLote(lote.id);
+	if (lote.estado === 'BORRADOR' && grupos.some((grupo) => grupo.estado === 'SIN_MAIL')) {
+		try {
+			const actualizado = await sincronizarEnvioPendiente({
+				loteCapturaId,
+				usuarioId: null
+			});
+			if (actualizado) {
+				lote = (await enviosFacturacionRepositorio.obtenerLoteDeCaptura(loteCapturaId)) ?? lote;
+				grupos = await enviosFacturacionRepositorio.gruposDelLote(lote.id);
+			}
+		} catch (error) {
+			console.error(
+				'[captura] no se pudo resincronizar el borrador de envío',
+				loteCapturaId,
+				error
+			);
+		}
+	}
+
 	return json({ lote, grupos });
 };
 

@@ -343,7 +343,11 @@ export async function reemplazarGrupos(loteId: number, grupos: GrupoEnvio[]): Pr
 					destinoHash: grupo.destinoHash,
 					etiqueta: grupo.etiqueta,
 					destinatarios: grupo.destinatarios,
-					destinatariosBase: grupo.destinatarios,
+					destinatariosBase: grupo.destinatariosBase ?? grupo.destinatarios,
+					destinatariosOverride: grupo.destinatariosOverride ?? false,
+					asunto: grupo.asunto ?? null,
+					mensaje: grupo.mensaje ?? null,
+					excluidaManual: grupo.excluidaManual ?? false,
 					estado: grupo.estadoInicial,
 					error: grupo.motivo
 				})
