@@ -33,7 +33,9 @@ export const filaImportacionSchema = z.object({
 	vencimiento: fechaIso.nullish(),
 	idCliente: z.string().trim().regex(/^\d*$/, 'El ID de cliente debe ser numérico').nullish(),
 	/** Etiqueta del servicio que resuelve los mails del envío (por nombre). */
-	etiqueta: z.string().trim().max(40).nullish()
+	etiqueta: z.string().trim().max(40).nullish(),
+	/** Nombre del grupo de facturación al que se asocia la plantilla. */
+	grupoFacturacion: z.string().trim().max(80).nullish()
 });
 
 /** Body completo de POST /api/plantillas/importar. */

@@ -463,7 +463,7 @@ Columnas esperadas:
 Contacto: nombre · Fecha · Serie · Número · Moneda · Tipo de comprobante
 Tipo de precio · Artículo: código · Artículo: comentario · Cantidad
 Importe unitario (x1) · Comentario · ID Cliente · EFactura: ID Compra
-UTE fecha vencimiento: · Detalle · Información Adicional
+UTE fecha vencimiento: · Detalle · Información Adicional · Grupo Facturación
 ```
 
 Reglas de importación:
@@ -482,6 +482,10 @@ Reglas de importación:
   mano en el modal.
 - La columna `Comentario` es del **documento**: se guarda una sola vez en el
   comentario general de la plantilla y no se repite en cada línea.
+- `Grupo Facturación` (última columna) indica el **nombre del grupo de
+  facturación** al que se asocia la plantilla. El grupo debe existir y estar
+  activo; si la celda queda vacía, la plantilla conserva el grupo que ya tenía
+  o hereda el del servicio.
 - Reimportar el mismo archivo **no duplica** nada: las plantillas se reutilizan y
   se **reemplazan** sus líneas con el contenido del nuevo archivo.
 
@@ -634,12 +638,13 @@ La fecha y la vía se sellan al pasar a `FACTURADO` (`facturado_en`,
 
 #### Planilla de multifacturación
 
-Mismas 17 columnas y mismo orden que la planilla que se importa, una fila por
+Mismas 18 columnas y mismo orden que la planilla que se importa, una fila por
 línea. La **serie** sale de Configuración → Facturación (por defecto `A`, seed) y
 el **Número** es simbólico: arranca en 1 y suma de a uno por factura, agrupando
 todas sus líneas. Los datos del documento (contacto, fecha, ID cliente, adenda,
-serie/número y los 4 auxiliares) se repiten en cada línea. El archivo se puede
-reimportar: el número funciona como agrupador de la plantilla.
+serie/número, los 4 auxiliares y el grupo de facturación) se repiten en cada
+línea. El archivo se puede reimportar: el número funciona como agrupador de la
+plantilla y `Grupo Facturación` asigna el grupo al reimportarla.
 
 ### Variables
 
