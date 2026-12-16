@@ -650,8 +650,12 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each grupos as grupo (grupo.id)}
-						<tr class:omitida={grupo.estado === 'OMITIDO'} class:enviada={grupo.estado === 'ENVIADO'}>
+					{#each grupos as grupo, indice (grupo.id)}
+						<tr
+							class:omitida={grupo.estado === 'OMITIDO'}
+							class:enviada={grupo.estado === 'ENVIADO'}
+							class:par={indice % 2 === 1}
+						>
 							<td class="centro">
 								<input
 									type="checkbox"
@@ -1225,8 +1229,8 @@
 	tr.omitida td {
 		opacity: 0.55;
 	}
-	tr.enviada td {
-		background: var(--exito-tenue);
+	tr.enviada {
+		box-shadow: inset 3px 0 0 var(--exito);
 	}
 	.centro {
 		text-align: center;
@@ -1635,10 +1639,10 @@
 	.envio-panel {
 		display: grid;
 		gap: 0.6rem;
-		padding: 1rem 1.2rem 0.9rem;
-		border: 1px solid var(--primario-borde);
-		border-radius: 0.8rem;
-		background: var(--superficie-panel);
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
 	}
 	.envio-tabla-panel {
 		border: 1px solid var(--primario-borde);
@@ -1708,6 +1712,20 @@
 		border-bottom: 1px solid var(--borde-suave);
 		vertical-align: middle;
 		font-size: 0.72rem;
+	}
+	.tabla-wrap tbody tr {
+		background: var(--fila-impar-fondo, var(--superficie));
+		color: var(--fila-impar-texto, var(--texto));
+	}
+	.tabla-wrap tbody tr.par {
+		background: var(--fila-par-fondo, var(--superficie-suave));
+		color: var(--fila-par-texto, var(--texto));
+	}
+	.tabla-wrap tbody tr:not(.detalle):hover {
+		background-image: linear-gradient(
+			var(--fila-hover-fondo, rgba(139, 92, 246, 0.09)),
+			var(--fila-hover-fondo, rgba(139, 92, 246, 0.09))
+		);
 	}
 	.tabla-wrap th.centro,
 	.tabla-wrap td.centro {
