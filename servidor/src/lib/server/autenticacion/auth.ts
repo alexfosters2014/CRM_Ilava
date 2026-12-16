@@ -2,8 +2,9 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP } from 'better-auth/plugins';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthEndpoint, originCheckMiddleware } from 'better-auth/api';
 import { asc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { getRequestEvent } from '$app/server';
 import { BETTER_AUTH_SECRET, BETTER_AUTH_URL, TRUSTED_ORIGINS } from '$app/env/private';
 import { db } from '../base-datos/conexion.ts';
@@ -26,6 +27,48 @@ import { enviarCorreo } from './correo.ts';
 
 const DIA = 60 * 60 * 24;
 
+/**
+ * Preferencia de persistencia de la sesión ("Guardar sesión" del login).
+ *
+ * Usa el mecanismo nativo de Better Auth: cuando el usuario NO quiere guardar
+ * la sesión, se firma la cookie `dont_remember` antes del sign-in. Al leerla,
+ * Better Auth emite la cookie de sesión SIN Max-Age (muere al cerrar el
+ * navegador) y conserva esta marca para que /login no auto-autentique. Si el
+ * usuario SÍ quiere guardar, se expira la marca y la cookie de sesión queda
+ * con los 15 días configurados en `session.expiresIn`.
+ *
+ * Ambas cookies son HttpOnly, SameSite=Lax, Path=/ y Secure en https; el
+ * session token es opaco y queda firmado con el secreto del servidor, nunca
+ * en localStorage ni en storage accesible por JavaScript.
+ */
+const preferenciaSesion = () => ({
+	id: 'preferencia-sesion',
+	endpoints: {
+		recordarSesion: createAuthEndpoint(
+			'/recordar-sesion',
+			{
+				method: 'POST',
+				use: [originCheckMiddleware],
+				body: z.object({ recordar: z.boolean() })
+			},
+			async (ctx) => {
+				const cookie = ctx.context.authCookies.dontRememberToken;
+				if (ctx.body.recordar) {
+					ctx.setCookie(cookie.name, '', { ...cookie.attributes, maxAge: 0 });
+				} else {
+					await ctx.setSignedCookie(
+						cookie.name,
+						'true',
+						ctx.context.secret,
+						cookie.attributes
+					);
+				}
+				return ctx.json({ ok: true });
+			}
+		)
+	}
+});
+
 export const auth = betterAuth({
 	// Secreto que firma las cookies de sesión (obligatorio en producción).
 	secret: BETTER_AUTH_SECRET,
@@ -36,9 +79,11 @@ export const auth = betterAuth({
 	trustedOrigins: TRUSTED_ORIGINS
 		? TRUSTED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
 		: [],
-	// Sesión persistente: 15 días desde el login, renovada una vez por día con
-	// el uso. La sesión vive en PostgreSQL (volumen crm-pgdata), así que
-	// reiniciar o reconstruir los contenedores no obliga a volver a entrar.
+	// Sesión recordada: 15 días desde el login, renovada una vez por día con
+	// el uso. Si el usuario no tilda "Guardar sesión", la cookie de sesión se
+	// emite sin Max-Age y muere al cerrar el navegador. La sesión vive en
+	// PostgreSQL (volumen crm-pgdata), así que reiniciar o reconstruir los
+	// contenedores no obliga a volver a entrar.
 	session: {
 		expiresIn: DIA * 15,
 		updateAge: DIA
@@ -215,6 +260,7 @@ export const auth = betterAuth({
 				});
 			}
 		}),
+		preferenciaSesion(),
 		// Sincroniza las cookies de Better Auth con el cookie jar de SvelteKit.
 		// Obligatorio ir ÚLTIMO en la lista de plugins.
 		sveltekitCookies(getRequestEvent)

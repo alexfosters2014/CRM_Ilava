@@ -2,7 +2,11 @@
 	import { onMount } from 'svelte';
 	import { Boton, CampoTexto } from '#lib/componentes/index.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
-	import { enviarCodigo, entrarConCodigo } from '#lib/servicios-datos-api/index.ts';
+	import {
+		configurarGuardarSesion,
+		enviarCodigo,
+		entrarConCodigo
+	} from '#lib/servicios-datos-api/index.ts';
 
 	// Pantalla de login por código de 6 dígitos (OTP) enviado al correo.
 	// Réplica del diseño: panel oscuro de marca a la izquierda + formulario a la
@@ -66,6 +70,7 @@
 	let paso: 'correo' | 'codigo' = $state('correo');
 	let correo = $state('');
 	let codigo = $state('');
+	let recordarSesion = $state(false);
 	let cargando = $state(false);
 	let error = $state<string | null>(null);
 	let aviso = $state<string | null>(null);
@@ -156,6 +161,13 @@
 		if (codigo.length !== 6) return;
 		cargando = true;
 		error = null;
+		try {
+			await configurarGuardarSesion(recordarSesion);
+		} catch (e) {
+			cargando = false;
+			error = (e as Error).message;
+			return;
+		}
 		const { error: err } = await entrarConCodigo(correo, codigo);
 		cargando = false;
 		if (err) {
@@ -297,6 +309,21 @@
 						</div>
 
 						<p class="caduca">El código caduca en 5 minutos.</p>
+
+						<label class="guardar-sesion">
+							<input
+								type="checkbox"
+								bind:checked={recordarSesion}
+								disabled={cargando}
+							/>
+							<span>
+								<strong>Guardar sesión</strong>
+								<small>
+									Si no lo marcás, la sesión no se guarda y te pedimos correo y código
+									nuevamente al volver a entrar.
+								</small>
+							</span>
+						</label>
 
 						{#if error}<p class="error">{error}</p>{/if}
 
@@ -618,6 +645,49 @@
 		margin: 0.6rem 0 0;
 		font-size: 0.78rem;
 		color: var(--gris-500, var(--texto-suave));
+	}
+
+	.guardar-sesion {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.55rem;
+		margin-top: 0.9rem;
+		padding: 0.65rem 0.75rem;
+		border: 1px solid var(--gris-200, var(--borde-suave));
+		border-radius: 0.7rem;
+		background: var(--gris-50, var(--superficie-suave));
+		cursor: pointer;
+	}
+
+	.guardar-sesion input {
+		margin: 0.15rem 0 0;
+		width: 1rem;
+		height: 1rem;
+		accent-color: var(--indigo-600, var(--primario));
+		cursor: pointer;
+		flex: 0 0 auto;
+	}
+
+	.guardar-sesion input:disabled {
+		cursor: not-allowed;
+		opacity: 0.55;
+	}
+
+	.guardar-sesion span {
+		display: grid;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+
+	.guardar-sesion strong {
+		color: var(--gris-900, var(--texto));
+		font-size: 0.82rem;
+	}
+
+	.guardar-sesion small {
+		color: var(--gris-500, var(--texto-suave));
+		font-size: 0.72rem;
+		line-height: 1.4;
 	}
 
 	.error {

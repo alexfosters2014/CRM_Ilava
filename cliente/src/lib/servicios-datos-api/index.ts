@@ -58,6 +58,7 @@ export type {
 
 export {
 	authClient,
+	configurarGuardarSesion,
 	enviarCodigo,
 	entrarConCodigo,
 	obtenerSesion,
