@@ -96,8 +96,13 @@
 		void cargar();
 	});
 
-	async function cargar() {
-		cargando = true;
+	/**
+	 * Recarga los datos. En modo silencioso mantiene la tabla montada para no
+	 * colapsar la página ni perder la posición del scroll (por ejemplo al
+	 * alternar el switch de un servicio).
+	 */
+	async function cargar(silenciosa = false) {
+		if (!silenciosa) cargando = true;
 		error = null;
 		try {
 			const [datos, catalogosApi, gruposApi] = await Promise.all([
@@ -111,7 +116,7 @@
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
-			cargando = false;
+			if (!silenciosa) cargando = false;
 		}
 	}
 
@@ -184,7 +189,7 @@
 		error = null;
 		try {
 			await actualizarServicio(servicio.id, { habilitado });
-			await cargar();
+			await cargar(true);
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -199,7 +204,7 @@
 			await actualizarServicio(servicio.id, {
 				envioFactura: enviar ? 'SIEMPRE' : 'NUNCA'
 			});
-			await cargar();
+			await cargar(true);
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -251,7 +256,7 @@
 				comentarioGestionFacturacion: edicion.comentarioGestionFacturacion.trim() || null
 			});
 			editando = null;
-			await cargar();
+			await cargar(true);
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
