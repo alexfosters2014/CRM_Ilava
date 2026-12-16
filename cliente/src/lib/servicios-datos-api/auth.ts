@@ -22,6 +22,29 @@ export function enviarCodigo(email: string) {
 	return authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
 }
 
+/**
+ * Configura si la sesión debe guardarse en este dispositivo antes de crear la
+ * sesión. El backend firma (o expira) la cookie `dont_remember` de Better Auth:
+ * sin guardar, la cookie de sesión no tiene Max-Age y /login no auto-autentica.
+ */
+export async function configurarGuardarSesion(recordar: boolean): Promise<void> {
+	const res = await fetch('/api/auth/recordar-sesion', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ recordar })
+	});
+	if (!res.ok) {
+		let mensaje = 'No se pudo configurar la sesión. Intentá de nuevo.';
+		try {
+			const datos = (await res.json()) as { message?: string; error?: string };
+			mensaje = datos.error ?? datos.message ?? mensaje;
+		} catch {
+			// respuesta no JSON
+		}
+		throw new Error(mensaje);
+	}
+}
+
 /** Verifica el OTP y crea la sesión (login). */
 export function entrarConCodigo(email: string, otp: string) {
 	return authClient.signIn.emailOtp({ email, otp });
