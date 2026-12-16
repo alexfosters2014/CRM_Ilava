@@ -146,6 +146,50 @@
 		<p class="estado">Cargando configuración…</p>
 	{:else if estado}
 		{@const config = estado}
+		<article class="datos-google">
+			<header class="datos-cab">
+				<div>
+					<span class="kicker">GOOGLE CLOUD · DATOS PARA COPIAR</span>
+					<h3>URLs para Google Console</h3>
+				</div>
+				<span class="chip mini">Cliente OAuth · Aplicación web</span>
+			</header>
+			<p class="explica">
+				En
+				<a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">
+					Google Cloud → Credenciales
+				</a>
+				abrí tu cliente OAuth y cargá estos valores. Las dos URIs de redireccionamiento son
+				obligatorias; el origen de JavaScript se muestra como dato informativo.
+			</p>
+			<div class="uri">
+				<span class="etiqueta">Orígenes de JavaScript autorizados</span>
+				<code>{config.origenJavaScript}</code>
+				<button
+					type="button"
+					class="btn-copiar"
+					onclick={() => copiar(config.origenJavaScript, 'Origen de JavaScript')}
+				>
+					Copiar
+				</button>
+			</div>
+			<div class="uri">
+				<span class="etiqueta">URI de redireccionamiento · Gmail</span>
+				<code>{config.redirectGmail}</code>
+				<button type="button" class="btn-copiar" onclick={() => copiar(config.redirectGmail, 'URI de Gmail')}>
+					Copiar
+				</button>
+			</div>
+			<div class="uri">
+				<span class="etiqueta">URI de redireccionamiento · Drive</span>
+				<code>{config.redirectDrive}</code>
+				<button type="button" class="btn-copiar" onclick={() => copiar(config.redirectDrive, 'URI de Drive')}>
+					Copiar
+				</button>
+			</div>
+			<p class="nota">La guía completa está en <code>GOOGLE-CLOUD.md</code>.</p>
+		</article>
+
 		<div class="pasos">
 			<!-- PASO 1 -->
 			<article class="paso" class:listo={config.configurado}>
@@ -295,47 +339,6 @@
 				</div>
 			</article>
 		</div>
-
-		<details class="requisitos">
-			<summary>Datos para Google Cloud (orígenes y URIs de redirección)</summary>
-			<p>
-				En <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">
-					Google Cloud → Credenciales
-				</a> el cliente OAuth de tipo <b>Aplicación web</b> debe tener registradas las dos
-				URIs de redirección, y las APIs de Gmail y Drive habilitadas. El origen de JavaScript
-				se muestra como dato informativo.
-			</p>
-			<div class="uri">
-				<span>Origen JS (informativo)</span>
-				<code>{config.origenJavaScript}</code>
-				<button
-					type="button"
-					class="btn-copiar"
-					onclick={() => copiar(config.origenJavaScript, 'Origen de JavaScript')}
-				>
-					Copiar
-				</button>
-			</div>
-			<div class="uri">
-				<span>Gmail</span>
-				<code>{config.redirectGmail}</code>
-				<button type="button" class="btn-copiar" onclick={() => copiar(config.redirectGmail, 'URI de Gmail')}>
-					Copiar
-				</button>
-			</div>
-			<div class="uri">
-				<span>Drive</span>
-				<code>{config.redirectDrive}</code>
-				<button type="button" class="btn-copiar" onclick={() => copiar(config.redirectDrive, 'URI de Drive')}>
-					Copiar
-				</button>
-			</div>
-			<p class="nota">
-				El origen de JavaScript va en <b>Orígenes de JavaScript autorizados</b>; Gmail y Drive
-				van en <b>URIs de redireccionamiento autorizados</b>. La guía completa está en
-				<code>GOOGLE-CLOUD.md</code>.
-			</p>
-		</details>
 	{/if}
 </section>
 
@@ -596,28 +599,32 @@
 		font-size: 0.68rem;
 	}
 
-	.requisitos {
-		border: 1px solid var(--borde-suave);
+	.datos-google {
+		display: grid;
+		gap: 0.5rem;
+		border: 1px solid var(--primario-borde);
 		border-radius: 0.7rem;
-		background: var(--superficie);
-		padding: 0.8rem 1rem;
-		font-size: 0.74rem;
+		background: var(--primario-tenue);
+		padding: 0.9rem 1rem;
 	}
 
-	.requisitos summary {
-		cursor: pointer;
-		font-weight: 700;
+	.datos-cab {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 0.8rem;
+		flex-wrap: wrap;
+	}
+
+	.datos-cab h3 {
+		margin: 0.15rem 0 0;
 		color: var(--texto);
+		font-size: 0.9rem;
 	}
 
-	.requisitos p {
-		margin: 0.5rem 0 0;
-		color: var(--texto-suave);
-		line-height: 1.5;
-	}
-
-	.requisitos a {
+	.datos-google .explica a {
 		color: var(--primario-texto);
+		font-weight: 700;
 	}
 
 	.uri {
@@ -625,18 +632,20 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-		margin-top: 0.55rem;
 		padding: 0.5rem 0.6rem;
 		border: 1px solid var(--borde-suave);
 		border-radius: 0.5rem;
-		background: var(--superficie-alta);
+		background: var(--superficie);
 	}
 
-	.uri > span {
-		min-width: 3.2rem;
+	.uri > span,
+	.uri > span.etiqueta {
+		min-width: 13rem;
+		max-width: 16rem;
 		color: var(--texto-suave);
 		font-size: 0.66rem;
 		font-weight: 800;
+		line-height: 1.3;
 		text-transform: uppercase;
 	}
 
