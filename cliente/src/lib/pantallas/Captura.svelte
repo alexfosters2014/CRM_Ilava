@@ -2027,6 +2027,7 @@
 		gap: 0.8rem;
 		flex-wrap: wrap;
 		padding: 0;
+		margin-bottom: 0.35rem;
 		border: 0;
 		border-radius: 0;
 		background: transparent;

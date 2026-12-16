@@ -44,6 +44,24 @@ export const GET: RequestHandler = async ({ params }) => {
 			);
 		}
 	}
+	if (lote.estado === 'BORRADOR') {
+		try {
+			const adjuntosCambiaron =
+				await enviosFacturacionRepositorio.sincronizarAdjuntosBorrador(
+					lote.id,
+					loteCapturaId
+				);
+			if (adjuntosCambiaron) {
+				grupos = await enviosFacturacionRepositorio.gruposDelLote(lote.id);
+			}
+		} catch (error) {
+			console.error(
+				'[captura] no se pudieron sincronizar los adjuntos del borrador',
+				loteCapturaId,
+				error
+			);
+		}
+	}
 
 	return json({ lote, grupos });
 };
