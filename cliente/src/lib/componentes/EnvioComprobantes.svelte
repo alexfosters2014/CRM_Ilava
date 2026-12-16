@@ -24,11 +24,9 @@
 		emisionId: number;
 		/** Lote cerrado: se puede mirar todo, pero no ejecutar acciones. */
 		soloLectura?: boolean;
-		/** Vuelve al paso 1 para resolver un comprobante bloqueado. */
-		onIrAProceso?: () => void;
 	}
 
-	let { loteCapturaId, emisionId, soloLectura = false, onIrAProceso }: Props = $props();
+	let { loteCapturaId, emisionId, soloLectura = false }: Props = $props();
 
 	let detalle = $state<DetalleEnvio | null>(null);
 	let cargando = $state(true);
@@ -190,13 +188,25 @@
 		);
 	});
 
+	/**
+	 * Refresco automático para todos los usuarios: preparación, cambios de
+	 * destinatario/remitente, inicio y fin del envío se ven sin recargar.
+	 */
 	function programarPolling() {
 		if (timer) clearTimeout(timer);
 		timer = null;
-		if (detalle?.lote?.estado !== 'ENVIANDO') return;
 		timer = setTimeout(() => {
+			if (document.visibilityState === 'hidden') {
+				programarPolling();
+				return;
+			}
 			void cargar(true);
-		}, 2600);
+		}, 3000);
+	}
+
+	function alRecuperarVisibilidad() {
+		if (document.visibilityState !== 'visible') return;
+		void cargar(true);
 	}
 
 	function claveIdentidad(identidad: IdentidadEnvio): string {
@@ -219,7 +229,7 @@
 
 			if (detalle.lote?.cuentaId) {
 				remitenteKey = `${detalle.lote.cuentaId}:${detalle.lote.aliasId ?? ''}`;
-			} else if (lista?.predeterminada) {
+			} else if (!remitenteKey && lista?.predeterminada) {
 				remitenteKey = claveIdentidad(lista.predeterminada);
 			}
 
@@ -227,9 +237,9 @@
 				asunto = detalle.lote.asunto;
 				mensaje = detalle.lote.mensaje;
 			}
-			error = null;
+			if (!silencioso) error = null;
 		} catch (e) {
-			error = (e as Error).message;
+			if (!silencioso) error = (e as Error).message;
 		} finally {
 			cargando = false;
 			programarPolling();
@@ -350,6 +360,16 @@
 
 	async function enviar() {
 		if (!lote || trabajando) return;
+		const identidad = identidadSeleccionada();
+		const confirmado = await confirmar({
+			titulo: 'Confirmar envío de mails',
+			mensaje: `Se van a enviar ${contadores.pendientes} ${contadores.pendientes === 1 ? 'envío' : 'envíos'} desde ${identidad?.email ?? 'la casilla configurada'}. ¿Querés continuar?`,
+			detalle: identidad
+				? `Remitente: ${identidad.nombre} — ${identidad.email} · Las respuestas vuelven a ${identidad.cuentaEmail}`
+				: 'No hay un remitente seleccionado',
+			etiquetaConfirmar: 'Sí, enviar'
+		});
+		if (!confirmado) return;
 		trabajando = true;
 		error = null;
 		aviso = null;
@@ -503,7 +523,11 @@
 
 	onMount(() => {
 		void cargar();
+		document.addEventListener('visibilitychange', alRecuperarVisibilidad);
+		window.addEventListener('focus', alRecuperarVisibilidad);
 		return () => {
+			document.removeEventListener('visibilitychange', alRecuperarVisibilidad);
+			window.removeEventListener('focus', alRecuperarVisibilidad);
 			if (timer) clearTimeout(timer);
 		};
 	});
@@ -554,18 +578,23 @@
 
 	{#if grupos.length > 0}
 		{@const porcentaje = Math.round((contadores.enviados / grupos.length) * 100)}
-		<div class="envio-progreso">
+		<div class="barra-pantalla">
+			<div class="barra-pantalla-cab">
+				<span class="barra-pantalla-titulo">Avance de envíos por mail</span>
+				<span class="barra-pantalla-texto">
+					{contadores.enviados}/{grupos.length} enviados · {porcentaje}%
+				</span>
+			</div>
 			<div
-				class="progreso"
+				class="barra-pantalla-track"
 				role="progressbar"
-				aria-label="Avance del envío"
+				aria-label="Avance de envíos por mail"
 				aria-valuemin="0"
 				aria-valuemax={grupos.length}
 				aria-valuenow={contadores.enviados}
 			>
-				<span style={`width: ${porcentaje}%`}></span>
+				<span class:completo={porcentaje >= 100} style={`width: ${porcentaje}%`}></span>
 			</div>
-			<span class="progreso-texto">{contadores.enviados}/{grupos.length} enviados · {porcentaje}%</span>
 		</div>
 	{/if}
 	</div>
@@ -705,13 +734,7 @@
 								{/if}
 							</td>
 							<td class="acciones-fila">
-								{#if !soloLectura && (grupo.estado === 'SIN_MAIL' || grupo.estado === 'INCOMPLETO')}
-									{#if onIrAProceso}
-										<button type="button" class="btn-accion" onclick={onIrAProceso}>
-											← Ir a resolver
-										</button>
-									{/if}
-								{:else if !soloLectura &&
+								{#if !soloLectura &&
 									(grupo.estado === 'ENVIADO' ||
 										grupo.estado === 'FALLIDO' ||
 										grupo.estado === 'INCIERTO')}
@@ -838,11 +861,6 @@
 			Envío masivo vía {identidadSeleccionada()?.cuentaEmail ?? 'sin cuenta SMTP'}
 		</span>
 		<div class="pie-acciones">
-			{#if onIrAProceso}
-				<button type="button" class="btn sec" onclick={onIrAProceso}>
-					← Volver al proceso
-				</button>
-			{/if}
 			{#if !soloLectura}
 				{#if cargando}
 					<span class="cargando">Cargando…</span>
@@ -1584,38 +1602,35 @@
 		background: var(--alerta-tenue);
 		color: var(--alerta-texto);
 	}
-	.envio-progreso {
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-	}
-	.envio-progreso .progreso {
-		flex: 1;
-		height: 0.4rem;
-		border-radius: 999px;
-		background: var(--superficie-suave);
-		overflow: hidden;
-	}
-	.envio-progreso .progreso span {
-		display: block;
-		height: 100%;
-		border-radius: inherit;
-		background: var(--exito);
-		transition: width 400ms ease;
-	}
-	.envio-progreso .progreso-texto {
-		color: var(--texto-suave);
-		font-size: 0.64rem;
-		font-weight: 700;
-		white-space: nowrap;
-	}
 	.envio-asunto {
 		display: grid;
 		gap: 0.5rem;
 		padding: 0.6rem 0.75rem;
-		border: 1px solid var(--primario-borde);
+		border: 1px solid #294b8f;
 		border-radius: 0.8rem;
-		background: var(--superficie-panel);
+		background: linear-gradient(135deg, #061530 0%, #0c2553 100%);
+		color: #f1f5ff;
+		box-shadow: 0 10px 24px rgba(2, 10, 30, 0.35);
+	}
+	.envio-asunto .rotulo {
+		color: #9fc0ff;
+	}
+	.envio-asunto .asunto-linea strong {
+		color: #ffffff;
+	}
+	.envio-asunto .asunto-linea strong.sin {
+		color: #b9c9e6;
+	}
+	.envio-asunto .envio-remitente {
+		color: #b9c9e6;
+	}
+	.envio-asunto .envio-remitente select {
+		border-color: #3a5fa3;
+		background-color: #0b214b;
+		color: #f1f5ff;
+	}
+	.envio-asunto .envio-remitente .nota-remitente {
+		color: #a9bde0;
 	}
 	.envio-panel {
 		display: grid;
@@ -1679,13 +1694,14 @@
 	}
 	.tabla-wrap th {
 		font-size: 0.58rem;
-		letter-spacing: 0.07em;
+		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--texto-suave);
+		color: #f4f7ff;
 		text-align: left;
 		padding: 0.55rem 0.6rem;
-		border-bottom: 1px solid var(--borde);
-		background: var(--superficie-alta);
+		border-bottom: 1px solid #264b8f;
+		background: linear-gradient(90deg, #06152f 0%, #0c2553 100%);
+		font-weight: 850;
 	}
 	.tabla-wrap td {
 		padding: 0.55rem 0.6rem;
