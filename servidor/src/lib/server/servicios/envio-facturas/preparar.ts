@@ -7,6 +7,7 @@ import {
 import * as enviosRepo from '../../repositorios/envios-facturacion.ts';
 import {
 	agruparEnvios,
+	hashDestino,
 	normalizarDestinos,
 	type FacturaEnvio,
 	type GrupoEnvio
@@ -36,6 +37,56 @@ export interface ResultadoPreparacion {
 	sinServicio: number;
 }
 
+/**
+ * Conserva los ajustes manuales de un borrador al regenerar los grupos:
+ * destinatarios editados, asunto/mensaje por fila y exclusiones manuales.
+ */
+function aplicarAjustesExistentes(
+	grupos: GrupoEnvio[],
+	anteriores: Awaited<ReturnType<typeof enviosRepo.gruposDelLote>>
+): void {
+	const usados = new Set<number>();
+	for (const grupo of grupos) {
+		const hashNuevo = hashDestino(grupo.destinatarios);
+		let anterior = anteriores.find(
+			(item) =>
+				!usados.has(item.id) &&
+				item.servicioId === grupo.servicioId &&
+				hashDestino(item.destinatarios) === hashNuevo &&
+				(item.etiqueta ?? null) === (grupo.etiqueta ?? null)
+		);
+		if (!anterior) {
+			anterior = anteriores.find(
+				(item) =>
+					!usados.has(item.id) &&
+					item.servicioId === grupo.servicioId &&
+					(item.destinatariosOverride ||
+						item.excluidaManual ||
+						item.asunto !== null ||
+						item.mensaje !== null) &&
+					((item.etiqueta ?? null) === (grupo.etiqueta ?? null) || grupo.etiqueta === null)
+			);
+		}
+		if (!anterior) continue;
+		usados.add(anterior.id);
+
+		if (anterior.destinatariosOverride && anterior.destinatarios.length > 0) {
+			grupo.destinatariosBase = [...grupo.destinatarios];
+			grupo.destinatarios = [...anterior.destinatarios];
+			grupo.destinatariosOverride = true;
+			grupo.destinoHash = hashDestino(grupo.destinatarios);
+		}
+		if (anterior.asunto !== null) grupo.asunto = anterior.asunto;
+		if (anterior.mensaje !== null) grupo.mensaje = anterior.mensaje;
+		if (anterior.excluidaManual) {
+			grupo.excluidaManual = true;
+			grupo.incluida = false;
+			grupo.estadoInicial = 'OMITIDO';
+			grupo.motivo = null;
+		}
+	}
+}
+
 export async function prepararEnvio(datos: {
 	loteCapturaId: number;
 	asunto?: string | null;
@@ -43,6 +94,8 @@ export async function prepararEnvio(datos: {
 	cuentaId?: number | null;
 	aliasId?: number | null;
 	usuarioId: string | null;
+	/** Conserva ajustes por fila de un borrador existente (resincronización). */
+	preservarAjustes?: boolean;
 }): Promise<ResultadoPreparacion> {
 	const detalle = await capturaRepositorio.obtenerLote(datos.loteCapturaId);
 	if (!detalle) throw new enviosRepo.ErrorEnvioFacturacion('El lote de captura no existe');
@@ -135,6 +188,14 @@ export async function prepararEnvio(datos: {
 
 	const grupos = agruparEnvios(facturas, servicios).filter((grupo) => grupo.facturas.length > 0);
 
+	if (datos.preservarAjustes) {
+		const existente = await enviosRepo.obtenerLoteDeCaptura(datos.loteCapturaId);
+		if (existente?.estado === 'BORRADOR') {
+			const anteriores = await enviosRepo.gruposDelLote(existente.id);
+			aplicarAjustesExistentes(grupos, anteriores);
+		}
+	}
+
 	const lote = await enviosRepo.crearBorrador({
 		emisionId: detalle.lote.emisionId,
 		loteCapturaId: datos.loteCapturaId,
@@ -154,6 +215,43 @@ export async function prepararEnvio(datos: {
 		yaEnviados: omitidosPorDuplicado,
 		sinServicio
 	};
+}
+
+/**
+ * Si un borrador tiene filas SIN_MAIL y el servicio ya recibió mails de
+ * facturación/compartidos desde Servicios, regenera el borrador conservando
+ * los ajustes manuales. Devuelve true si actualizó los grupos.
+ */
+export async function sincronizarEnvioPendiente(datos: {
+	loteCapturaId: number;
+	usuarioId: string | null;
+}): Promise<boolean> {
+	const existente = await enviosRepo.obtenerLoteDeCaptura(datos.loteCapturaId);
+	if (!existente || existente.estado !== 'BORRADOR') return false;
+
+	const actuales = await enviosRepo.gruposDelLote(existente.id);
+	const sinMail = actuales.filter((grupo) => grupo.estado === 'SIN_MAIL');
+	if (sinMail.length === 0) return false;
+
+	const servicios = await enviosRepo.serviciosParaEnvio([
+		...new Set(sinMail.map((grupo) => grupo.servicioId))
+	]);
+	const hayMailsNuevos = sinMail.some(
+		(grupo) => (servicios.get(grupo.servicioId)?.mails.length ?? 0) > 0
+	);
+	if (!hayMailsNuevos) return false;
+
+	await prepararEnvio({
+		loteCapturaId: datos.loteCapturaId,
+		asunto: existente.asunto,
+		mensaje: existente.mensaje,
+		...(existente.cuentaId !== null
+			? { cuentaId: existente.cuentaId, aliasId: existente.aliasId }
+			: {}),
+		usuarioId: datos.usuarioId,
+		preservarAjustes: true
+	});
+	return true;
 }
 
 /** Normaliza y valida destinatarios editados desde la pantalla. */

@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
+	import ModalArchivosEnvio from '#lib/componentes/ModalArchivosEnvio.svelte';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import {
 		actualizarEnvio,
+		contarDocumentos,
 		enviarLoteEnvio,
 		guardarMensajeLote,
 		guardarRemitenteLote,
@@ -13,6 +15,7 @@
 		prepararEnvio,
 		reintentarEnvio,
 		reintentarFallidosLote,
+		type ConteoDocumentos,
 		type DetalleEnvio,
 		type EnvioVista,
 		type EstadoEnvioFactura,
@@ -52,6 +55,14 @@
 
 	let identidades = $state<IdentidadEnvio[]>([]);
 	let remitenteKey = $state('');
+
+	let archivosEnvio = $state<{
+		contacto: string;
+		facturas: { facturaId: number; referencia: string | null }[];
+		periodo: string | null;
+	} | null>(null);
+	let conteosDocumentos = $state<Record<number, ConteoDocumentos>>({});
+	let firmaConteos = '';
 
 	let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -213,6 +224,76 @@
 		return `${identidad.cuentaId}:${identidad.aliasId ?? ''}`;
 	}
 
+	function facturasDeGrupo(grupo: EnvioVista) {
+		const vistas = new Map<number, { facturaId: number; referencia: string | null }>();
+		for (const comprobante of grupo.comprobantes) {
+			if (comprobante.facturaId === null) continue;
+			vistas.set(comprobante.facturaId, {
+				facturaId: comprobante.facturaId,
+				referencia:
+					comprobante.serie && comprobante.numero
+						? `${comprobante.serie}-${comprobante.numero}`
+						: null
+			});
+		}
+		return [...vistas.values()];
+	}
+
+	function conteoArchivosGrupo(grupo: EnvioVista): number {
+		const facturas = facturasDeGrupo(grupo);
+		if (facturas.length === 0) return grupo.adjuntos.length;
+		return facturas.reduce(
+			(total, factura) => total + (conteosDocumentos[factura.facturaId]?.total ?? 0),
+			0
+		);
+	}
+
+	function abrirArchivos(grupo: EnvioVista) {
+		const facturas = facturasDeGrupo(grupo);
+		if (facturas.length === 0) return;
+		archivosEnvio = {
+			contacto: grupo.servicio,
+			facturas,
+			periodo: grupo.periodo
+		};
+	}
+
+	function refrescarArchivosEnvio() {
+		firmaConteos = '';
+		void cargar(true);
+	}
+
+	async function actualizarConteosDocumentos(lista: EnvioVista[]) {
+		const ids = [
+			...new Set(
+				lista.flatMap((grupo) =>
+					grupo.comprobantes
+						.map((comprobante) => comprobante.facturaId)
+						.filter((id): id is number => id !== null)
+				)
+			)
+		];
+		if (ids.length === 0) {
+			conteosDocumentos = {};
+			firmaConteos = '';
+			return;
+		}
+		const firma = `${ids.join(',')}|${lista
+			.map((grupo) => `${grupo.id}:${grupo.adjuntos.map((adjunto) => adjunto.id).join('.')}`)
+			.join(';')}`;
+		if (firma === firmaConteos) return;
+		firmaConteos = firma;
+		try {
+			conteosDocumentos = await contarDocumentos({
+				modulo: 'FACTURACION',
+				entidadTipo: 'FACTURA',
+				ids
+			});
+		} catch {
+			// El contador no debe romper la pantalla de envío.
+		}
+	}
+
 	function identidadSeleccionada(): IdentidadEnvio | undefined {
 		return identidades.find((identidad) => claveIdentidad(identidad) === remitenteKey);
 	}
@@ -225,6 +306,7 @@
 				obtenerIdentidadesEnvio().catch(() => null)
 			]);
 			detalle = nuevoDetalle;
+			await actualizarConteosDocumentos(nuevoDetalle.grupos);
 			if (lista) identidades = lista.identidades;
 
 			if (detalle.lote?.cuentaId) {
@@ -646,12 +728,17 @@
 						<th>Destinatario</th>
 						<th>Comprobante / PDF</th>
 						<th>Estado del envío</th>
+						<th class="centro">Archivos</th>
 						<th>Acción</th>
 					</tr>
 				</thead>
 				<tbody>
-					{#each grupos as grupo (grupo.id)}
-						<tr class:omitida={grupo.estado === 'OMITIDO'} class:enviada={grupo.estado === 'ENVIADO'}>
+					{#each grupos as grupo, indice (grupo.id)}
+						<tr
+							class:omitida={grupo.estado === 'OMITIDO'}
+							class:enviada={grupo.estado === 'ENVIADO'}
+							class:par={indice % 2 === 1}
+						>
 							<td class="centro">
 								<input
 									type="checkbox"
@@ -733,6 +820,19 @@
 									<div class="detalle-error">{grupo.error}</div>
 								{/if}
 							</td>
+							<td class="centro archivos-celda">
+								<button
+									type="button"
+									class="btn-archivos"
+									disabled={facturasDeGrupo(grupo).length === 0}
+									title={`Archivos de ${grupo.servicio}: ${conteoArchivosGrupo(grupo)} cargado(s). Abrir para adjuntar más, ver o marcar archivos para el correo.`}
+									aria-label={`Archivos de ${grupo.servicio}`}
+									onclick={() => abrirArchivos(grupo)}
+								>
+									{@html iconos.clip}
+									<b>{conteoArchivosGrupo(grupo)}</b>
+								</button>
+							</td>
 							<td class="acciones-fila">
 								{#if !soloLectura &&
 									(grupo.estado === 'ENVIADO' ||
@@ -759,7 +859,7 @@
 
 						{#if abierto === grupo.id}
 							<tr class="detalle">
-								<td colspan="6">
+								<td colspan="7">
 									<div class="mail">
 										{#if editando === grupo.id}
 											<div class="mail-cab">
@@ -965,6 +1065,17 @@
 		</div>
 	{/if}
 </section>
+
+{#if archivosEnvio}
+	<ModalArchivosEnvio
+		contacto={archivosEnvio.contacto}
+		facturas={archivosEnvio.facturas}
+		periodo={archivosEnvio.periodo}
+		soloLectura={soloLectura || bloqueado}
+		onCerrar={() => (archivosEnvio = null)}
+		onCambio={refrescarArchivosEnvio}
+	/>
+{/if}
 
 {#if modalGlobal}
 	<ModalPanel
@@ -1181,7 +1292,7 @@
 	}
 	table {
 		width: 100%;
-		min-width: 900px;
+		min-width: 1080px;
 		border-collapse: collapse;
 		table-layout: fixed;
 		font-size: 0.78rem;
@@ -1200,22 +1311,22 @@
 		width: 2rem;
 	}
 	th:nth-child(2) {
-		width: 12rem;
-	}
-	th:nth-child(3) {
-		width: 6rem;
-	}
-	th:nth-child(4) {
-		width: 15rem;
-	}
-	th:nth-child(5) {
 		width: 13rem;
 	}
-	th:nth-child(6) {
+	th:nth-child(3) {
 		width: 11rem;
 	}
+	th:nth-child(4) {
+		width: 17rem;
+	}
+	th:nth-child(5) {
+		width: 12rem;
+	}
+	th:nth-child(6) {
+		width: 5.5rem;
+	}
 	th:nth-child(7) {
-		width: 8rem;
+		width: 7.5rem;
 	}
 	td {
 		padding: 0.4rem 0.5rem;
@@ -1225,8 +1336,8 @@
 	tr.omitida td {
 		opacity: 0.55;
 	}
-	tr.enviada td {
-		background: var(--exito-tenue);
+	tr.enviada {
+		box-shadow: inset 3px 0 0 var(--exito);
 	}
 	.centro {
 		text-align: center;
@@ -1635,10 +1746,10 @@
 	.envio-panel {
 		display: grid;
 		gap: 0.6rem;
-		padding: 1rem 1.2rem 0.9rem;
-		border: 1px solid var(--primario-borde);
-		border-radius: 0.8rem;
-		background: var(--superficie-panel);
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
 	}
 	.envio-tabla-panel {
 		border: 1px solid var(--primario-borde);
@@ -1709,9 +1820,49 @@
 		vertical-align: middle;
 		font-size: 0.72rem;
 	}
+	.tabla-wrap tbody tr {
+		background: var(--fila-impar-fondo, var(--superficie));
+		color: var(--fila-impar-texto, var(--texto));
+	}
+	.tabla-wrap tbody tr.par {
+		background: var(--fila-par-fondo, var(--superficie-suave));
+		color: var(--fila-par-texto, var(--texto));
+	}
+	.tabla-wrap tbody tr:not(.detalle):hover {
+		background-image: linear-gradient(
+			var(--fila-hover-fondo, rgba(139, 92, 246, 0.09)),
+			var(--fila-hover-fondo, rgba(139, 92, 246, 0.09))
+		);
+	}
 	.tabla-wrap th.centro,
 	.tabla-wrap td.centro {
 		text-align: center;
+	}
+	.btn-archivos {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.28rem;
+		min-height: 1.95rem;
+		padding: 0.25rem 0.5rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.45rem;
+		background: var(--superficie-alta);
+		color: var(--texto-suave);
+		font: inherit;
+		font-size: 0.62rem;
+		font-weight: 750;
+		cursor: pointer;
+	}
+	.btn-archivos:hover:not(:disabled) {
+		border-color: var(--primario-borde);
+		color: var(--primario-texto);
+	}
+	.btn-archivos:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.btn-archivos :global(svg) {
+		font-size: 0.8rem;
 	}
 	.cliente-meta {
 		display: block;

@@ -343,7 +343,11 @@ export async function reemplazarGrupos(loteId: number, grupos: GrupoEnvio[]): Pr
 					destinoHash: grupo.destinoHash,
 					etiqueta: grupo.etiqueta,
 					destinatarios: grupo.destinatarios,
-					destinatariosBase: grupo.destinatarios,
+					destinatariosBase: grupo.destinatariosBase ?? grupo.destinatarios,
+					destinatariosOverride: grupo.destinatariosOverride ?? false,
+					asunto: grupo.asunto ?? null,
+					mensaje: grupo.mensaje ?? null,
+					excluidaManual: grupo.excluidaManual ?? false,
 					estado: grupo.estadoInicial,
 					error: grupo.motivo
 				})
@@ -523,6 +527,146 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 		comprobantes: porEnvio.get(fila.id) ?? [],
 		adjuntos: adjuntosPorEnvio.get(fila.id) ?? []
 	}));
+}
+
+/**
+ * Refresca la foto de adjuntos de un borrador desde los documentos actuales
+ * de las facturas del lote. No toca grupos ni ajustes manuales: solo alinea
+ * `envios_facturacion_adjuntos` para que los archivos nuevos o desmarcados se
+ * vean y viajen al enviar. Devuelve true si hubo cambios.
+ */
+export async function sincronizarAdjuntosBorrador(
+	loteEnvioId: number,
+	loteCapturaId: number
+): Promise<boolean> {
+	const [lote] = await db
+		.select({ estado: lotesEnvioFacturacion.estado })
+		.from(lotesEnvioFacturacion)
+		.where(eq(lotesEnvioFacturacion.id, loteEnvioId))
+		.limit(1);
+	if (!lote || lote.estado !== 'BORRADOR') return false;
+
+	const envios = await db
+		.select({ id: enviosFacturacion.id })
+		.from(enviosFacturacion)
+		.where(eq(enviosFacturacion.loteEnvioId, loteEnvioId));
+	if (envios.length === 0) return false;
+	const envioIds = envios.map((envio) => envio.id);
+
+	const [comprobantes, actuales, docsPorFactura, filasLote] = await Promise.all([
+		db
+			.select({
+				id: enviosFacturacionComprobantes.id,
+				envioId: enviosFacturacionComprobantes.envioId,
+				facturaId: enviosFacturacionComprobantes.facturaId,
+				serie: enviosFacturacionComprobantes.serie,
+				numero: enviosFacturacionComprobantes.numero,
+				documentoId: enviosFacturacionComprobantes.documentoId
+			})
+			.from(enviosFacturacionComprobantes)
+			.where(inArray(enviosFacturacionComprobantes.envioId, envioIds)),
+		db
+			.select({
+				id: enviosFacturacionAdjuntos.id,
+				envioId: enviosFacturacionAdjuntos.envioId,
+				documentoId: enviosFacturacionAdjuntos.documentoId,
+				nombre: enviosFacturacionAdjuntos.nombre,
+				mime: enviosFacturacionAdjuntos.mime,
+				bytes: enviosFacturacionAdjuntos.bytes
+			})
+			.from(enviosFacturacionAdjuntos)
+			.where(inArray(enviosFacturacionAdjuntos.envioId, envioIds))
+			.orderBy(asc(enviosFacturacionAdjuntos.id)),
+		documentosParaEnvio(loteCapturaId),
+		db
+			.select({
+				facturaId: loteCapturaFilas.facturaId,
+				facturaAnuladaId: loteCapturaFilas.facturaAnuladaId,
+				serie: loteCapturaFilas.serie,
+				numero: loteCapturaFilas.numero
+			})
+			.from(loteCapturaFilas)
+			.where(eq(loteCapturaFilas.loteId, loteCapturaId))
+	]);
+
+	const filaPorClave = new Map<string, (typeof filasLote)[number]>();
+	for (const fila of filasLote) {
+		if (fila.serie && fila.numero) filaPorClave.set(`${fila.serie}-${fila.numero}`, fila);
+	}
+
+	const esperadosPorEnvio = new Map<
+		number,
+		{ documentoId: number; nombre: string; mime: string; bytes: number }[]
+	>();
+	for (const envio of envios) {
+		const porDocumento = new Map<
+			number,
+			{ documentoId: number; nombre: string; mime: string; bytes: number }
+		>();
+		for (const comprobante of comprobantes.filter((item) => item.envioId === envio.id)) {
+			const fila =
+				comprobante.serie && comprobante.numero
+					? filaPorClave.get(`${comprobante.serie}-${comprobante.numero}`)
+					: undefined;
+			const destinoId =
+				comprobante.facturaId ?? fila?.facturaAnuladaId ?? fila?.facturaId ?? null;
+			if (destinoId === null) continue;
+			for (const documento of docsPorFactura.get(destinoId) ?? []) {
+				if (documento.enviarPorCorreo || documento.documentoId === comprobante.documentoId) {
+					porDocumento.set(documento.documentoId, {
+						documentoId: documento.documentoId,
+						nombre: documento.nombre,
+						mime: documento.mime,
+						bytes: documento.bytes
+					});
+				}
+			}
+		}
+		esperadosPorEnvio.set(
+			envio.id,
+			[...porDocumento.values()].sort((a, b) => a.documentoId - b.documentoId)
+		);
+	}
+
+	const actualesPorEnvio = new Map<number, typeof actuales>();
+	for (const actual of actuales) {
+		const lista = actualesPorEnvio.get(actual.envioId) ?? [];
+		lista.push(actual);
+		actualesPorEnvio.set(actual.envioId, lista);
+	}
+
+	const cambios: number[] = [];
+	for (const envio of envios) {
+		const actualesEnvio = [...(actualesPorEnvio.get(envio.id) ?? [])].sort(
+			(a, b) => (a.documentoId ?? 0) - (b.documentoId ?? 0)
+		);
+		const esperados = esperadosPorEnvio.get(envio.id) ?? [];
+		const firmaActual = JSON.stringify(
+			actualesEnvio.map((item) => [item.documentoId, item.nombre, item.mime, item.bytes])
+		);
+		const firmaEsperada = JSON.stringify(
+			esperados.map((item) => [item.documentoId, item.nombre, item.mime, item.bytes])
+		);
+		if (firmaActual !== firmaEsperada) cambios.push(envio.id);
+	}
+	if (cambios.length === 0) return false;
+
+	await db.transaction(async (tx) => {
+		await tx
+			.delete(enviosFacturacionAdjuntos)
+			.where(inArray(enviosFacturacionAdjuntos.envioId, cambios));
+		const nuevos = cambios.flatMap((envioId) =>
+			(esperadosPorEnvio.get(envioId) ?? []).map((doc) => ({
+				envioId,
+				documentoId: doc.documentoId,
+				nombre: doc.nombre,
+				mime: doc.mime,
+				bytes: doc.bytes
+			}))
+		);
+		if (nuevos.length > 0) await tx.insert(enviosFacturacionAdjuntos).values(nuevos);
+	});
+	return true;
 }
 
 // ---------- Edición del borrador ----------

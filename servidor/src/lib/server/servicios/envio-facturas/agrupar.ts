@@ -67,6 +67,12 @@ export interface GrupoEnvio {
 	incluida: boolean;
 	estadoInicial: EstadoInicialEnvio;
 	motivo: string | null;
+	/** Ajustes manuales a conservar cuando se regenera el borrador. */
+	destinatariosBase?: string[];
+	destinatariosOverride?: boolean;
+	asunto?: string | null;
+	mensaje?: string | null;
+	excluidaManual?: boolean;
 }
 
 /** Separa `mail1; mail2`, normaliza y deduplica. */

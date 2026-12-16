@@ -1116,7 +1116,7 @@
 								: 'Proceso de comprobantes'}
 							onclick={() => irAPaso(fila.emisionId, 'proceso')}
 						>
-							Proceso de comprobantes
+							1. Proceso de comprobantes
 						</button>
 						<button
 							type="button"
@@ -1130,7 +1130,7 @@
 								: 'Envío por mail'}
 							onclick={() => irAPaso(fila.emisionId, 'envio')}
 						>
-							Envío por mail
+							2. Envío por mail
 						</button>
 					</div>
 
@@ -2026,10 +2026,11 @@
 		justify-content: space-between;
 		gap: 0.8rem;
 		flex-wrap: wrap;
-		padding: 0.6rem 1.2rem;
-		border: 1px solid var(--primario-borde);
-		border-radius: 0.8rem;
-		background: var(--superficie-panel);
+		padding: 0;
+		margin-bottom: 0.35rem;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
 	}
 	.pasos-segmentado {
 		display: inline-flex;
