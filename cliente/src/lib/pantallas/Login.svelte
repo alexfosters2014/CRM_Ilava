@@ -257,6 +257,21 @@
 							/>
 						</div>
 
+						<label class="guardar-sesion">
+							<input
+								type="checkbox"
+								bind:checked={recordarSesion}
+								disabled={cargando}
+							/>
+							<span>
+								<strong>Guardar sesión</strong>
+								<small>
+									Si no lo marcás, la sesión no se guarda y te pedimos correo y código
+									nuevamente al volver a entrar.
+								</small>
+							</span>
+						</label>
+
 						{#if error}<p class="error">{error}</p>{/if}
 
 						<!-- Siempre habilitado: la validación se hace al enviar. -->
