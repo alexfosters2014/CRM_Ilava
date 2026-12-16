@@ -37,6 +37,7 @@
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
 	import ModalEnviadosFacturar from '#lib/componentes/ModalEnviadosFacturar.svelte';
+	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
 	import type {
 		CambiosLineaDocumento,
 		CampoDocumento,
@@ -117,6 +118,8 @@
 	let modalPendiente = $state<FacturaListado | null>(null);
 	let motivo = $state('');
 	let nuevaVariable = $state('');
+	let modalNuevaVariable = $state(false);
+	let errorVariable = $state<string | null>(null);
 	let errorEnvio = $state<string | null>(null);
 
 	onMount(() => {
@@ -776,25 +779,37 @@
 		window.addEventListener('pointerup', soltar);
 	}
 
+	function abrirModalNuevaVariable() {
+		nuevaVariable = '';
+		errorVariable = null;
+		modalNuevaVariable = true;
+	}
+
+	function cerrarModalNuevaVariable() {
+		modalNuevaVariable = false;
+		nuevaVariable = '';
+		errorVariable = null;
+	}
+
 	function agregarVariable() {
 		const nombre = nuevaVariable.trim();
-		error = null;
+		errorVariable = null;
 
 		if (!nombre) {
-			error = 'Escribí el nombre de la variable';
+			errorVariable = 'Escribí el nombre de la variable';
 			return;
 		}
 		if (!/^[\w-]+$/.test(nombre)) {
-			error = 'El nombre solo admite letras, números, guion y guion bajo';
+			errorVariable = 'El nombre solo admite letras, números, guion y guion bajo';
 			return;
 		}
 		if (variables.some((variable) => claveVariable(variable.nombre) === claveVariable(nombre))) {
-			error = 'Esa variable ya existe';
+			errorVariable = 'Esa variable ya existe';
 			return;
 		}
 
 		variables = [...variables, { id: 0, nombre, valor: '' }];
-		nuevaVariable = '';
+		cerrarModalNuevaVariable();
 	}
 
 	function borrarVariable(nombre: string) {
@@ -2013,15 +2028,13 @@
 
 			<div class="panel-seccion">
 				<span class="panel-seccion-titulo">Variables</span>
-				<p class="panel-ayuda">
-					En los textos se escriben como <code>{'{{nombre}}'}</code> y no distinguen mayúsculas.
-					Guardá los valores y se reutilizan en los próximos envíos.
-				</p>
-
-				<div class="fila-variable">
-					<input bind:value={nuevaVariable} placeholder="nueva-variable" aria-label="Nombre de la variable" />
-					<button type="button" class="btn-primario" onclick={agregarVariable}>Agregar</button>
-				</div>
+				<button
+					type="button"
+					class="btn-primario btn-agregar-variable"
+					onclick={abrirModalNuevaVariable}
+				>
+					Agregar nuevo
+				</button>
 
 				<ul class="lista-variables">
 					{#each variablesPanel as variable (variable.nombre)}
@@ -2072,6 +2085,46 @@
 			</button>
 		</footer>
 	</aside>
+{/if}
+
+<!-- Modal para crear una variable nueva. -->
+{#if modalNuevaVariable}
+	<ModalPanel
+		titulo="Agregar nueva variable"
+		etiqueta="VARIABLES"
+		compacto
+		onCerrar={cerrarModalNuevaVariable}
+	>
+		{#snippet acciones()}
+			<button type="button" class="btn-secundario" onclick={cerrarModalNuevaVariable}>
+				Cancelar
+			</button>
+			<button type="button" class="btn-primario" onclick={agregarVariable}>Agregar</button>
+		{/snippet}
+		<div class="modal-variable">
+			{#if errorVariable}
+				<p class="panel-aviso aviso-error" role="alert">{errorVariable}</p>
+			{/if}
+			<p class="panel-ayuda">
+				En los textos se escriben como <code>{'{{nombre}}'}</code> y no distinguen mayúsculas.
+				Guardá los valores y se reutilizan en los próximos envíos.
+			</p>
+			<label class="panel-campo">
+				<span>Nombre de la variable</span>
+				<input
+					bind:value={nuevaVariable}
+					placeholder="nueva-variable"
+					aria-label="Nombre de la variable"
+					onkeydown={(evento) => {
+						if (evento.key === 'Enter') {
+							evento.preventDefault();
+							agregarVariable();
+						}
+					}}
+				/>
+			</label>
+		</div>
+	</ModalPanel>
 {/if}
 
 <style>
@@ -2213,8 +2266,9 @@
 	.btn-secundario { border: 1px solid var(--borde); border-radius: .7rem; padding: .62rem 1rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
 	.btn-peligro { border: 1px solid var(--peligro-borde); border-radius: .7rem; padding: .62rem 1rem; background: var(--peligro-tenue); color: var(--peligro-texto); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
 	.btn-primario:disabled, .btn-secundario:disabled, .btn-peligro:disabled { opacity: .55; cursor: progress; }
-	.fila-variable { display: flex; gap: .5rem; }
-	.fila-variable input { flex: 1; padding: .55rem .65rem; border: 1px solid var(--borde); border-radius: .6rem; background: var(--superficie-alta); font: inherit; font-size: .74rem; }
+	.btn-agregar-variable { width: 100%; }
+	.modal-variable { display: grid; gap: .7rem; }
+	.modal-variable code { padding: .05rem .25rem; border-radius: .3rem; background: var(--superficie-alta); color: var(--texto); font-size: .68rem; }
 	.lista-variables { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; }
 	.lista-variables li { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .55rem; font-size: .72rem; }
 	.nombre-variable { min-width: 7rem; font-weight: 700; }
