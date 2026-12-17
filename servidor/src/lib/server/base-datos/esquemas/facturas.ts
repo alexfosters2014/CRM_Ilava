@@ -149,6 +149,8 @@ export const facturaLineas = pgTable(
 		importeUnitario: numeric('importe_unitario', { precision: 14, scale: 2 }).notNull().default('0'),
 		detalle: text('detalle'),
 		comentario: text('comentario'),
+		/** Nota interna operativa de la línea; no se imprime ni se envía. */
+		novedad: text('novedad'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [index('factura_lineas_factura_idx').on(t.facturaId)]

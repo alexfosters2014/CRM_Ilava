@@ -62,7 +62,8 @@ export const crearLineaFacturaSchema = z.object({
 	cantidad: z.number().finite().min(0).default(1),
 	importeUnitario: z.number().finite().min(0).default(0),
 	detalle: z.string().nullish(),
-	comentario: z.string().nullish()
+	comentario: z.string().nullish(),
+	novedad: z.string().max(1000).nullish()
 });
 
 /** Body de PATCH /api/facturas/[id]/lineas/[lineaId]. */
@@ -72,7 +73,8 @@ export const actualizarLineaSchema = z
 		cantidad: z.number().finite().min(0).optional(),
 		importeUnitario: z.number().finite().min(0).optional(),
 		detalle: z.string().nullish(),
-		comentario: z.string().nullish()
+		comentario: z.string().nullish(),
+		novedad: z.string().max(1000).nullish()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

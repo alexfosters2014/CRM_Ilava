@@ -49,6 +49,7 @@ export interface LineaFacturaListado {
 	importeUnitario: string;
 	detalle: string | null;
 	comentario: string | null;
+	novedad: string | null;
 }
 
 export interface FacturaListado {
@@ -169,7 +170,8 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 			cantidad: linea.cantidad,
 			importeUnitario: linea.importeUnitario,
 			detalle: linea.detalle,
-			comentario: linea.comentario
+			comentario: linea.comentario,
+			novedad: linea.novedad
 		});
 		lineasPorFactura.set(linea.facturaId, lista);
 	}
@@ -287,7 +289,8 @@ export async function crearDesdePlantillas(
 				cantidad: plantillasLineas.cantidad,
 				importeUnitario: plantillasLineas.importeUnitario,
 				detalle: plantillasLineas.detalle,
-				comentario: plantillasLineas.comentario
+				comentario: plantillasLineas.comentario,
+				novedad: plantillasLineas.novedad
 			})
 			.from(plantillasLineas)
 			.innerJoin(articulos, eq(plantillasLineas.articuloId, articulos.id))
@@ -356,7 +359,8 @@ export async function crearDesdePlantillas(
 						cantidad: linea.cantidad,
 						importeUnitario: linea.importeUnitario,
 						detalle: linea.detalle,
-						comentario: linea.comentario
+						comentario: linea.comentario,
+						novedad: linea.novedad
 					}))
 				);
 			}
@@ -442,6 +446,7 @@ export async function actualizarLinea(
 		importeUnitario?: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaFacturaListado | undefined> {
 	const cambiosDb: Partial<typeof facturaLineas.$inferInsert> = {};
@@ -465,6 +470,7 @@ export async function actualizarLinea(
 	if (cambios.importeUnitario !== undefined) cambiosDb.importeUnitario = String(cambios.importeUnitario);
 	if (cambios.detalle !== undefined) cambiosDb.detalle = cambios.detalle;
 	if (cambios.comentario !== undefined) cambiosDb.comentario = cambios.comentario;
+	if (cambios.novedad !== undefined) cambiosDb.novedad = cambios.novedad;
 
 	if (Object.keys(cambiosDb).length === 0) return undefined;
 
@@ -489,7 +495,8 @@ export async function actualizarLinea(
 		cantidad: actualizada.cantidad,
 		importeUnitario: actualizada.importeUnitario,
 		detalle: actualizada.detalle,
-		comentario: actualizada.comentario
+		comentario: actualizada.comentario,
+		novedad: actualizada.novedad
 	};
 }
 
@@ -522,6 +529,7 @@ export async function agregarLinea(
 		importeUnitario: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaFacturaListado> {
 	await facturaEditable(facturaId);
@@ -538,7 +546,8 @@ export async function agregarLinea(
 			cantidad: String(datos.cantidad),
 			importeUnitario: String(datos.importeUnitario),
 			detalle: datos.detalle ?? null,
-			comentario: datos.comentario ?? null
+			comentario: datos.comentario ?? null,
+			novedad: datos.novedad ?? null
 		})
 		.returning();
 
@@ -552,7 +561,8 @@ export async function agregarLinea(
 		cantidad: creada.cantidad,
 		importeUnitario: creada.importeUnitario,
 		detalle: creada.detalle,
-		comentario: creada.comentario
+		comentario: creada.comentario,
+		novedad: creada.novedad
 	};
 }
 

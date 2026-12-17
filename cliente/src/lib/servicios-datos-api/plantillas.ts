@@ -16,6 +16,7 @@ export interface LineaPlantilla {
 	cantidad: string;
 	importeUnitario: string;
 	comentario: string | null;
+	novedad: string | null;
 }
 
 export interface PlantillaListado {
@@ -184,6 +185,7 @@ export async function actualizarLineaPlantilla(
 		importeUnitario?: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaPlantilla> {
 	const res = await fetch(`/api/plantillas/${plantillaId}/lineas/${lineaId}`, {
@@ -206,6 +208,7 @@ export async function agregarLineaPlantilla(
 		importeUnitario: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaPlantilla> {
 	const res = await fetch(`/api/plantillas/${plantillaId}/lineas`, {

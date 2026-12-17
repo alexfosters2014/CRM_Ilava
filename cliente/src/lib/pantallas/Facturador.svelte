@@ -37,6 +37,7 @@
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
+	import BotonNovedad from '#lib/componentes/BotonNovedad.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
 	import ModalEnviadosFacturar from '#lib/componentes/ModalEnviadosFacturar.svelte';
@@ -70,6 +71,7 @@
 	let busqueda = $state('');
 	let filtroEstado = $state<'todos' | EstadoFactura>('todos');
 	let filtroAdjuntos = $state<'todos' | 'obligatorios' | 'con_archivos'>('todos');
+	let filtroNovedades = $state(false);
 	let gruposCerrados = $state<number[]>([]);
 	let seleccionadas = $state<number[]>([]);
 
@@ -227,7 +229,13 @@
 		return texto.includes(busqueda.trim().toLowerCase());
 	}
 
-	let visibles = $derived(facturas.filter(pasaEstado).filter(pasaAdjuntos).filter(pasaBusqueda));
+	function pasaNovedades(factura: FacturaListado): boolean {
+		return !filtroNovedades || factura.lineas.some((linea) => Boolean(linea.novedad?.trim()));
+	}
+
+	let visibles = $derived(
+		facturas.filter(pasaEstado).filter(pasaAdjuntos).filter(pasaBusqueda).filter(pasaNovedades)
+	);
 
 	/** Conteos por estado: aplican el filtro de adjuntos y la búsqueda, no el estado. */
 	let conteosEstado = $derived.by(() => {
@@ -500,6 +508,20 @@
 
 	function aplicarCambioFactura(id: number, cambios: Partial<FacturaListado>) {
 		facturas = facturas.map((factura) => (factura.id === id ? { ...factura, ...cambios } : factura));
+	}
+
+	async function guardarNovedadLinea(facturaId: number, lineaId: number, novedad: string | null) {
+		const resultado = await actualizarLineaFactura(facturaId, lineaId, { novedad });
+		facturas = facturas.map((factura) =>
+			factura.id === facturaId
+				? {
+						...factura,
+						lineas: factura.lineas.map((linea) =>
+							linea.id === lineaId ? { ...linea, novedad: resultado.novedad ?? null } : linea
+						)
+					}
+				: factura
+		);
 	}
 
 	/** Recarga sin desmontar la tabla y devuelve el scroll a donde estaba. */
@@ -1317,6 +1339,11 @@
 				<option value="con_archivos">Con 1+ archivos ({conteosAdjuntos.conArchivos})</option>
 			</select>
 		</label>
+		<label class="switch-novedades">
+			<input type="checkbox" bind:checked={filtroNovedades} />
+			<span class="pista"></span>
+			<span>Ver solo novedades</span>
+		</label>
 		{#if vista === 'facturador'}
 			<button
 				type="button"
@@ -1373,6 +1400,7 @@
 			<span>Importe unitario</span>
 			<span>Fecha</span>
 			<span>Estado</span>
+			<span>Novedades</span>
 			<span>Archivos</span>
 			<span aria-hidden="true"></span>
 		</div>
@@ -1761,6 +1789,23 @@
 								{#if factura.estado === 'PENDIENTE' && factura.motivoPendiente}
 									<span class="meta" title={factura.motivoPendiente}>{factura.motivoPendiente}</span>
 								{/if}
+							</span>
+
+							<span class="celda novedades-fila">
+								<div class="col-lineas">
+									{#each factura.lineas as linea (linea.id)}
+										<span class="novedad-slot">
+											<BotonNovedad
+												novedad={linea.novedad}
+												referencia={`${linea.codigo} · ${linea.detalle ?? linea.descripcion}`}
+												soloLectura={vista !== 'facturador'}
+												onGuardar={(texto) =>
+													guardarNovedadLinea(factura.id, linea.id, texto)}
+											/>
+										</span>
+									{/each}
+									{#if factura.lineas.length === 0}<span class="sub">—</span>{/if}
+								</div>
 							</span>
 
 							<span class="celda archivos-fila">
@@ -2186,8 +2231,8 @@
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 4.8rem 3.7rem; align-items: center; }
-	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 4.8rem 3.7rem; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 3.6rem 4.8rem 3.7rem; align-items: center; }
+	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 3.6rem 4.8rem 3.7rem; }
 	.celda.orden { display: flex; align-items: center; gap: .1rem; }
 	.entrada-orden { width: 2rem; padding: .18rem .2rem; border: 1px solid var(--borde-suave); border-radius: .35rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .68rem; text-align: center; }
 	.entrada-orden::placeholder { color: var(--texto-tenue); }
@@ -2268,6 +2313,15 @@
 	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
 	.acciones-fila { position: relative; display: flex; justify-content: center; }
+	.novedades-fila { display: flex; justify-content: center; }
+	.novedad-slot { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(0.72rem * 1.25 + 4px); }
+	.switch-novedades { display: inline-flex; align-items: center; gap: .38rem; color: var(--texto-suave); font-size: .66rem; font-weight: 700; cursor: pointer; user-select: none; white-space: nowrap; }
+	.switch-novedades input { position: absolute; opacity: 0; pointer-events: none; }
+	.switch-novedades .pista { position: relative; width: 1.8rem; height: 1rem; border-radius: 999px; background: var(--borde); transition: background 160ms ease; flex: 0 0 auto; }
+	.switch-novedades .pista::after { content: ''; position: absolute; top: .14rem; left: .14rem; width: .72rem; height: .72rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform 160ms ease; }
+	.switch-novedades input:checked + .pista { background: #d97706; }
+	.switch-novedades input:checked + .pista::after { transform: translateX(.8rem); }
+	.switch-novedades input:focus-visible + .pista { outline: 2px solid var(--foco); outline-offset: 2px; }
 	.archivos-fila { display: flex; justify-content: center; }
 	.btn-archivos { display: inline-flex; align-items: center; gap: .28rem; min-height: 1.95rem; padding: .28rem .5rem; border: 1px solid var(--borde); border-radius: .55rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 800; cursor: pointer; }
 	.btn-archivos:hover { border-color: var(--primario-borde); color: var(--primario-texto); }
@@ -2362,5 +2416,5 @@
 	.lista-variables-lote { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; }
 	.lista-variables-lote li { display: flex; justify-content: space-between; gap: .6rem; padding: .35rem .5rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .5rem; font-size: .7rem; }
 
-	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 80rem; } }
+	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 86rem; } }
 </style>

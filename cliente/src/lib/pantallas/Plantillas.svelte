@@ -30,6 +30,7 @@
 	import Facturador from './Facturador.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
+	import BotonNovedad from '#lib/componentes/BotonNovedad.svelte';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
@@ -50,6 +51,7 @@
 	let pestaña = $state<Pestaña>('plantillas');
 	let busqueda = $state('');
 	let filtroGrupo = $state('todos');
+	let filtroNovedades = $state(false);
 	let gruposCerrados = $state<number[]>([]);
 	let seleccionadas = $state<number[]>([]);
 
@@ -588,6 +590,12 @@
 			.map((grupo) => ({
 				...grupo,
 				plantillas: grupo.plantillas.filter((plantilla) => {
+					if (
+						filtroNovedades &&
+						!plantilla.lineas.some((linea) => Boolean(linea.novedad?.trim()))
+					) {
+						return false;
+					}
 					const texto = `${plantilla.contactoFacturacion} ${plantilla.comentarioGeneral ?? ''} ${plantilla.agrupador} ${plantilla.idCompra ?? ''} ${plantilla.detalleAuxiliar ?? ''} ${plantilla.informacionAdicional ?? ''} ${plantilla.lineas
 						.map((linea) => `${linea.codigo} ${linea.articulo} ${linea.detalle ?? ''}`)
 						.join(' ')}`.toLowerCase();
@@ -636,6 +644,11 @@
 
 	function mostrarPendiente(accion: string) {
 		notificar(`${accion}: funcionalidad prevista para la siguiente iteración.`, 'info');
+	}
+
+	async function guardarNovedadLinea(plantillaId: number, lineaId: number, novedad: string | null) {
+		const resultado = await actualizarLineaPlantilla(plantillaId, lineaId, { novedad });
+		aplicarCambioLinea(plantillaId, lineaId, { novedad: resultado.novedad ?? null });
 	}
 
 	function registrarVariableCreada(creada: Variable) {
@@ -907,6 +920,11 @@
 				</label>
 				<span class="leyenda"><i class="punto punto-grupo"></i>Grupo configurable</span>
 				<span class="leyenda"><i class="punto punto-plantilla"></i>Plantilla</span>
+				<label class="switch-novedades">
+					<input type="checkbox" bind:checked={filtroNovedades} />
+					<span class="pista"></span>
+					<span>Ver solo novedades</span>
+				</label>
 				<button type="button" class="btn-importar" disabled={importando} onclick={abrirImportacion}>
 					{importando ? 'Importando…' : 'Importar Excel'}
 				</button>
@@ -955,6 +973,7 @@
 					<span>Articulo detalle</span>
 					<span>Cantidad</span>
 					<span>Importe unitario</span>
+					<span>Novedades</span>
 					<span>Adjuntos</span>
 					<span aria-hidden="true"></span>
 				</div>
@@ -1236,6 +1255,22 @@
 										{/each}
 										{#if lineas.length === 0}<span class="sub">—</span>{/if}
 									</div>
+
+									<span class="celda novedades-fila">
+										<div class="col-lineas">
+											{#each lineas as linea (linea.id)}
+												<span class="novedad-slot">
+													<BotonNovedad
+														novedad={linea.novedad}
+														referencia={`${linea.codigo} · ${linea.detalle ?? linea.articulo}`}
+														onGuardar={(texto) =>
+															guardarNovedadLinea(plantilla.id, linea.id, texto)}
+													/>
+												</span>
+											{/each}
+											{#if lineas.length === 0}<span class="sub">—</span>{/if}
+										</div>
+									</span>
 
 									<span class="celda adjuntos-fila">
 										<button
@@ -1704,7 +1739,7 @@
 	.estado-cobrado { border-color: var(--teal-borde); background: var(--teal-tenue); color: var(--teal-texto); }
 	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(12rem, 1.15fr) minmax(16rem, 1.75fr) 5.5rem minmax(12rem, 1.1fr) 5.5rem 8.5rem 5rem 3.7rem; align-items: center; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(12rem, 1.15fr) minmax(16rem, 1.75fr) 5.5rem minmax(12rem, 1.1fr) 5.5rem 8.5rem 3.6rem 5rem 3.7rem; align-items: center; }
 	.cabecera-tabla { min-height: 3.1rem; padding: 0 .35rem; border-radius: 1rem 1rem 0 0; background: var(--tabla-gradiente); color: white; font-size: .62rem; font-weight: 800; text-transform: uppercase; }
 	.cabecera-tabla span:not(:first-child) { padding-left: .45rem; }
 	.cabecera-grupo { position: relative; display: flex; align-items: center; gap: .7rem; min-height: 3.25rem; padding: 0 .35rem; }
@@ -1769,6 +1804,15 @@
 	.entrada.numero { text-align: right; }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
 	.acciones-fila { position: relative; display: flex; justify-content: center; }
+	.novedades-fila { display: flex; justify-content: center; }
+	.novedad-slot { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(0.72rem * 1.25 + 4px); }
+	.switch-novedades { display: inline-flex; align-items: center; gap: .38rem; color: var(--texto-suave); font-size: .66rem; font-weight: 700; cursor: pointer; user-select: none; }
+	.switch-novedades input { position: absolute; opacity: 0; pointer-events: none; }
+	.switch-novedades .pista { position: relative; width: 1.8rem; height: 1rem; border-radius: 999px; background: var(--borde); transition: background 160ms ease; flex: 0 0 auto; }
+	.switch-novedades .pista::after { content: ''; position: absolute; top: .14rem; left: .14rem; width: .72rem; height: .72rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform 160ms ease; }
+	.switch-novedades input:checked + .pista { background: #d97706; }
+	.switch-novedades input:checked + .pista::after { transform: translateX(.8rem); }
+	.switch-novedades input:focus-visible + .pista { outline: 2px solid var(--foco); outline-offset: 2px; }
 	.adjuntos-fila { display: flex; justify-content: center; }
 	.adjuntos-toggle {
 		display: grid;
@@ -1806,7 +1850,7 @@
 	/* La barra flotante vive en BarraLotes.svelte. */
 	.estado-vacio { display: grid; place-items: center; gap: .35rem; min-height: 20rem; padding: 2rem; border: 1px solid var(--borde); border-radius: 1rem; background: var(--superficie-panel); text-align: center; }
 	.estado-icono { color: var(--primario-texto); font-size: 2rem; } .estado-vacio h1 { margin: .5rem 0 0; font-size: 1.4rem; } .estado-vacio p { color: var(--texto-suave); font-size: .85rem; }
-	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 80rem; } }
+	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 84rem; } }
 	@media (max-width: 40rem) { .controles { align-items: stretch; flex-direction: column; } .leyenda { display: none; } }
 
 	.fondo-modal { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 1.5rem; background: var(--velo-modal); }
