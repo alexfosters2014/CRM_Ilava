@@ -840,6 +840,20 @@
 		}
 	}
 
+	function registrarVariableCreada(creada: Variable) {
+		if (variables.some((variable) => claveVariable(variable.nombre) === claveVariable(creada.nombre))) {
+			return;
+		}
+		variables = [...variables, { id: creada.id, nombre: creada.nombre, valor: creada.valor ?? '' }];
+		const previas = JSON.parse(variablesGuardadas) as [string, string][];
+		if (!previas.some(([clave]) => clave === claveVariable(creada.nombre))) {
+			variablesGuardadas = JSON.stringify([
+				...previas,
+				[claveVariable(creada.nombre), creada.valor ?? '']
+			]);
+		}
+	}
+
 	function borrarVariable(nombre: string) {
 		const clave = claveVariable(nombre);
 		variables = variables.filter((variable) => claveVariable(variable.nombre) !== clave);
@@ -1853,6 +1867,7 @@
 		opcionesPrecio={preciosParaMoneda(documentoModal.moneda).map((precio) => precio.nombre)}
 		opcionesEtiqueta={opcionesEtiquetaFactura()}
 		variables={variables.map((variable) => variable.nombre)}
+		onVariableCreada={registrarVariableCreada}
 		soloLectura={vista !== 'facturador'}
 		{ocupado}
 		{error}
