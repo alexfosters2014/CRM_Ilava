@@ -17,6 +17,7 @@
 		listarCatalogos,
 		listarFacturas,
 		listarPlantillas,
+		listarVariables,
 		obtenerConfiguracionFacturacion,
 		type Catalogos,
 		type EstadoFactura,
@@ -51,6 +52,7 @@
 
 	let grupos = $state<GrupoPlantillas[]>([]);
 	let catalogos = $state<Catalogos | null>(null);
+	let variables = $state<{ nombre: string }[]>([]);
 	let cargando = $state(true);
 	let importando = $state(false);
 	let eliminando = $state(false);
@@ -318,9 +320,14 @@
 		if (!silencioso) cargando = true;
 		error = null;
 		try {
-			const [datos, catalogosApi] = await Promise.all([listarPlantillas(), listarCatalogos()]);
+			const [datos, catalogosApi, variablesApi] = await Promise.all([
+				listarPlantillas(),
+				listarCatalogos(),
+				listarVariables()
+			]);
 			grupos = datos;
 			catalogos = catalogosApi;
+			variables = variablesApi;
 			// Las plantillas que ya no existen no deben quedar seleccionadas.
 			const vigentes = new Set(datos.flatMap((grupo) => grupo.plantillas.map((p) => p.id)));
 			seleccionadas = seleccionadas.filter((id) => vigentes.has(id));
@@ -1293,6 +1300,7 @@
 			opcionesComprobante={(catalogos?.tiposComprobantes ?? []).map((comprobante) => comprobante.nombre)}
 			opcionesPrecio={preciosParaMoneda(modalPlantilla?.monedaId ?? null).map((precio) => precio.nombre)}
 			opcionesEtiqueta={modalPlantilla ? opcionesEtiquetaDe(modalPlantilla) : []}
+			variables={variables.map((variable) => variable.nombre)}
 			ocupado={ocupadoModal}
 			error={errorModal}
 			mostrarFecha={false}

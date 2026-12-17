@@ -33,6 +33,8 @@
 		opcionesPrecio: string[];
 		/** Etiquetas de destino propias del servicio (sin "General"). */
 		opcionesEtiqueta?: { id: number; nombre: string }[];
+		/** Nombres de variables de facturación disponibles para insertar en la adenda. */
+		variables?: string[];
 		soloLectura?: boolean;
 		ocupado?: boolean;
 		error?: string | null;
@@ -72,6 +74,7 @@
 		opcionesComprobante,
 		opcionesPrecio,
 		opcionesEtiqueta = [],
+		variables = [],
 		soloLectura = false,
 		ocupado = false,
 		error = null,
@@ -86,6 +89,8 @@
 		onEliminarDocumento,
 		documentosEntidad
 	}: Props = $props();
+
+	let textareaAdenda: HTMLTextAreaElement | undefined = $state();
 
 	// Alta de línea: borrador local hasta que se agrega.
 	let mostrandoAlta = $state(false);
@@ -109,6 +114,26 @@
 
 	function formatearImporte(valor: number): string {
 		return `${simbolo} ${formatearNumero(valor)}`;
+	}
+
+	/** Inserta `{{nombre}}` en la adenda, en la posición del cursor. */
+	function insertarVariable(nombre: string) {
+		if (soloLectura || ocupado) return;
+		const token = `{{${nombre}}}`;
+		const textarea = textareaAdenda;
+		if (!textarea) {
+			const actual = documento.comentarioGeneral ?? '';
+			onCabecera('comentarioGeneral', `${actual}${token}`);
+			return;
+		}
+		const inicio = textarea.selectionStart ?? textarea.value.length;
+		const fin = textarea.selectionEnd ?? inicio;
+		const nuevo = `${textarea.value.slice(0, inicio)}${token}${textarea.value.slice(fin)}`;
+		textarea.value = nuevo;
+		const cursor = inicio + token.length;
+		textarea.focus();
+		textarea.setSelectionRange(cursor, cursor);
+		onCabecera('comentarioGeneral', nuevo);
 	}
 
 	/** Guarda un texto al salir, solo si cambió. */
@@ -389,16 +414,36 @@
 					</label>
 				</div>
 
-				<label class="campo">
-					<span>Adenda / comentario general</span>
-					<textarea
-						rows="2"
-						disabled={soloLectura}
-						value={documento.comentarioGeneral ?? ''}
-						onblur={(evento) =>
-							guardarTexto('comentarioGeneral', evento.currentTarget.value, documento.comentarioGeneral)}
-					></textarea>
-				</label>
+				<div class="campo-adenda">
+					<label class="campo">
+						<span>Adenda / comentario general</span>
+						<textarea
+							bind:this={textareaAdenda}
+							rows="2"
+							disabled={soloLectura}
+							value={documento.comentarioGeneral ?? ''}
+							onblur={(evento) =>
+								guardarTexto('comentarioGeneral', evento.currentTarget.value, documento.comentarioGeneral)}
+						></textarea>
+					</label>
+					{#if !soloLectura && variables.length > 0}
+						<div class="variables-adenda" aria-label="Variables disponibles">
+							{#each variables as nombre (nombre)}
+								<button
+									type="button"
+									class="chip-variable"
+									disabled={ocupado}
+									title={`Insertar {{${nombre}}}`}
+									aria-label={`Insertar variable ${nombre}`}
+									onmousedown={(evento) => evento.preventDefault()}
+									onclick={() => insertarVariable(nombre)}
+								>
+									{nombre}
+								</button>
+							{/each}
+						</div>
+					{/if}
+				</div>
 			</section>
 
 			<section class="bloque">
@@ -901,6 +946,42 @@
 
 	.btn-baja:disabled {
 		opacity: 0.5;
+		cursor: default;
+	}
+
+	.campo-adenda {
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.variables-adenda {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+
+	.chip-variable {
+		padding: 0.18rem 0.55rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 999px;
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+		font: inherit;
+		font-size: 0.6rem;
+		font-weight: 700;
+		line-height: 1.3;
+		cursor: pointer;
+		transition: background 150ms ease, border-color 150ms ease;
+	}
+
+	.chip-variable:hover {
+		border-color: var(--primario);
+		background: var(--primario);
+		color: var(--texto-inverso);
+	}
+
+	.chip-variable:disabled {
+		opacity: 0.55;
 		cursor: default;
 	}
 
