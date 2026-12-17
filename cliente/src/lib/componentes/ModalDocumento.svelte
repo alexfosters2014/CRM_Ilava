@@ -15,6 +15,7 @@
 	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
 	import { iconos } from './iconos.ts';
 	import { confirmar } from './confirmacion.svelte.ts';
+	import { notificar } from './notificaciones.svelte.ts';
 	import type {
 		Articulo,
 		CampoDocumento,
@@ -47,7 +48,7 @@
 			importeUnitario: number;
 			detalle?: string | null;
 			comentario?: string | null;
-		}) => void;
+		}) => void | Promise<void>;
 		onEliminar: (lineaId: number) => void;
 		/** Datos de contexto de solo lectura (gestión, cliente, cobranza, etc.). */
 		etiquetas?: { etiqueta: string; valor: string }[];
@@ -92,23 +93,34 @@
 
 	let textareaAdenda: HTMLTextAreaElement | undefined = $state();
 
-	// Alta de línea: borrador local hasta que se agrega.
-	let mostrandoAlta = $state(false);
-	let nuevoCodigo = $state('');
-	let nuevoDetalle = $state('');
-	let nuevaCantidad = $state('1');
-	let nuevoImporte = $state('0');
-	let claveAlta = $state(0);
+	// Líneas nuevas: borradores locales editables como una planilla. Se
+	// persisten al cerrar el modal si todo el documento es válido.
+	interface LineaBorrador {
+		key: number;
+		codigo: string;
+		detalle: string;
+		cantidad: string;
+		importeUnitario: string;
+	}
+	let borradores = $state<LineaBorrador[]>([]);
+	let siguienteBorrador = -1;
+	let cerrando = $state(false);
 	let errorAlta = $state<string | null>(null);
 
-	let total = $derived(
-		documento.lineas.reduce((suma, linea) => {
+	let total = $derived.by(() => {
+		let suma = 0;
+		for (const linea of documento.lineas) {
 			const cantidad = Number(linea.cantidad);
 			const importe = Number(linea.importeUnitario);
-			if (!Number.isFinite(cantidad) || !Number.isFinite(importe)) return suma;
-			return suma + cantidad * importe;
-		}, 0)
-	);
+			if (Number.isFinite(cantidad) && Number.isFinite(importe)) suma += cantidad * importe;
+		}
+		for (const borrador of borradores) {
+			const cantidad = Number(borrador.cantidad.replace(',', '.'));
+			const importe = Number(borrador.importeUnitario.replace(',', '.'));
+			if (Number.isFinite(cantidad) && Number.isFinite(importe)) suma += cantidad * importe;
+		}
+		return suma;
+	});
 
 	let simbolo = $derived(documento.moneda === 'USD' ? 'US$' : '$');
 
@@ -190,57 +202,30 @@
 		onLinea(lineaId, campo === 'cantidad' ? { cantidad: numero } : { importeUnitario: numero });
 	}
 
-	function iniciarAlta() {
-		if (soloLectura) return;
+	function agregarBorrador() {
+		if (soloLectura || ocupado || cerrando) return;
 		errorAlta = null;
-		nuevoCodigo = '';
-		nuevoDetalle = '';
-		nuevaCantidad = '1';
-		nuevoImporte = '0';
-		claveAlta += 1;
-		mostrandoAlta = true;
+		borradores = [
+			...borradores,
+			{
+				key: siguienteBorrador--,
+				codigo: '',
+				detalle: '',
+				cantidad: '1',
+				importeUnitario: '0'
+			}
+		];
 	}
 
-	function cerrarAlta() {
-		mostrandoAlta = false;
+	function quitarBorrador(key: number) {
+		if (soloLectura || cerrando) return;
+		borradores = borradores.filter((borrador) => borrador.key !== key);
 		errorAlta = null;
-		nuevoCodigo = '';
-		nuevoDetalle = '';
-		nuevaCantidad = '1';
-		nuevoImporte = '0';
-		claveAlta += 1;
-	}
-
-	function agregarLinea() {
-		errorAlta = null;
-		const codigo = nuevoCodigo.trim();
-		if (!codigo) {
-			errorAlta = 'Escribí el código del artículo';
-			return;
-		}
-		const cantidad = Number(nuevaCantidad.replace(',', '.'));
-		const importe = Number(nuevoImporte.replace(',', '.'));
-		if (!Number.isFinite(cantidad) || cantidad < 0) {
-			errorAlta = 'La cantidad debe ser un número mayor o igual a 0';
-			return;
-		}
-		if (!Number.isFinite(importe) || importe < 0) {
-			errorAlta = 'El importe debe ser un número mayor o igual a 0';
-			return;
-		}
-
-		onAgregar({
-			codigo,
-			cantidad,
-			importeUnitario: importe,
-			detalle: nuevoDetalle.trim() || null
-		});
-		cerrarAlta();
 	}
 
 	/** Duplica una línea existente como una línea nueva al final. */
-	function copiarLinea(linea: LineaDocumento) {
-		if (soloLectura || ocupado) return;
+	async function copiarLinea(linea: LineaDocumento) {
+		if (soloLectura || ocupado || cerrando) return;
 		errorAlta = null;
 		const cantidad = Number(linea.cantidad);
 		const importe = Number(linea.importeUnitario);
@@ -248,13 +233,129 @@
 			errorAlta = 'La línea tiene valores inválidos y no se puede copiar';
 			return;
 		}
-		onAgregar({
-			codigo: linea.codigo,
-			cantidad,
-			importeUnitario: importe,
-			detalle: linea.detalle,
-			comentario: linea.comentario
-		});
+		try {
+			await onAgregar({
+				codigo: linea.codigo,
+				cantidad,
+				importeUnitario: importe,
+				detalle: linea.detalle,
+				comentario: linea.comentario
+			});
+		} catch (e) {
+			errorAlta = (e as Error).message || 'No se pudo copiar la línea';
+		}
+	}
+
+	/** Valida cabecera y todas las líneas antes de cerrar el modal. */
+	function validarDocumento(): string | null {
+		const faltantesCabecera: string[] = [];
+		if (mostrarFecha && !documento.fecha) faltantesCabecera.push('Fecha');
+		if (!documento.tipoComprobante?.trim()) faltantesCabecera.push('Tipo de comprobante');
+		if (!documento.tipoPrecio?.trim()) faltantesCabecera.push('Tipo de precio');
+		if (!documento.serie?.trim()) faltantesCabecera.push('Serie');
+		if (!documento.moneda?.trim()) faltantesCabecera.push('Moneda');
+		if (faltantesCabecera.length > 0) {
+			return `Completá en Datos de facturación: ${faltantesCabecera.join(', ')}.`;
+		}
+
+		const totalLineas = documento.lineas.length + borradores.length;
+		if (totalLineas === 0) return 'Agregá al menos una línea de facturación.';
+
+		const revisarLinea = (
+			numero: number,
+			codigo: string,
+			detalle: string | null,
+			cantidad: string,
+			importe: string
+		): string | null => {
+			const faltantes: string[] = [];
+			if (!codigo.trim()) faltantes.push('Código');
+			if (!detalle?.trim()) faltantes.push('Detalle');
+			const cantidadLimpia = String(cantidad ?? '').trim();
+			const importeLimpio = String(importe ?? '').trim();
+			const cantidadNumero = Number(cantidadLimpia.replace(',', '.'));
+			const importeNumero = Number(importeLimpio.replace(',', '.'));
+			if (!cantidadLimpia || !Number.isFinite(cantidadNumero) || cantidadNumero < 0) {
+				faltantes.push('Cantidad válida');
+			}
+			if (!importeLimpio || !Number.isFinite(importeNumero) || importeNumero < 0) {
+				faltantes.push('Importe válido');
+			}
+			if (faltantes.length > 0) {
+				return `Completá la línea ${numero}: ${faltantes.join(', ')}.`;
+			}
+			return null;
+		};
+
+		for (let i = 0; i < documento.lineas.length; i++) {
+			const linea = documento.lineas[i];
+			const problema = revisarLinea(
+				i + 1,
+				linea.codigo,
+				linea.detalle,
+				linea.cantidad,
+				linea.importeUnitario
+			);
+			if (problema) return problema;
+		}
+		for (let i = 0; i < borradores.length; i++) {
+			const borrador = borradores[i];
+			const numero = documento.lineas.length + i + 1;
+			const problema = revisarLinea(
+				numero,
+				borrador.codigo,
+				borrador.detalle,
+				borrador.cantidad,
+				borrador.importeUnitario
+			);
+			if (problema) return problema;
+			const existe = articulos.some(
+				(articulo) => articulo.codigo.trim().toLowerCase() === borrador.codigo.trim().toLowerCase()
+			);
+			if (!existe) {
+				return `El código "${borrador.codigo.trim()}" de la línea ${numero} no existe en artículos.`;
+			}
+		}
+		return null;
+	}
+
+	/** Valida y, si todo está bien, persiste borradores y cierra el modal. */
+	async function intentarCerrar() {
+		if (cerrando) return;
+		if (soloLectura) {
+			onCerrar();
+			return;
+		}
+		const problema = validarDocumento();
+		if (problema) {
+			notificar(problema, 'advertencia', 4000);
+			return;
+		}
+		if (borradores.length === 0) {
+			onCerrar();
+			return;
+		}
+		cerrando = true;
+		try {
+			for (const borrador of [...borradores]) {
+				await onAgregar({
+					codigo: borrador.codigo.trim(),
+					cantidad: Number(borrador.cantidad.replace(',', '.')),
+					importeUnitario: Number(borrador.importeUnitario.replace(',', '.')),
+					detalle: borrador.detalle.trim()
+				});
+				borradores = borradores.filter((item) => item.key !== borrador.key);
+			}
+			onCerrar();
+		} catch (e) {
+			notificar(
+				(e as Error).message || 'No se pudieron guardar las líneas nuevas.',
+				'advertencia',
+				4000
+			);
+		} finally {
+			cerrando = false;
+		}
 	}
 
 	async function confirmarBaja(linea: LineaDocumento) {
@@ -277,7 +378,7 @@
 	onkeydown={(evento) => {
 		if (evento.key === 'Escape') {
 			evento.preventDefault();
-			onCerrar();
+			void intentarCerrar();
 		}
 	}}
 />
@@ -285,9 +386,9 @@
 <div
 	class="fondo-modal"
 	role="presentation"
-	use:cerrarAlClicFondo={onCerrar}
+	use:cerrarAlClicFondo={() => void intentarCerrar()}
 	onkeydown={(evento) => {
-		if (evento.key === 'Escape') onCerrar();
+		if (evento.key === 'Escape') void intentarCerrar();
 	}}
 >
 	<div
@@ -298,7 +399,10 @@
 		tabindex="-1"
 		onclick={(evento) => evento.stopPropagation()}
 		onkeydown={(evento) => {
-			if (evento.key === 'Escape') onCerrar();
+			if (evento.key === 'Escape') {
+				evento.stopPropagation();
+				void intentarCerrar();
+			}
 		}}
 	>
 		<header class="modal-cabecera">
@@ -306,7 +410,7 @@
 				<h2>{documento.titulo}</h2>
 				<p class="subtitulo">{documento.subtitulo}</p>
 			</div>
-			<button type="button" class="btn-cerrar" aria-label="Cerrar" onclick={onCerrar}>×</button>
+			<button type="button" class="btn-cerrar" aria-label="Cerrar" onclick={() => void intentarCerrar()}>×</button>
 		</header>
 
 		<div class="modal-cuerpo">
@@ -531,25 +635,23 @@
 						</div>
 					{/each}
 
-					{#if !soloLectura && mostrandoAlta}
+					{#each borradores as borrador (borrador.key)}
 						<div class="fila-linea alta-fila">
 							<span class="celda-codigo">
-								{#key claveAlta}
-									<CampoArticulo
-										codigo={nuevoCodigo}
-										{articulos}
-										disabled={ocupado}
-										ariaLabel="Código de la nueva línea"
-										oncommit={(codigo) => (nuevoCodigo = codigo)}
-									/>
-								{/key}
+								<CampoArticulo
+									codigo={borrador.codigo}
+									{articulos}
+									disabled={ocupado || cerrando}
+									ariaLabel="Código de la nueva línea"
+									oncommit={(codigo) => (borrador.codigo = codigo)}
+								/>
 							</span>
 							<span>
 								<input
 									type="text"
 									class="entrada"
-									bind:value={nuevoDetalle}
-									disabled={ocupado}
+									bind:value={borrador.detalle}
+									disabled={ocupado || cerrando}
 									placeholder="Detalle"
 									aria-label="Detalle de la nueva línea"
 								/>
@@ -559,8 +661,8 @@
 									type="text"
 									class="entrada numero"
 									inputmode="decimal"
-									bind:value={nuevaCantidad}
-									disabled={ocupado}
+									bind:value={borrador.cantidad}
+									disabled={ocupado || cerrando}
 									aria-label="Cantidad de la nueva línea"
 									placeholder="Cantidad"
 								/>
@@ -570,38 +672,39 @@
 									type="text"
 									class="entrada numero"
 									inputmode="decimal"
-									bind:value={nuevoImporte}
-									disabled={ocupado}
+									bind:value={borrador.importeUnitario}
+									disabled={ocupado || cerrando}
 									aria-label="Importe unitario de la nueva línea"
 									placeholder="Importe"
 								/>
 							</span>
+							<span class="acciones">
+								<button
+									type="button"
+									class="btn-baja"
+									aria-label="Quitar línea nueva"
+									title="Quitar línea"
+									disabled={ocupado || cerrando}
+									onclick={() => quitarBorrador(borrador.key)}
+								>
+									×
+								</button>
+							</span>
 						</div>
-					{/if}
+					{/each}
 				</div>
 
 				{#if !soloLectura}
 					<div class="alta">
-						{#if mostrandoAlta}
-							<div class="alta-acciones">
-								<button type="button" class="btn-pie" disabled={ocupado} onclick={cerrarAlta}>
-									Cancelar
-								</button>
-								<button type="button" class="btn-agregar" disabled={ocupado} onclick={agregarLinea}>
-									Agregar
-								</button>
-							</div>
-						{:else}
-							<button
-								type="button"
-								class="btn-agregar-linea"
-								disabled={ocupado}
-								onclick={iniciarAlta}
-							>
-								{@html iconos.agregar}
-								Agregar línea
-							</button>
-						{/if}
+						<button
+							type="button"
+							class="btn-agregar-linea"
+							disabled={ocupado || cerrando}
+							onclick={agregarBorrador}
+						>
+							{@html iconos.agregar}
+							Agregar línea
+						</button>
 					</div>
 				{/if}
 			</section>
@@ -683,7 +786,14 @@
 						Eliminar factura
 					</button>
 				{/if}
-				<button type="button" class="btn-cerrar-pie" onclick={onCerrar}>Cerrar</button>
+				<button
+					type="button"
+					class="btn-cerrar-pie"
+					disabled={cerrando}
+					onclick={() => void intentarCerrar()}
+				>
+					{cerrando ? 'Guardando…' : 'Cerrar'}
+				</button>
 			</div>
 		</footer>
 	</div>
@@ -996,15 +1106,8 @@
 
 	.alta {
 		display: flex;
-		justify-content: flex-start;
+		justify-content: center;
 		margin-top: 0.45rem;
-	}
-
-	.alta-acciones {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.4rem;
-		width: 100%;
 	}
 
 	.btn-agregar-linea {
@@ -1023,23 +1126,6 @@
 	}
 
 	.btn-agregar-linea:disabled {
-		opacity: 0.6;
-		cursor: default;
-	}
-
-	.btn-agregar {
-		padding: 0.4rem 0.85rem;
-		border: 1px solid var(--primario);
-		border-radius: 0.5rem;
-		background: var(--primario);
-		color: var(--texto-inverso);
-		font: inherit;
-		font-size: 0.7rem;
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.btn-agregar:disabled {
 		opacity: 0.6;
 		cursor: default;
 	}

@@ -5,7 +5,7 @@
  * El toast se monta una vez en el layout raíz y se posiciona arriba al centro.
  */
 
-export type TipoNotificacion = 'exito' | 'error' | 'info';
+export type TipoNotificacion = 'exito' | 'error' | 'info' | 'advertencia';
 
 interface EstadoNotificacion {
 	visible: boolean;

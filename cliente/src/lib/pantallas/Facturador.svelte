@@ -1153,6 +1153,7 @@
 			await sincronizarModal();
 		} catch (e) {
 			error = (e as Error).message;
+			throw e;
 		} finally {
 			ocupado = false;
 		}
