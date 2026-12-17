@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import BotonColapsar from './BotonColapsar.svelte';
 	import {
 		guardarConfiguracionCobranza,
 		obtenerConfiguracionCobranza,
@@ -63,9 +64,11 @@
 			<small>Se aplica a avisos individuales y masivos.</small>
 		</div>
 		<span class="chip">{copiaTipo} · {cantidad} copia{cantidad === 1 ? '' : 's'}</span>
-		<button type="button" class="plegar" onclick={() => (abierto = !abierto)} aria-label={abierto ? 'Colapsar copia global' : 'Expandir copia global'}>
-			{abierto ? '⌃' : '⌄'}
-		</button>
+		<BotonColapsar
+			abierto={abierto}
+			etiqueta="copia global"
+			onclick={() => (abierto = !abierto)}
+		/>
 	</header>
 
 	{#if abierto}
@@ -102,7 +105,6 @@
 	.titulo strong { font-size: .8rem; color: var(--texto); }
 	.titulo small { color: var(--texto-suave); font-size: .68rem; }
 	.chip { display: inline-flex; padding: .2rem .55rem; border-radius: 999px; background: var(--exito-tenue); color: var(--exito-texto); font-size: .64rem; font-weight: 800; white-space: nowrap; }
-	.plegar { border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie); color: var(--texto-suave); width: 1.8rem; height: 1.8rem; cursor: pointer; }
 	.cuerpo { display: grid; gap: .6rem; padding: 0 .85rem .85rem; border-top: 1px solid var(--borde-suave); padding-top: .7rem; }
 	.check { display: flex; align-items: center; gap: .45rem; font-size: .74rem; color: var(--texto-suave); }
 	.check input { width: 1.15rem; height: 1.15rem; min-width: 1.15rem; accent-color: var(--foco); }

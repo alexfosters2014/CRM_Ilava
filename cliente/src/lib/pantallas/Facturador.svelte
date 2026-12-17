@@ -36,6 +36,7 @@
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
+	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
 	import ModalEnviadosFacturar from '#lib/componentes/ModalEnviadosFacturar.svelte';
@@ -1374,14 +1375,11 @@
 						onchange={() => seleccionarGrupo(grupo.facturas)}
 						aria-label={`Seleccionar grupo ${grupo.nombre}`}
 					/>
-					<button
-						type="button"
-						class="chevron-grupo"
-						aria-label={`${gruposCerrados.includes(grupo.id) ? 'Expandir' : 'Colapsar'} grupo ${grupo.nombre}`}
+					<BotonColapsar
+						abierto={!gruposCerrados.includes(grupo.id)}
+						etiqueta={`grupo ${grupo.nombre}`}
 						onclick={() => alternarGrupo(grupo.id)}
-					>
-						{gruposCerrados.includes(grupo.id) ? '›' : '⌄'}
-					</button>
+					/>
 					<span class="etiqueta-grupo">{grupo.nombre}</span>
 					<span class="resumen-grupo">
 						{grupo.facturas.length} {grupo.facturas.length === 1 ? 'factura' : 'facturas'} ·
@@ -2186,7 +2184,6 @@
 	.etiqueta-grupo { padding: .35rem .72rem; border-radius: .55rem; background: rgba(255,255,255,.18); color: inherit; font-size: .68rem; font-weight: 800; }
 	.cabecera-grupo input[type='checkbox'] { accent-color: #fff; }
 	.resumen-grupo { margin-left: auto; font-size: .68rem; }
-	.chevron-grupo { width: 1rem; border: 0; background: transparent; color: inherit; font-size: .9rem; cursor: pointer; }
 	.fila { position: relative; min-height: 2.4rem; padding: var(--fila-padding-y, 2px) .35rem; border-bottom: var(--tabla-linea-grosor, 1px) solid var(--tabla-linea-color, var(--borde-suave)); font-size: .72rem; }
 	.fila .celda, .fila .col-lineas { padding-left: .45rem; min-width: 0; }
 	.fila { background: var(--fila-impar-fondo, var(--superficie)); color: var(--fila-impar-texto, var(--texto)); }
