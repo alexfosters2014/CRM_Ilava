@@ -25,6 +25,9 @@
 
 	/* Transición del menú (la doc de diseño pide cubic-bezier(0.4,0,0.2,1)) */
 	--transicion-menu: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+
+	/* Fin del degradado de las cabeceras de grupo (oscuro por defecto). */
+	--grupo-degrade-fin: #1f2937;
 }
 
 html {

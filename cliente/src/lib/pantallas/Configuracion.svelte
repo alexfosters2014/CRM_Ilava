@@ -14,6 +14,7 @@
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
 	import { PRESETS_DEF, esPreset, muestraPreset, type Preset } from '#lib/estilos/presets.ts';
 	import { formatearFechaHora } from '#lib/servicios/fechas.ts';
+	import { fondoGrupo } from '#lib/servicios/grupos.ts';
 	import { puedeVer } from '#lib/servicios/sesion.ts';
 	import { guardarTema, leerTema, type Tema } from '#lib/servicios/tema.ts';
 	import {
@@ -1021,7 +1022,7 @@
 						</label>
 					</span>
 					<span class="celda">
-						<span class="muestra-grupo" style="background: {grupo.colorFondo}; color: {grupo.colorTexto}">
+						<span class="muestra-grupo" style="background: {fondoGrupo(grupo.colorFondo)}; color: {grupo.colorTexto}">
 							{grupo.nombre}
 						</span>
 					</span>
@@ -1769,7 +1770,7 @@
 						</label>
 					{/if}
 
-					<div class="vista-grupo" style="background: {modalGrupo.colorFondo}; color: {modalGrupo.colorTexto}">
+					<div class="vista-grupo" style="background: {fondoGrupo(modalGrupo.colorFondo)}; color: {modalGrupo.colorTexto}">
 						{modalGrupo.nombre || 'Vista previa del grupo'}
 					</div>
 				</div>

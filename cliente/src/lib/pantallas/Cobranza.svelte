@@ -59,6 +59,7 @@
 		type SeguimientoResumen
 	} from '#lib/servicios-datos-api/index.ts';
 	import { formatearTelefonoUy } from '#lib/servicios/telefonos.ts';
+	import { fondoGrupo } from '#lib/servicios/grupos.ts';
 	import { formatearFecha, formatearFechaHora, nombrePeriodo } from '#lib/servicios/fechas.ts';
 	import { coincideEnvios, coincideTramo, totalesEnvio } from '#lib/servicios/filtros-cobranza.ts';
 	import { plantillaListaComprobantes } from '#lib/servicios/plantillas-cobranza.ts';
@@ -1844,7 +1845,7 @@
 					<tbody>
 						<tr class="fila-grupo">
 							<td colspan="14">
-								<div class="grupo-cabecera" style="background: {grupo.fondo}; color: {grupo.texto}">
+								<div class="grupo-cabecera" style="background: {fondoGrupo(grupo.fondo)}; color: {grupo.texto}">
 									<button type="button" class="grupo-toggle" onclick={() => alternarBloque(grupo)} aria-label={`${gruposCerrados.includes(grupo.clave) ? 'Expandir' : 'Colapsar'} grupo ${grupo.nombre}`}>
 										{gruposCerrados.includes(grupo.clave) ? '▸' : '▾'}
 									</button>
@@ -2142,7 +2143,7 @@
 					</label>
 					{#each gruposCobranza.filter((grupo) => grupo.activo) as grupo (grupo.id)}
 						<label class="grupo-opcion" class:seleccionado={grupoAsignar === grupo.id}>
-							<span class="grupo-muestra" style={`background:${grupo.colorFondo};color:${grupo.colorTexto}`}>{inicialGrupo(grupo.nombre)}</span>
+							<span class="grupo-muestra" style={`background:${fondoGrupo(grupo.colorFondo)};color:${grupo.colorTexto}`}>{inicialGrupo(grupo.nombre)}</span>
 							<span class="grupo-texto"><strong>{grupo.nombre}</strong><small>{cantidadEnGrupo(grupo.id)} servicio{cantidadEnGrupo(grupo.id) === 1 ? '' : 's'}</small></span>
 							<input type="radio" name="grupo-cobranza" value={grupo.id} bind:group={grupoAsignar} />
 						</label>
@@ -2164,7 +2165,7 @@
 				<div class="grupo-colores">
 					<label>Fondo<input type="color" bind:value={nuevoGrupoCobranza.colorFondo} aria-label="Color de fondo del grupo" /></label>
 					<label>Texto<input type="color" bind:value={nuevoGrupoCobranza.colorTexto} aria-label="Color del texto del grupo" /></label>
-					<span class="grupo-previa" style={`background:${nuevoGrupoCobranza.colorFondo};color:${nuevoGrupoCobranza.colorTexto}`}>{nuevoGrupoCobranza.nombre.trim() || 'Vista previa'}</span>
+					<span class="grupo-previa" style={`background:${fondoGrupo(nuevoGrupoCobranza.colorFondo)};color:${nuevoGrupoCobranza.colorTexto}`}>{nuevoGrupoCobranza.nombre.trim() || 'Vista previa'}</span>
 				</div>
 				{#if errorGrupoCobranza}<div class="aviso error">{errorGrupoCobranza}</div>{/if}
 				<div class="grupo-crear-acciones">

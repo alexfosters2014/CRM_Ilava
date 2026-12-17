@@ -41,6 +41,7 @@
 	import { formatearNumero } from '#lib/servicios/numeros.ts';
 	import { descargarPlantillaModelo } from '#lib/servicios/multifacturacion.ts';
 	import { etiquetasPropias, nombreDestinoPropio } from '#lib/servicios/etiquetas.ts';
+	import { fondoGrupo } from '#lib/servicios/grupos.ts';
 
 	type Pestaña = 'plantillas' | 'facturador' | 'bandeja';
 
@@ -949,7 +950,7 @@
 					<div class="grupo">
 						<div
 							class="cabecera-grupo"
-							style="background: {grupo.colorFondo}; color: {grupo.colorTexto}"
+							style="background: {fondoGrupo(grupo.colorFondo)}; color: {grupo.colorTexto}"
 						>
 							<input
 								type="checkbox"
@@ -1573,7 +1574,7 @@
 							<label class="grupo-opcion" class:seleccionado={grupoAsignar === grupo.id}>
 								<span
 									class="grupo-muestra"
-									style={`background:${grupo.colorFondo};color:${grupo.colorTexto}`}
+									style={`background:${fondoGrupo(grupo.colorFondo)};color:${grupo.colorTexto}`}
 								>
 									{grupo.nombre.slice(0, 1).toUpperCase()}
 								</span>

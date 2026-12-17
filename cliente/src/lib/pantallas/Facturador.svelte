@@ -31,6 +31,7 @@
 	import { formatearFecha, hoyIso, parsearFecha } from '#lib/servicios/fechas.ts';
 	import { formatearNumero } from '#lib/servicios/numeros.ts';
 	import { etiquetasPropias, esEtiquetaGeneral } from '#lib/servicios/etiquetas.ts';
+	import { fondoGrupo } from '#lib/servicios/grupos.ts';
 	import { descargarPlanilla, nombreArchivo } from '#lib/servicios/multifacturacion.ts';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
@@ -1365,7 +1366,7 @@
 			<div class="grupo">
 				<div
 					class="cabecera-grupo"
-					style="background: {grupo.colorFondo}; color: {grupo.colorTexto}"
+					style="background: {fondoGrupo(grupo.colorFondo)}; color: {grupo.colorTexto}"
 				>
 					<input
 						type="checkbox"
