@@ -1574,7 +1574,7 @@
 					<span class="importar-icono">{@html iconos.descargar}</span>
 					<span>
 						<strong>Descargar plantilla</strong>
-						<small>Los 18 encabezados y 4 filas de ejemplo para completar.</small>
+						<small>Los 20 encabezados y 4 filas de ejemplo para completar.</small>
 					</span>
 				</button>
 				<button

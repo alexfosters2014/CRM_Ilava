@@ -64,11 +64,13 @@ const linea = (id: number, codigo: string, detalle: string | null) => ({
 });
 
 describe('construirFilas', () => {
-	it('usa los 18 encabezados del modelo', () => {
-		expect(ENCABEZADOS_MULTIFACTURACION).toHaveLength(18);
+	it('usa los 20 encabezados del modelo con las dos columnas nuevas al final', () => {
+		expect(ENCABEZADOS_MULTIFACTURACION).toHaveLength(20);
 		expect(ENCABEZADOS_MULTIFACTURACION[0]).toBe('Contacto: nombre');
 		expect(ENCABEZADOS_MULTIFACTURACION[16]).toBe('Información Adicional');
 		expect(ENCABEZADOS_MULTIFACTURACION[17]).toBe('Grupo Facturación');
+		expect(ENCABEZADOS_MULTIFACTURACION[18]).toBe('Artículo: nombre');
+		expect(ENCABEZADOS_MULTIFACTURACION[19]).toBe('Porcentaje de Descuento');
 	});
 
 	it('numera por factura, empezando en 1, y agrupa sus líneas', () => {
@@ -113,7 +115,10 @@ describe('construirFilas', () => {
 			expect(fila[15]).toBe('Detalle del documento');
 			expect(fila[16]).toBe('Info extra');
 			expect(fila[17]).toBe('FIJOS');
+			expect(fila[19]).toBe('');
 		}
+		expect(filas[0][18]).toBe('UNO');
+		expect(filas[1][18]).toBe('DOS');
 	});
 
 	it('usa el detalle de la línea y cae a la descripción del artículo', () => {
@@ -129,6 +134,10 @@ describe('construirFilas', () => {
 
 		expect(filas[0][8]).toBe('HORAS DIURNAS');
 		expect(filas[1][8]).toBe('ARTICULO 1002');
+		// Artículo: nombre repite exactamente el texto de Artículo: comentario.
+		expect(filas[0][18]).toBe('HORAS DIURNAS');
+		expect(filas[1][18]).toBe('ARTICULO 1002');
+		expect(filas.map((fila) => fila[19])).toEqual(['', '']);
 	});
 
 	it('escribe cantidades e importes como números', () => {
@@ -142,7 +151,7 @@ describe('construirFilas', () => {
 });
 
 describe('plantilla de importación', () => {
-	it('trae los 17 encabezados y cuatro filas de ejemplo', () => {
+	it('trae los 20 encabezados y cuatro filas de ejemplo', () => {
 		const libro = construirLibroPlantilla();
 		const hoja = libro.Sheets[HOJA_MULTIFACTURACION];
 		expect(hoja).toBeDefined();
