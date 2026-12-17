@@ -22,6 +22,7 @@ export interface LineaFactura {
 	importeUnitario: string;
 	detalle: string | null;
 	comentario: string | null;
+	novedad: string | null;
 }
 
 export interface FacturaListado {
@@ -151,6 +152,7 @@ export async function actualizarLineaFactura(
 		importeUnitario?: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaFactura> {
 	const res = await fetch(`/api/facturas/${facturaId}/lineas/${lineaId}`, {
@@ -172,6 +174,7 @@ export async function agregarLineaFactura(
 		importeUnitario: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaFactura> {
 	const res = await fetch(`/api/facturas/${facturaId}/lineas`, {

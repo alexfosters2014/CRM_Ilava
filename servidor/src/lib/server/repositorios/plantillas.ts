@@ -34,6 +34,7 @@ export interface LineaListado {
 	cantidad: string;
 	importeUnitario: string;
 	comentario: string | null;
+	novedad: string | null;
 }
 
 /** No se pudo aplicar la operación pedida sobre la plantilla. */
@@ -155,7 +156,8 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			detalle: plantillasLineas.detalle,
 			cantidad: plantillasLineas.cantidad,
 			importeUnitario: plantillasLineas.importeUnitario,
-			comentario: plantillasLineas.comentario
+			comentario: plantillasLineas.comentario,
+			novedad: plantillasLineas.novedad
 		})
 		.from(plantillasLineas)
 		.innerJoin(articulos, eq(plantillasLineas.articuloId, articulos.id))
@@ -178,7 +180,8 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			detalle: linea.detalle,
 			cantidad: linea.cantidad,
 			importeUnitario: linea.importeUnitario,
-			comentario: linea.comentario
+			comentario: linea.comentario,
+			novedad: linea.novedad
 		});
 		lineasPorPlantilla.set(linea.plantillaId, lista);
 	}
@@ -620,6 +623,7 @@ async function lineaListado(linea: {
 	cantidad: string;
 	importeUnitario: string;
 	comentario: string | null;
+	novedad: string | null;
 }): Promise<LineaListado> {
 	const articulo = await resolverArticuloPorId(linea.articuloId);
 	return {
@@ -630,7 +634,8 @@ async function lineaListado(linea: {
 		detalle: linea.detalle,
 		cantidad: linea.cantidad,
 		importeUnitario: linea.importeUnitario,
-		comentario: linea.comentario
+		comentario: linea.comentario,
+		novedad: linea.novedad
 	};
 }
 
@@ -655,6 +660,7 @@ export async function agregarLineaPlantilla(
 		importeUnitario: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaListado> {
 	const [plantilla] = await db
@@ -674,7 +680,8 @@ export async function agregarLineaPlantilla(
 			cantidad: String(datos.cantidad),
 			importeUnitario: String(datos.importeUnitario),
 			detalle: datos.detalle ?? null,
-			comentario: datos.comentario ?? null
+			comentario: datos.comentario ?? null,
+			novedad: datos.novedad ?? null
 		})
 		.returning();
 
@@ -720,6 +727,7 @@ export async function actualizarLineaPlantilla(
 		importeUnitario?: number;
 		detalle?: string | null;
 		comentario?: string | null;
+		novedad?: string | null;
 	}
 ): Promise<LineaListado | undefined> {
 	const cambiosDb: Partial<typeof plantillasLineas.$inferInsert> = {};
@@ -732,6 +740,7 @@ export async function actualizarLineaPlantilla(
 	if (cambios.importeUnitario !== undefined) cambiosDb.importeUnitario = String(cambios.importeUnitario);
 	if (cambios.detalle !== undefined) cambiosDb.detalle = cambios.detalle;
 	if (cambios.comentario !== undefined) cambiosDb.comentario = cambios.comentario;
+	if (cambios.novedad !== undefined) cambiosDb.novedad = cambios.novedad;
 
 	if (Object.keys(cambiosDb).length === 0) return undefined;
 

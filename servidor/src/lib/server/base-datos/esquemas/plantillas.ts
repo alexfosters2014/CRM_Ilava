@@ -106,6 +106,8 @@ export const plantillasLineas = pgTable(
 		importeUnitario: numeric('importe_unitario', { precision: 14, scale: 2 }).notNull().default('0'),
 		comentario: text('comentario'),
 		detalle: text('detalle'),
+		/** Nota interna operativa de la línea; no se imprime ni se envía. */
+		novedad: text('novedad'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [index('plantillas_lineas_plantilla_idx').on(t.plantillaId)]

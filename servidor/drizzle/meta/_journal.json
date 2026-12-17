@@ -470,6 +470,13 @@
       "when": 1796860000000,
       "tag": "0066_grupo_plantilla",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796863600000,
+      "tag": "0067_novedad_lineas",
+      "breakpoints": true
     }
   ]
 }
