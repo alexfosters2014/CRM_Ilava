@@ -28,6 +28,7 @@
 	} from '#lib/servicios-datos-api/index.ts';
 	import Facturador from './Facturador.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
+	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
@@ -958,14 +959,11 @@
 								onchange={() => seleccionarGrupo(grupo)}
 								aria-label={`Seleccionar grupo ${grupo.nombre}`}
 							/>
-							<button
-								type="button"
-								class="chevron-grupo"
-								aria-label={`${gruposCerrados.includes(grupo.id) ? 'Expandir' : 'Colapsar'} grupo ${grupo.nombre}`}
+							<BotonColapsar
+								abierto={!gruposCerrados.includes(grupo.id)}
+								etiqueta={`grupo ${grupo.nombre}`}
 								onclick={() => alternarGrupo(grupo.id)}
-							>
-								{gruposCerrados.includes(grupo.id) ? '›' : '⌄'}
-							</button>
+							/>
 							<span class="etiqueta-grupo">{grupo.nombre}</span>
 							<span class="resumen-grupo">
 								{grupo.plantillas.length}
@@ -1702,7 +1700,6 @@
 	.cabecera-grupo input[type='checkbox'] { accent-color: #fff; }
 	.etiqueta-grupo { padding: .35rem .72rem; border-radius: .55rem; background: rgba(255,255,255,.18); color: var(--texto-inverso); font-size: .68rem; font-weight: 800; }
 	.resumen-grupo { margin-left: auto; font-size: .68rem; }
-	.chevron-grupo { width: 1rem; border: 0; background: transparent; color: inherit; font-size: .9rem; cursor: pointer; }
 	.fila { position: relative; min-height: 2.4rem; padding: var(--fila-padding-y, 2px) .35rem; border-bottom: var(--tabla-linea-grosor, 1px) solid var(--tabla-linea-color, var(--borde-suave)); font-size: .72rem; }
 	.fila .celda, .fila .col-lineas { padding-left: .45rem; min-width: 0; }
 	/* Color intercalado configurable (variables globales de Configuración). */

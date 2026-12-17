@@ -60,6 +60,7 @@
 	} from '#lib/servicios-datos-api/index.ts';
 	import { formatearTelefonoUy } from '#lib/servicios/telefonos.ts';
 	import { fondoGrupo } from '#lib/servicios/grupos.ts';
+	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import { formatearFecha, formatearFechaHora, nombrePeriodo } from '#lib/servicios/fechas.ts';
 	import { coincideEnvios, coincideTramo, totalesEnvio } from '#lib/servicios/filtros-cobranza.ts';
 	import { plantillaListaComprobantes } from '#lib/servicios/plantillas-cobranza.ts';
@@ -1846,9 +1847,11 @@
 						<tr class="fila-grupo">
 							<td colspan="14">
 								<div class="grupo-cabecera" style="background: {fondoGrupo(grupo.fondo)}; color: {grupo.texto}">
-									<button type="button" class="grupo-toggle" onclick={() => alternarBloque(grupo)} aria-label={`${gruposCerrados.includes(grupo.clave) ? 'Expandir' : 'Colapsar'} grupo ${grupo.nombre}`}>
-										{gruposCerrados.includes(grupo.clave) ? '▸' : '▾'}
-									</button>
+									<BotonColapsar
+										abierto={!gruposCerrados.includes(grupo.clave)}
+										etiqueta={`grupo ${grupo.nombre}`}
+										onclick={() => alternarBloque(grupo)}
+									/>
 									<label class="grupo-check" title={grupo.servicios.every((servicio) => servicio.destinatarios === 0) ? 'Sin servicios con mail de cobranza registrado' : `Seleccionar todo ${grupo.nombre}`}>
 										<input type="checkbox" checked={grupoCompleto(grupo)} disabled={grupo.servicios.every((servicio) => servicio.destinatarios === 0)} onchange={() => alternarTodosBloque(grupo)} aria-label={`Seleccionar todo ${grupo.nombre}`} />
 									</label>
@@ -2903,8 +2906,6 @@
 	.cuenta-destinatarios { display: inline-flex; margin-left: .35rem; padding: .1rem .45rem; border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .62rem; font-weight: 800; }
 	.fila-grupo td { padding: 0; border-bottom: 0; }
 	.grupo-cabecera { display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; font-size: .72rem; }
-	.grupo-toggle { border: 1px solid rgba(255, 255, 255, .45); border-radius: .4rem; background: transparent; color: inherit; width: 1.5rem; height: 1.5rem; cursor: pointer; line-height: 1; }
-	.grupo-toggle:hover { background: rgba(255, 255, 255, .16); }
 	.grupo-cabecera strong { font-size: .78rem; }
 	.grupo-cantidad { font-size: .66rem; opacity: .9; }
 	.grupo-totales { margin-left: auto; font-weight: 700; font-size: .7rem; white-space: nowrap; }

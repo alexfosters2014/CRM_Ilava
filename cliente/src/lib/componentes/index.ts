@@ -10,6 +10,7 @@
  *   import { Boton } from '#lib/componentes';
  */
 export { default as Boton } from './Boton.svelte';
+export { default as BotonColapsar } from './BotonColapsar.svelte';
 export { default as CampoTexto } from './CampoTexto.svelte';
 export { default as Banner } from './Banner.svelte';
 export { default as CampanaNotificaciones } from './CampanaNotificaciones.svelte';
