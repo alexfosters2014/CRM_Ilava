@@ -351,7 +351,7 @@ Gmail API / SMTP ─────────────────────
       <div class="grid">
         <div class="card">
           <strong>Plantillas</strong>
-          <p>Importación Excel desde un modal con dos acciones: descargar la plantilla modelo (17 encabezados y 4 filas de ejemplo) o subir la planilla. Catálogos validados, reimportación idempotente, edición inline, chips, líneas y borrado lógico. Se envían al Facturador por período.</p>
+          <p>Importación Excel desde un modal con dos acciones: descargar la plantilla modelo (20 encabezados y 4 filas de ejemplo) o subir la planilla. Catálogos validados, reimportación idempotente, edición inline, chips, líneas y borrado lógico. Se envían al Facturador por período.</p>
         </div>
         <div class="card">
           <strong>Facturador</strong>
@@ -817,7 +817,7 @@ Gmail API / SMTP ─────────────────────
         <tbody>
           <tr><td>Temas</td><td>Oscuro por defecto y claro opcional; la elección se guarda por navegador (<code>localStorage</code>). CSS separado por modo y tokens semánticos.</td><td>Cambiar de tema sin duplicar estilos ni migrar la base.</td></tr>
           <tr><td>Selects</td><td>Etiqueta arriba a 1 px, 0.6 rem y mayúsculas; control con borde, radio 0.7 rem y chevron propio. Los filtros usan el menú propio de <code>ChipSelect</code>; en Cobranza van en una línea con búsqueda compacta y envuelven por debajo de 1280 px.</td><td>Unificar la lectura de filtros y ganar ancho.</td></tr>
-          <tr><td>Importación de plantillas</td><td>El botón abre un modal con dos acciones: descargar la plantilla modelo (17 encabezados + 4 ejemplos) o importar la planilla. Los datos de ejemplo son una guía y se reemplazan por los reales.</td><td>Evitar planillas armadas a mano con columnas faltantes o con otro nombre.</td></tr>
+          <tr><td>Importación de plantillas</td><td>El botón abre un modal con dos acciones: descargar la plantilla modelo (20 encabezados + 4 ejemplos) o importar la planilla. Los datos de ejemplo son una guía y se reemplazan por los reales.</td><td>Evitar planillas armadas a mano con columnas faltantes o con otro nombre.</td></tr>
           <tr><td>Importación de cartera</td><td>El modal permite descargar <code>PLANTILLA COBRANZA.xlsx</code> (encabezados en la fila 5 y 4 ejemplos) y aclara que la importación es para el reporte de facturas pendientes de cobro de Zureo Go.</td><td>Respetar el corte de la exportación de Zureo y evitar planillas con encabezados en otra fila.</td></tr>
           <tr><td>Importación de servicios</td><td>El modal permite descargar <code>PLANTILLA SERVICIOS.xlsx</code> con la hoja <code>Servicios a importar</code> (4 ejemplos) y la hoja <code>Parámetros</code> con los catálogos activos. El lector elige la hoja por nombre y cae a la primera en archivos viejos.</td><td>Evitar valores fuera de catálogo y que se importe la hoja de parámetros por error.</td></tr>
           <tr><td>Notificaciones</td><td>Una sola campana en el Banner; el endpoint agrega tickets y seguimientos.</td><td>Evitar campanas duplicadas y centralizar avisos.</td></tr>
