@@ -333,6 +333,7 @@
 		}
 		if (borradores.length === 0) {
 			onCerrar();
+			notificar('Cambios guardados.', 'exito', 4000);
 			return;
 		}
 		cerrando = true;
@@ -347,6 +348,7 @@
 				borradores = borradores.filter((item) => item.key !== borrador.key);
 			}
 			onCerrar();
+			notificar('Cambios guardados.', 'exito', 4000);
 		} catch (e) {
 			notificar(
 				(e as Error).message || 'No se pudieron guardar las líneas nuevas.',
