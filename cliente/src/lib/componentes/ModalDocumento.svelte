@@ -88,7 +88,9 @@
 	}: Props = $props();
 
 	// Alta de línea: borrador local hasta que se agrega.
+	let mostrandoAlta = $state(false);
 	let nuevoCodigo = $state('');
+	let nuevoDetalle = $state('');
 	let nuevaCantidad = $state('1');
 	let nuevoImporte = $state('0');
 	let claveAlta = $state(0);
@@ -163,6 +165,27 @@
 		onLinea(lineaId, campo === 'cantidad' ? { cantidad: numero } : { importeUnitario: numero });
 	}
 
+	function iniciarAlta() {
+		if (soloLectura) return;
+		errorAlta = null;
+		nuevoCodigo = '';
+		nuevoDetalle = '';
+		nuevaCantidad = '1';
+		nuevoImporte = '0';
+		claveAlta += 1;
+		mostrandoAlta = true;
+	}
+
+	function cerrarAlta() {
+		mostrandoAlta = false;
+		errorAlta = null;
+		nuevoCodigo = '';
+		nuevoDetalle = '';
+		nuevaCantidad = '1';
+		nuevoImporte = '0';
+		claveAlta += 1;
+	}
+
 	function agregarLinea() {
 		errorAlta = null;
 		const codigo = nuevoCodigo.trim();
@@ -181,11 +204,13 @@
 			return;
 		}
 
-		onAgregar({ codigo, cantidad, importeUnitario: importe });
-		nuevoCodigo = '';
-		nuevaCantidad = '1';
-		nuevoImporte = '0';
-		claveAlta += 1;
+		onAgregar({
+			codigo,
+			cantidad,
+			importeUnitario: importe,
+			detalle: nuevoDetalle.trim() || null
+		});
+		cerrarAlta();
 	}
 
 	/** Duplica una línea existente como una línea nueva al final. */
@@ -460,13 +485,10 @@
 							</span>
 						</div>
 					{/each}
-				</div>
 
-				{#if !soloLectura}
-					<div class="alta">
-						<strong>Agregar línea</strong>
-						<div class="alta-grilla">
-							<div class="campo-alta">
+					{#if !soloLectura && mostrandoAlta}
+						<div class="fila-linea alta-fila">
+							<span class="celda-codigo">
 								{#key claveAlta}
 									<CampoArticulo
 										codigo={nuevoCodigo}
@@ -476,27 +498,65 @@
 										oncommit={(codigo) => (nuevoCodigo = codigo)}
 									/>
 								{/key}
-							</div>
-							<input
-								type="text"
-								class="entrada numero"
-								inputmode="decimal"
-								bind:value={nuevaCantidad}
-								aria-label="Cantidad de la nueva línea"
-								placeholder="Cantidad"
-							/>
-							<input
-								type="text"
-								class="entrada numero"
-								inputmode="decimal"
-								bind:value={nuevoImporte}
-								aria-label="Importe unitario de la nueva línea"
-								placeholder="Importe"
-							/>
-							<button type="button" class="btn-agregar" disabled={ocupado} onclick={agregarLinea}>
-								Agregar
-							</button>
+							</span>
+							<span>
+								<input
+									type="text"
+									class="entrada"
+									bind:value={nuevoDetalle}
+									disabled={ocupado}
+									placeholder="Detalle"
+									aria-label="Detalle de la nueva línea"
+								/>
+							</span>
+							<span>
+								<input
+									type="text"
+									class="entrada numero"
+									inputmode="decimal"
+									bind:value={nuevaCantidad}
+									disabled={ocupado}
+									aria-label="Cantidad de la nueva línea"
+									placeholder="Cantidad"
+								/>
+							</span>
+							<span>
+								<input
+									type="text"
+									class="entrada numero"
+									inputmode="decimal"
+									bind:value={nuevoImporte}
+									disabled={ocupado}
+									aria-label="Importe unitario de la nueva línea"
+									placeholder="Importe"
+								/>
+							</span>
 						</div>
+					{/if}
+				</div>
+
+				{#if !soloLectura}
+					<div class="alta">
+						{#if mostrandoAlta}
+							<div class="alta-acciones">
+								<button type="button" class="btn-pie" disabled={ocupado} onclick={cerrarAlta}>
+									Cancelar
+								</button>
+								<button type="button" class="btn-agregar" disabled={ocupado} onclick={agregarLinea}>
+									Agregar
+								</button>
+							</div>
+						{:else}
+							<button
+								type="button"
+								class="btn-agregar-linea"
+								disabled={ocupado}
+								onclick={iniciarAlta}
+							>
+								{@html iconos.agregar}
+								Agregar línea
+							</button>
+						{/if}
 					</div>
 				{/if}
 			</section>
@@ -844,39 +904,56 @@
 		cursor: default;
 	}
 
+	.alta-fila {
+		align-items: center;
+		margin-top: 0.15rem;
+		padding: 0.4rem 0.35rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.55rem;
+		background: var(--primario-tenue);
+	}
+
 	.alta {
-		display: grid;
+		display: flex;
+		justify-content: flex-start;
+		margin-top: 0.45rem;
+	}
+
+	.alta-acciones {
+		display: flex;
+		justify-content: flex-end;
 		gap: 0.4rem;
-		margin-top: 0.4rem;
-		padding-top: 0.6rem;
-		border-top: 1px dashed var(--borde-suave);
+		width: 100%;
 	}
 
-	.alta > strong {
-		font-size: 0.62rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--texto-suave);
-	}
-
-	.alta-grilla {
-		display: grid;
-		grid-template-columns: 1.6fr 0.7fr 0.9fr auto;
+	.btn-agregar-linea {
+		display: inline-flex;
+		align-items: center;
 		gap: 0.35rem;
-		align-items: start;
+		padding: 0.4rem 0.85rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.5rem;
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+		font: inherit;
+		font-size: 0.7rem;
+		font-weight: 700;
+		cursor: pointer;
 	}
 
-	.campo-alta {
-		min-width: 0;
+	.btn-agregar-linea:disabled {
+		opacity: 0.6;
+		cursor: default;
 	}
 
 	.btn-agregar {
-		padding: 0.32rem 0.8rem;
+		padding: 0.4rem 0.85rem;
 		border: 1px solid var(--primario);
-		border-radius: 0.45rem;
+		border-radius: 0.5rem;
 		background: var(--primario);
 		color: var(--texto-inverso);
-		font-size: 0.68rem;
+		font: inherit;
+		font-size: 0.7rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
