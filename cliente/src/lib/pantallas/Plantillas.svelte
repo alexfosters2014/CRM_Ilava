@@ -289,6 +289,7 @@
 			await sincronizarModal();
 		} catch (e) {
 			errorModal = (e as Error).message;
+			throw e;
 		} finally {
 			ocupadoModal = false;
 		}

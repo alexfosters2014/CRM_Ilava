@@ -11,7 +11,7 @@
 	const icono = $derived(
 		notificacion.tipo === 'exito'
 			? iconos.checkCirculo
-			: notificacion.tipo === 'error'
+			: notificacion.tipo === 'error' || notificacion.tipo === 'advertencia'
 				? iconos.alerta
 				: iconos.info
 	);
@@ -57,6 +57,12 @@
 		border-color: var(--info-borde);
 		background: var(--info-tenue);
 		color: var(--info-texto);
+	}
+
+	.toast.advertencia {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
 	}
 
 	.toast :global(svg) {
