@@ -9,6 +9,7 @@
 		agregarLineaFactura,
 		cambiarEstadoFactura,
 		contarDocumentos,
+		crearVariable,
 		devolverAFacturador,
 		eliminarFacturas,
 		eliminarLineaFactura,
@@ -119,6 +120,7 @@
 	let motivo = $state('');
 	let nuevaVariable = $state('');
 	let modalNuevaVariable = $state(false);
+	let creandoVariable = $state(false);
 	let errorVariable = $state<string | null>(null);
 	let errorEnvio = $state<string | null>(null);
 
@@ -791,7 +793,8 @@
 		errorVariable = null;
 	}
 
-	function agregarVariable() {
+	async function agregarVariable() {
+		if (creandoVariable) return;
 		const nombre = nuevaVariable.trim();
 		errorVariable = null;
 
@@ -808,8 +811,31 @@
 			return;
 		}
 
-		variables = [...variables, { id: 0, nombre, valor: '' }];
-		cerrarModalNuevaVariable();
+		creandoVariable = true;
+		try {
+			// Se persiste al instante: si se recarga la página no se pierde el alta.
+			const creada = await crearVariable(nombre);
+			if (
+				!variables.some(
+					(variable) => claveVariable(variable.nombre) === claveVariable(creada.nombre)
+				)
+			) {
+				variables = [
+					...variables,
+					{ id: creada.id, nombre: creada.nombre, valor: creada.valor ?? '' }
+				];
+				const previas = JSON.parse(variablesGuardadas) as [string, string][];
+				variablesGuardadas = JSON.stringify([
+					...previas,
+					[claveVariable(creada.nombre), creada.valor ?? '']
+				]);
+			}
+			cerrarModalNuevaVariable();
+		} catch (e) {
+			errorVariable = (e as Error).message;
+		} finally {
+			creandoVariable = false;
+		}
 	}
 
 	function borrarVariable(nombre: string) {
@@ -2099,7 +2125,9 @@
 			<button type="button" class="btn-secundario" onclick={cerrarModalNuevaVariable}>
 				Cancelar
 			</button>
-			<button type="button" class="btn-primario" onclick={agregarVariable}>Agregar</button>
+			<button type="button" class="btn-primario" disabled={creandoVariable} onclick={agregarVariable}>
+				{creandoVariable ? 'Creando…' : 'Agregar'}
+			</button>
 		{/snippet}
 		<div class="modal-variable">
 			{#if errorVariable}
@@ -2115,6 +2143,7 @@
 					bind:value={nuevaVariable}
 					placeholder="nueva-variable"
 					aria-label="Nombre de la variable"
+					disabled={creandoVariable}
 					onkeydown={(evento) => {
 						if (evento.key === 'Enter') {
 							evento.preventDefault();
