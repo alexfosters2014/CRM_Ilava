@@ -24,7 +24,8 @@
 		type GrupoPlantillas,
 		type LineaPlantilla,
 		type PlantillaListado,
-		type ResumenImportacion
+		type ResumenImportacion,
+		type Variable
 	} from '#lib/servicios-datos-api/index.ts';
 	import Facturador from './Facturador.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
@@ -54,7 +55,7 @@
 
 	let grupos = $state<GrupoPlantillas[]>([]);
 	let catalogos = $state<Catalogos | null>(null);
-	let variables = $state<{ nombre: string }[]>([]);
+	let variables = $state<Variable[]>([]);
 	let cargando = $state(true);
 	let importando = $state(false);
 	let eliminando = $state(false);
@@ -635,6 +636,17 @@
 
 	function mostrarPendiente(accion: string) {
 		notificar(`${accion}: funcionalidad prevista para la siguiente iteración.`, 'info');
+	}
+
+	function registrarVariableCreada(creada: Variable) {
+		if (
+			variables.some(
+				(variable) => variable.nombre.toLowerCase() === creada.nombre.toLowerCase()
+			)
+		) {
+			return;
+		}
+		variables = [...variables, creada];
 	}
 
 	function abrirModalGrupo() {
@@ -1301,6 +1313,7 @@
 			opcionesPrecio={preciosParaMoneda(modalPlantilla?.monedaId ?? null).map((precio) => precio.nombre)}
 			opcionesEtiqueta={modalPlantilla ? opcionesEtiquetaDe(modalPlantilla) : []}
 			variables={variables.map((variable) => variable.nombre)}
+			onVariableCreada={registrarVariableCreada}
 			ocupado={ocupadoModal}
 			error={errorModal}
 			mostrarFecha={false}

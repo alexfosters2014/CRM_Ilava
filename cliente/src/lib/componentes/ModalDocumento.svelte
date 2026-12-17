@@ -16,6 +16,7 @@
 	import { iconos } from './iconos.ts';
 	import { confirmar } from './confirmacion.svelte.ts';
 	import { notificar } from './notificaciones.svelte.ts';
+	import { crearVariable, type Variable } from '#lib/servicios-datos-api/index.ts';
 	import type {
 		Articulo,
 		CampoDocumento,
@@ -36,6 +37,8 @@
 		opcionesEtiqueta?: { id: number; nombre: string }[];
 		/** Nombres de variables de facturación disponibles para insertar en la adenda. */
 		variables?: string[];
+		/** Notifica al padre cuando se crea una variable nueva desde el modal. */
+		onVariableCreada?: (variable: Variable) => void;
 		soloLectura?: boolean;
 		ocupado?: boolean;
 		error?: string | null;
@@ -76,6 +79,7 @@
 		opcionesPrecio,
 		opcionesEtiqueta = [],
 		variables = [],
+		onVariableCreada,
 		soloLectura = false,
 		ocupado = false,
 		error = null,
@@ -92,6 +96,17 @@
 	}: Props = $props();
 
 	let textareaAdenda: HTMLTextAreaElement | undefined = $state();
+	let variablesExtra = $state<string[]>([]);
+	let variablesDisponibles = $derived([
+		...variables,
+		...variablesExtra.filter(
+			(nombre) => !variables.some((existente) => existente.toLowerCase() === nombre.toLowerCase())
+		)
+	]);
+	let modalVariableAbierta = $state(false);
+	let nombreVariableNueva = $state('');
+	let errorVariableNueva = $state<string | null>(null);
+	let creandoVariable = $state(false);
 
 	// Líneas nuevas: borradores locales editables como una planilla. Se
 	// persisten al cerrar el modal si todo el documento es válido.
@@ -158,6 +173,59 @@
 		textarea.focus();
 		textarea.setSelectionRange(cursor, cursor);
 		aplicarCabecera('comentarioGeneral', nuevo);
+	}
+
+	function abrirModalVariable() {
+		if (soloLectura || ocupado || cerrando) return;
+		nombreVariableNueva = '';
+		errorVariableNueva = null;
+		modalVariableAbierta = true;
+	}
+
+	function cerrarModalVariable() {
+		if (creandoVariable) return;
+		modalVariableAbierta = false;
+		nombreVariableNueva = '';
+		errorVariableNueva = null;
+	}
+
+	async function crearVariableDesdeModal() {
+		if (creandoVariable) return;
+		const nombre = nombreVariableNueva.trim();
+		errorVariableNueva = null;
+		if (!nombre) {
+			errorVariableNueva = 'Escribí el nombre de la variable';
+			return;
+		}
+		if (!/^[\w-]+$/.test(nombre)) {
+			errorVariableNueva = 'El nombre solo admite letras, números, guion y guion bajo';
+			return;
+		}
+		if (
+			variablesDisponibles.some((existente) => existente.toLowerCase() === nombre.toLowerCase())
+		) {
+			errorVariableNueva = 'Esa variable ya existe';
+			return;
+		}
+
+		creandoVariable = true;
+		try {
+			const creada = await crearVariable(nombre);
+			if (
+				!variablesDisponibles.some(
+					(existente) => existente.toLowerCase() === creada.nombre.toLowerCase()
+				)
+			) {
+				variablesExtra = [...variablesExtra, creada.nombre];
+			}
+			onVariableCreada?.(creada);
+			creandoVariable = false;
+			cerrarModalVariable();
+		} catch (e) {
+			errorVariableNueva = (e as Error).message;
+		} finally {
+			creandoVariable = false;
+		}
 	}
 
 	/** Guarda un texto al salir, solo si cambió. */
@@ -397,7 +465,8 @@
 	onkeydown={(evento) => {
 		if (evento.key === 'Escape') {
 			evento.preventDefault();
-			void intentarCerrar();
+			if (modalVariableAbierta) cerrarModalVariable();
+			else void intentarCerrar();
 		}
 	}}
 />
@@ -420,7 +489,8 @@
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') {
 				evento.stopPropagation();
-				void intentarCerrar();
+				if (modalVariableAbierta) cerrarModalVariable();
+				else void intentarCerrar();
 			}
 		}}
 	>
@@ -549,9 +619,9 @@
 								guardarTexto('comentarioGeneral', evento.currentTarget.value, documento.comentarioGeneral)}
 						></textarea>
 					</label>
-					{#if !soloLectura && variables.length > 0}
+					{#if !soloLectura}
 						<div class="variables-adenda" aria-label="Variables disponibles">
-							{#each variables as nombre (nombre)}
+							{#each variablesDisponibles as nombre (nombre)}
 								<button
 									type="button"
 									class="chip-variable"
@@ -564,6 +634,17 @@
 									{nombre}
 								</button>
 							{/each}
+							<button
+								type="button"
+								class="chip-variable chip-variable-agregar"
+								disabled={ocupado || cerrando}
+								title="Agregar nueva variable"
+								aria-label="Agregar nueva variable"
+								onmousedown={(evento) => evento.preventDefault()}
+								onclick={abrirModalVariable}
+							>
+								+
+							</button>
 						</div>
 					{/if}
 				</div>
@@ -817,6 +898,81 @@
 		</footer>
 	</div>
 </div>
+
+{#if modalVariableAbierta}
+	<div
+		class="fondo-variable"
+		role="presentation"
+		onclick={(evento) => {
+			if (evento.target === evento.currentTarget) cerrarModalVariable();
+		}}
+	>
+		<div
+			class="modal-variable"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Agregar nueva variable"
+		>
+			<header class="modal-variable-cabecera">
+				<div>
+					<span class="modal-variable-kicker">VARIABLES</span>
+					<h3>Agregar nueva variable</h3>
+				</div>
+				<button
+					type="button"
+					class="btn-cerrar"
+					aria-label="Cerrar"
+					disabled={creandoVariable}
+					onclick={cerrarModalVariable}
+				>
+					×
+				</button>
+			</header>
+			<div class="modal-variable-cuerpo">
+				{#if errorVariableNueva}
+					<p class="mensaje error" role="alert">{errorVariableNueva}</p>
+				{/if}
+				<p class="ayuda-variable">
+					En la adenda se inserta como <code>{'{{nombre}}'}</code>. También queda disponible en
+					el panel de variables del Facturador.
+				</p>
+				<label class="campo">
+					<span>Nombre de la variable</span>
+					<input
+						bind:value={nombreVariableNueva}
+						placeholder="nueva-variable"
+						aria-label="Nombre de la variable"
+						disabled={creandoVariable}
+						onkeydown={(evento) => {
+							if (evento.key === 'Enter') {
+								evento.preventDefault();
+								void crearVariableDesdeModal();
+							}
+						}}
+					/>
+				</label>
+			</div>
+			<footer class="modal-variable-pie">
+				<button
+					type="button"
+					class="btn-pie"
+					disabled={creandoVariable}
+					onclick={cerrarModalVariable}
+				>
+					Cancelar
+				</button>
+				<button
+					type="button"
+					class="btn-agregar"
+					disabled={creandoVariable}
+					onclick={() => void crearVariableDesdeModal()}
+				>
+					{creandoVariable ? 'Creando…' : 'Agregar'}
+				</button>
+			</footer>
+		</div>
+	</div>
+{/if}
 
 <style>
 	.fondo-modal {
@@ -1111,6 +1267,106 @@
 
 	.chip-variable:disabled {
 		opacity: 0.55;
+		cursor: default;
+	}
+
+	.chip-variable-agregar {
+		border-style: dashed;
+		border-color: var(--primario);
+		background: transparent;
+		padding-inline: 0.6rem;
+		font-size: 0.85rem;
+		line-height: 1;
+	}
+
+	.fondo-variable {
+		position: fixed;
+		inset: 0;
+		z-index: 95;
+		display: grid;
+		place-items: center;
+		padding: 1.2rem;
+		background: var(--velo-modal);
+	}
+
+	.modal-variable {
+		display: grid;
+		width: min(24rem, 100%);
+		border: 1px solid var(--borde);
+		border-radius: 0.9rem;
+		background: var(--modal-fondo);
+		box-shadow: var(--sombra-modal);
+		overflow: hidden;
+	}
+
+	.modal-variable-cabecera {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 1rem 1.1rem 0.8rem;
+		border-bottom: 1px solid var(--borde-suave);
+		background: var(--modal-cabecera-fondo);
+	}
+
+	.modal-variable-kicker {
+		display: block;
+		margin-bottom: 0.15rem;
+		color: var(--primario-texto);
+		font-size: 0.58rem;
+		font-weight: 800;
+		letter-spacing: 0.08em;
+	}
+
+	.modal-variable-cabecera h3 {
+		margin: 0;
+		color: var(--texto);
+		font-size: 0.92rem;
+	}
+
+	.modal-variable-cuerpo {
+		display: grid;
+		gap: 0.7rem;
+		padding: 1rem 1.1rem;
+	}
+
+	.ayuda-variable {
+		margin: 0;
+		color: var(--texto-suave);
+		font-size: 0.7rem;
+		line-height: 1.45;
+	}
+
+	.ayuda-variable code {
+		padding: 0.05rem 0.25rem;
+		border-radius: 0.3rem;
+		background: var(--superficie-alta);
+		color: var(--texto);
+		font-size: 0.68rem;
+	}
+
+	.modal-variable-pie {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		padding: 0.8rem 1.1rem;
+		border-top: 1px solid var(--borde-suave);
+	}
+
+	.btn-agregar {
+		padding: 0.4rem 0.85rem;
+		border: 1px solid var(--primario);
+		border-radius: 0.5rem;
+		background: var(--primario);
+		color: var(--texto-inverso);
+		font: inherit;
+		font-size: 0.72rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-agregar:disabled {
+		opacity: 0.6;
 		cursor: default;
 	}
 
