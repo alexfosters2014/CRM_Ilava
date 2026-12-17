@@ -1852,6 +1852,7 @@
 		opcionesComprobante={(catalogos?.tiposComprobantes ?? []).map((comprobante) => comprobante.nombre)}
 		opcionesPrecio={preciosParaMoneda(documentoModal.moneda).map((precio) => precio.nombre)}
 		opcionesEtiqueta={opcionesEtiquetaFactura()}
+		variables={variables.map((variable) => variable.nombre)}
 		soloLectura={vista !== 'facturador'}
 		{ocupado}
 		{error}
