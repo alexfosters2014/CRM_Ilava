@@ -492,6 +492,34 @@ Reglas de importación:
 - Reimportar el mismo archivo **no duplica** nada: las plantillas se reutilizan y
   se **reemplazan** sus líneas con el contenido del nuevo archivo.
 
+#### Exportar y actualizar plantillas seleccionadas por ID
+
+En la pestaña Plantillas, al seleccionar una o más plantillas la barra flotante
+ofrece **Exportar seleccionadas**. Descarga un `.xlsx` con una fila por línea y
+las mismas 20 columnas de la planilla modelo, más la columna **`ID`** como
+primera columna (el id de la plantilla repetido en cada una de sus líneas).
+
+El botón **Actualizar plantilla masiva** (junto a Importar Excel) pide ese
+archivo modificado y lo procesa en dos pasos:
+
+1. **Validar (no guarda nada)**: informa por fila, ID y campo cualquier error o
+   inconsistencia (ID inexistente, servicio o catálogo deshabilitado, fechas o
+   números inválidos, valores distintos entre líneas de una misma plantilla,
+   colisión de contacto + número). Si hay errores, no se modifica ninguna
+   plantilla y se puede corregir el archivo y volver a subirlo.
+2. **Aplicar cambios**: si la planilla es válida muestra un resumen de lo que se
+   va a actualizar y pide confirmación. Al aplicar vuelve a validar dentro de
+   una transacción; si algo cambió mientras tanto, se rechaza todo sin guardar.
+
+La actualización es parcial y por ID: solo se tocan las plantillas presentes en
+el archivo y únicamente los valores que cambiaron. Los campos que no están en la
+planilla (`etiqueta`, correo de envío, lleva adjuntos) no se modifican. Las
+líneas existentes se actualizan en su lugar por posición dentro de la plantilla
+y conservan su `comentario` interno y su `novedad`; las filas extra se agregan
+como líneas nuevas y ninguna línea existente se borra. `Artículo: nombre` y
+`Porcentaje de Descuento` se ignoran al actualizar. En la columna `Detalle` se
+lee el detalle auxiliar del documento.
+
 Los chips de la plantilla (comprobante, moneda, precio, ID de cliente) son
 selects que editan la fila (`PATCH /api/plantillas/[id]`). Igual que en el
 Facturador, la tabla permite **edición rápida** del comentario general, el

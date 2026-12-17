@@ -1,4 +1,9 @@
-import { leerPlantillasDesdeExcel, type FilaImportacion } from '#lib/servicios/importacion.ts';
+import {
+	leerPlantillasDesdeExcel,
+	type ErrorActualizacionPlantilla,
+	type FilaActualizacionPlantilla,
+	type FilaImportacion
+} from '#lib/servicios/importacion.ts';
 
 /**
  * Capa: ServiciosDatosAPI (plantillas)
@@ -68,6 +73,21 @@ export interface ResumenImportacion {
 	plantillasReutilizadas: number;
 	lineasInsertadas: number;
 	serviciosOmitidos: ServicioOmitido[];
+}
+
+export interface ResumenActualizacionPlantillas {
+	filas: number;
+	plantillas: number;
+	plantillasActualizadas: number;
+	lineasActualizadas: number;
+	lineasNuevas: number;
+}
+
+export interface ResultadoActualizacionPlantillas {
+	valida: boolean;
+	aplicada: boolean;
+	errores: ErrorActualizacionPlantilla[];
+	resumen: ResumenActualizacionPlantillas;
 }
 
 export interface Catalogos {
@@ -142,6 +162,37 @@ export async function importarPlantillasDesdeArchivo(archivo: File): Promise<Res
 	}
 
 	return datos;
+}
+
+/**
+ * Valida (aplicar=false) o valida y aplica (aplicar=true) una actualización
+ * masiva de plantillas identificadas por ID.
+ */
+export async function procesarActualizacionPlantillas(
+	filas: FilaActualizacionPlantilla[],
+	aplicar: boolean
+): Promise<ResultadoActualizacionPlantillas> {
+	const res = await fetch('/api/plantillas/actualizar-masiva', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ filas, aplicar })
+	});
+
+	const datos = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		const detalles = Array.isArray(datos?.detalles)
+			? (datos.detalles as { campo?: string; mensaje?: string }[]).map((detalle) => ({
+					campo: detalle.campo ?? '',
+					mensaje: detalle.mensaje ?? ''
+				}))
+			: undefined;
+		throw new ErrorImportacionPlantillas(
+			datos?.error ?? 'No se pudo procesar la actualización masiva',
+			{ detalles }
+		);
+	}
+
+	return datos as ResultadoActualizacionPlantillas;
 }
 
 /** Actualiza los chips de la plantilla, el comentario general y los auxiliares. */

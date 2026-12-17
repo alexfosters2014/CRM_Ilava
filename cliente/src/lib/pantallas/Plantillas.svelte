@@ -19,14 +19,22 @@
 		listarPlantillas,
 		listarVariables,
 		obtenerConfiguracionFacturacion,
+		procesarActualizacionPlantillas,
 		type Catalogos,
 		type EstadoFactura,
 		type GrupoPlantillas,
 		type LineaPlantilla,
 		type PlantillaListado,
+		type ResumenActualizacionPlantillas,
 		type ResumenImportacion,
 		type Variable
 	} from '#lib/servicios-datos-api/index.ts';
+	import {
+		leerActualizacionPlantillasDesdeExcel,
+		type ErrorActualizacionPlantilla,
+		type FilaActualizacionPlantilla
+	} from '#lib/servicios/importacion.ts';
+	import { descargarActualizacionPlantillas } from '#lib/servicios/exportacion-plantillas.ts';
 	import Facturador from './Facturador.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
@@ -60,11 +68,31 @@
 	let variables = $state<Variable[]>([]);
 	let cargando = $state(true);
 	let importando = $state(false);
+	let actualizandoMasiva = $state(false);
 	let eliminando = $state(false);
 	let error = $state<string | null>(null);
 	let inputArchivo: HTMLInputElement | undefined = $state();
+	let inputActualizacion: HTMLInputElement | undefined = $state();
 	/** Modal con las dos acciones: descargar el modelo o importar la planilla. */
 	let modalImportacion = $state(false);
+	/** Archivo validado (sin errores) pendiente de confirmar para aplicar. */
+	let archivoActualizacion = $state<{
+		filas: FilaActualizacionPlantilla[];
+		errores: ErrorActualizacionPlantilla[];
+	} | null>(null);
+	type ReporteActualizacion =
+		| {
+				tipo: 'validacion' | 'aplicada';
+				errores: ErrorActualizacionPlantilla[];
+				resumen: ResumenActualizacionPlantillas;
+		  }
+		| {
+				tipo: 'error';
+				mensaje: string;
+				faltantes?: Record<string, string[]>;
+				detalles?: { campo: string; mensaje: string }[];
+		  };
+	let reporteActualizacion = $state<ReporteActualizacion | null>(null);
 
 	/** Asignación masiva de grupo de facturación a las plantillas seleccionadas. */
 	let modalGrupo = $state(false);
@@ -397,6 +425,127 @@
 			error = null;
 		} catch (e) {
 			error = (e as Error).message;
+		}
+	}
+
+	/** Exporta las plantillas seleccionadas con la columna ID para editarlas. */
+	function exportarSeleccionadas() {
+		if (seleccionadas.length === 0) return;
+		error = null;
+		try {
+			const resumen = descargarActualizacionPlantillas(grupos, seleccionadas);
+			notificar(
+				`${resumen.plantillas} ${resumen.plantillas === 1 ? 'plantilla exportada' : 'plantillas exportadas'} (${resumen.filas} ${resumen.filas === 1 ? 'línea' : 'líneas'}).`
+			);
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+
+	function cerrarReporteActualizacion() {
+		reporteActualizacion = null;
+		archivoActualizacion = null;
+	}
+
+	function elegirArchivoActualizacion() {
+		cerrarReporteActualizacion();
+		inputActualizacion?.click();
+	}
+
+	/** Paso 1: lee el archivo y lo valida sin grabar nada. */
+	async function actualizarMasiva(evento: Event) {
+		const entrada = evento.currentTarget as HTMLInputElement;
+		const archivo = entrada.files?.[0];
+		if (!archivo) return;
+
+		actualizandoMasiva = true;
+		error = null;
+		reporteActualizacion = null;
+		archivoActualizacion = null;
+		try {
+			const lectura = await leerActualizacionPlantillasDesdeExcel(archivo);
+			if (lectura.filas.length === 0) {
+				reporteActualizacion = {
+					tipo: 'validacion',
+					errores: lectura.errores,
+					resumen: {
+						filas: 0,
+						plantillas: 0,
+						plantillasActualizadas: 0,
+						lineasActualizadas: 0,
+						lineasNuevas: 0
+					}
+				};
+				return;
+			}
+
+			const resultado = await procesarActualizacionPlantillas(lectura.filas, false);
+			const errores = [...lectura.errores, ...resultado.errores];
+			const valida = errores.length === 0 && resultado.valida;
+			reporteActualizacion = {
+				tipo: 'validacion',
+				errores,
+				resumen: resultado.resumen
+			};
+			archivoActualizacion = valida ? lectura : null;
+		} catch (e) {
+			archivoActualizacion = null;
+			if (e instanceof ErrorImportacionPlantillas) {
+				reporteActualizacion = {
+					tipo: 'error',
+					mensaje: e.message,
+					faltantes: e.faltantes,
+					detalles: e.detalles
+				};
+			} else {
+				reporteActualizacion = { tipo: 'error', mensaje: (e as Error).message };
+			}
+		} finally {
+			actualizandoMasiva = false;
+			entrada.value = '';
+		}
+	}
+
+	/** Paso 2: vuelve a validar y aplica la actualización en el servidor. */
+	async function aplicarActualizacionMasiva() {
+		const lectura = archivoActualizacion;
+		if (!lectura || actualizandoMasiva || lectura.errores.length > 0 || lectura.filas.length === 0) {
+			return;
+		}
+
+		actualizandoMasiva = true;
+		try {
+			const resultado = await procesarActualizacionPlantillas(lectura.filas, true);
+			if (!resultado.valida) {
+				reporteActualizacion = {
+					tipo: 'validacion',
+					errores: resultado.errores,
+					resumen: resultado.resumen
+				};
+				archivoActualizacion = null;
+				return;
+			}
+			reporteActualizacion = {
+				tipo: 'aplicada',
+				errores: [],
+				resumen: resultado.resumen
+			};
+			archivoActualizacion = null;
+			await cargar(true);
+		} catch (e) {
+			archivoActualizacion = null;
+			if (e instanceof ErrorImportacionPlantillas) {
+				reporteActualizacion = {
+					tipo: 'error',
+					mensaje: e.message,
+					faltantes: e.faltantes,
+					detalles: e.detalles
+				};
+			} else {
+				reporteActualizacion = { tipo: 'error', mensaje: (e as Error).message };
+			}
+		} finally {
+			actualizandoMasiva = false;
 		}
 	}
 
@@ -925,6 +1074,14 @@
 					<span class="pista"></span>
 					<span>Ver solo novedades</span>
 				</label>
+				<button
+					type="button"
+					class="btn-actualizar"
+					disabled={actualizandoMasiva}
+					onclick={() => inputActualizacion?.click()}
+				>
+					{actualizandoMasiva ? 'Procesando…' : 'Actualizar plantilla masiva'}
+				</button>
 				<button type="button" class="btn-importar" disabled={importando} onclick={abrirImportacion}>
 					{importando ? 'Importando…' : 'Importar Excel'}
 				</button>
@@ -935,6 +1092,14 @@
 					class="oculto"
 					onchange={importar}
 					aria-label="Seleccionar planilla de facturación"
+				/>
+				<input
+					bind:this={inputActualizacion}
+					type="file"
+					accept=".xlsx,.xls"
+					class="oculto"
+					onchange={actualizarMasiva}
+					aria-label="Seleccionar planilla de actualización masiva"
 				/>
 			</div>
 		</div>
@@ -1321,6 +1486,15 @@
 				<button
 					type="button"
 					class="lote-accion"
+					onclick={exportarSeleccionadas}
+					disabled={eliminando || guardandoGrupo}
+				>
+					<span class="lote-icono">{@html iconos.descargar}</span>
+					<span class="lote-etiqueta">Exportar seleccionadas</span>
+				</button>
+				<button
+					type="button"
+					class="lote-accion"
 					onclick={abrirModalGrupo}
 					disabled={eliminando || guardandoGrupo}
 				>
@@ -1560,6 +1734,155 @@
 		</div>
 	{/if}
 
+	<!-- Reporte de validación / resultado de la actualización masiva por ID. -->
+	{#if reporteActualizacion}
+		<div
+			class="fondo-modal"
+			role="presentation"
+			tabindex="-1"
+			use:cerrarAlClicFondo={() => cerrarReporteActualizacion()}
+			onkeydown={(evento) => {
+				if (evento.key === 'Escape' && !actualizandoMasiva) cerrarReporteActualizacion();
+			}}
+		>
+			<div
+				class="modal"
+				role="dialog"
+				aria-modal="true"
+				tabindex="-1"
+				aria-label="Actualización masiva de plantillas"
+				onclick={(evento) => evento.stopPropagation()}
+				onkeydown={(evento) => evento.stopPropagation()}
+			>
+				<header class="modal-cabecera">
+					<h2>
+						{#if reporteActualizacion.tipo === 'error'}
+							No se pudo procesar la actualización
+						{:else if reporteActualizacion.tipo === 'aplicada'}
+							Actualización completada
+						{:else if reporteActualizacion.errores.length > 0}
+							La planilla tiene errores
+						{:else}
+							Planilla validada
+						{/if}
+					</h2>
+					<button
+						type="button"
+						class="btn-cerrar"
+						aria-label="Cerrar"
+						disabled={actualizandoMasiva}
+						onclick={cerrarReporteActualizacion}
+					>
+						×
+					</button>
+				</header>
+
+				<div class="modal-cuerpo">
+					{#if reporteActualizacion.tipo === 'error'}
+						<p class="mensaje-texto">{reporteActualizacion.mensaje}</p>
+
+						{#if reporteActualizacion.faltantes}
+							<p class="mensaje-texto">
+								Estos valores no están en los catálogos. Agregalos antes de volver a intentar:
+							</p>
+							<ul class="lista-omitidos">
+								{#each Object.entries(reporteActualizacion.faltantes) as [catalogo, valores]}
+									<li>
+										<span>{catalogo}</span>
+										<span class="motivo">{valores.join(', ')}</span>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+
+						{#if reporteActualizacion.detalles && reporteActualizacion.detalles.length > 0}
+							<ul class="lista-errores">
+								{#each reporteActualizacion.detalles as detalle}
+									<li>
+										<span>{detalle.campo}</span>
+										<span class="detalle">{detalle.mensaje}</span>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					{:else if reporteActualizacion.errores.length > 0}
+						<p class="mensaje-texto">
+							No se guardó ningún cambio. Corregí el archivo y volvé a subirlo:
+						</p>
+						<ul class="lista-errores">
+							{#each reporteActualizacion.errores as error}
+								<li>
+									<span>
+										{error.fila ? `Fila ${error.fila}` : 'Archivo'}{error.id
+											? ` · ID ${error.id}`
+											: ''}{error.campo ? ` · ${error.campo}` : ''}
+									</span>
+									<span class="detalle">{error.mensaje}</span>
+								</li>
+							{/each}
+						</ul>
+					{:else if reporteActualizacion.tipo === 'aplicada'}
+						<p class="mensaje-texto">
+							Se actualizaron <strong>{reporteActualizacion.resumen.plantillasActualizadas}</strong>
+							plantillas · {reporteActualizacion.resumen.lineasActualizadas} líneas actualizadas ·
+							{reporteActualizacion.resumen.lineasNuevas} líneas nuevas.
+						</p>
+					{:else}
+						<p class="mensaje-texto">
+							La planilla es válida. Se actualizarán
+							<strong>{reporteActualizacion.resumen.plantillasActualizadas}</strong> de
+							{reporteActualizacion.resumen.plantillas} plantillas ·
+							{reporteActualizacion.resumen.lineasActualizadas} líneas actualizadas ·
+							{reporteActualizacion.resumen.lineasNuevas} líneas nuevas.
+						</p>
+						{#if reporteActualizacion.resumen.plantillasActualizadas === 0}
+							<p class="mensaje-texto">No hay cambios para aplicar.</p>
+						{/if}
+					{/if}
+				</div>
+
+				<footer class="modal-pie">
+					{#if reporteActualizacion.tipo === 'validacion' && reporteActualizacion.errores.length > 0}
+						<button
+							type="button"
+							class="btn-secundario"
+							disabled={actualizandoMasiva}
+							onclick={elegirArchivoActualizacion}
+						>
+							Elegir otro archivo
+						</button>
+						<button type="button" class="btn-primario" onclick={cerrarReporteActualizacion}>
+							Cerrar
+						</button>
+					{:else if reporteActualizacion.tipo === 'validacion' && archivoActualizacion}
+						<button
+							type="button"
+							class="btn-secundario"
+							disabled={actualizandoMasiva}
+							onclick={cerrarReporteActualizacion}
+						>
+							Cancelar
+						</button>
+						{#if reporteActualizacion.resumen.plantillasActualizadas > 0}
+							<button
+								type="button"
+								class="btn-primario"
+								disabled={actualizandoMasiva}
+								onclick={aplicarActualizacionMasiva}
+							>
+								{actualizandoMasiva ? 'Aplicando…' : 'Aplicar cambios'}
+							</button>
+						{/if}
+					{:else}
+						<button type="button" class="btn-primario" onclick={cerrarReporteActualizacion}>
+							Entendido
+						</button>
+					{/if}
+				</footer>
+			</div>
+		</div>
+	{/if}
+
 	<!-- Dos caminos: descargar el modelo con ejemplos o importar una planilla. -->
 	{#if modalImportacion}
 		<ModalPanel
@@ -1593,7 +1916,9 @@
 			<p class="importar-nota">
 				La primera hoja debe tener los encabezados del modelo. <strong>Contacto: nombre</strong> y
 				<strong>Artículo: código</strong> son obligatorios; <strong>Número</strong> agrupa las líneas
-				de una misma factura.
+				de una misma factura. Para actualizar plantillas existentes, exportá las seleccionadas con
+				<strong>Exportar seleccionadas</strong> y después usá
+				<strong>Actualizar plantilla masiva</strong>.
 			</p>
 		</ModalPanel>
 	{/if}
@@ -1700,6 +2025,9 @@
 	.punto-grupo { background: var(--primario); } .punto-plantilla { background: var(--exito); }
 	.btn-importar { border: 0; border-radius: .7rem; padding: .68rem 1rem; background: var(--primario); color: white; font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; box-shadow: 0 8px 16px rgba(80,72,245,.25); }
 	.btn-importar:disabled { opacity: .6; cursor: progress; }
+	.btn-actualizar { border: 1px solid var(--borde); border-radius: .7rem; padding: .62rem 1rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
+	.btn-actualizar:hover { border-color: var(--primario); background: var(--primario-tenue); }
+	.btn-actualizar:disabled { opacity: .6; cursor: progress; }
 	.importar-opciones { display: grid; gap: .7rem; }
 	.importar-opcion { display: flex; align-items: flex-start; gap: .85rem; width: 100%; padding: .9rem 1rem; border: 1px solid var(--borde); border-radius: .8rem; background: var(--superficie-alta); color: var(--texto); font: inherit; text-align: left; cursor: pointer; transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease; }
 	.importar-opcion:hover { border-color: var(--primario); background: var(--superficie); box-shadow: 0 8px 18px rgba(80,72,245,.12); }
@@ -1777,6 +2105,10 @@
 	.lista-omitidos { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow: auto; }
 	.lista-omitidos li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem .55rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .55rem; font-size: .72rem; }
 	.lista-omitidos .motivo { color: var(--peligro-texto); font-weight: 700; font-size: .62rem; white-space: nowrap; }
+	.lista-errores { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; max-height: 18rem; overflow: auto; }
+	.lista-errores li { display: grid; gap: .15rem; padding: .45rem .6rem; border: 1px solid var(--borde-suave); border-radius: .55rem; font-size: .7rem; }
+	.lista-errores li > span:first-child { color: var(--texto); font-weight: 700; }
+	.lista-errores .detalle { color: var(--peligro-texto); line-height: 1.4; }
 	.comentario { color: var(--texto-suave); font-size: .68rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }
 	.col-lineas { display: flex; flex-direction: column; justify-content: center; }
 	.sub { display: block; padding: 2px 0; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

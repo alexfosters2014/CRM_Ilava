@@ -15,7 +15,7 @@ import { normalizarOpcional, normalizarTexto } from '../servicios/normalizar.ts'
 import { claveEtiqueta, normalizarNombreEtiqueta } from '../servicios/etiquetas.ts';
 import { resolverArticulo } from '../servicios/articulos.ts';
 import { ErrorCatalogosFaltantes, faltantesCatalogosPlantillas } from '../servicios/importaciones.ts';
-import type { FilaImportacion } from '../validaciones/plantillas.ts';
+import type { FilaActualizacion, FilaImportacion } from '../validaciones/plantillas.ts';
 
 /**
  * Repositorio: plantillas de facturación.
@@ -97,6 +97,28 @@ export interface ResumenImportacion {
 	plantillasReutilizadas: number;
 	lineasInsertadas: number;
 	serviciosOmitidos: ServicioOmitido[];
+}
+
+export interface ErrorActualizacionMasiva {
+	fila?: number;
+	id?: number | null;
+	campo?: string;
+	mensaje: string;
+}
+
+export interface ResumenActualizacionMasiva {
+	filas: number;
+	plantillas: number;
+	plantillasActualizadas: number;
+	lineasActualizadas: number;
+	lineasNuevas: number;
+}
+
+export interface ResultadoActualizacionMasiva {
+	valida: boolean;
+	aplicada: boolean;
+	errores: ErrorActualizacionMasiva[];
+	resumen: ResumenActualizacionMasiva;
 }
 
 /** Lista las plantillas agrupadas por grupo de facturación (heredado del servicio). */
@@ -547,6 +569,663 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 		resumen.serviciosOmitidos = [...omitidos.values()];
 
 		return resumen;
+	});
+}
+
+const CAMPOS_CABECERA_ACTUALIZACION: { campo: keyof FilaActualizacion; etiqueta: string }[] = [
+	{ campo: 'contacto', etiqueta: 'Contacto: nombre' },
+	{ campo: 'agrupador', etiqueta: 'Número' },
+	{ campo: 'fecha', etiqueta: 'Fecha' },
+	{ campo: 'serie', etiqueta: 'Serie' },
+	{ campo: 'moneda', etiqueta: 'Moneda' },
+	{ campo: 'tipoComprobante', etiqueta: 'Tipo de comprobante' },
+	{ campo: 'tipoPrecio', etiqueta: 'Tipo de precio' },
+	{ campo: 'comentario', etiqueta: 'Comentario' },
+	{ campo: 'idCliente', etiqueta: 'ID Cliente' },
+	{ campo: 'idCompra', etiqueta: 'EFactura: ID Compra' },
+	{ campo: 'vencimiento', etiqueta: 'UTE fecha vencimiento' },
+	{ campo: 'detalleAuxiliar', etiqueta: 'Detalle' },
+	{ campo: 'informacionAdicional', etiqueta: 'Información Adicional' },
+	{ campo: 'grupoFacturacion', etiqueta: 'Grupo Facturación' }
+];
+
+interface CambiosLineaActualizacion {
+	articuloId?: number;
+	cantidad?: string;
+	importeUnitario?: string;
+	detalle?: string | null;
+}
+
+interface PlanActualizacion {
+	id: number;
+	fila: number;
+	cambiosCabecera: Partial<typeof plantillas.$inferInsert>;
+	actualizacionesLineas: {
+		id: number;
+		fila: number;
+		cambios: CambiosLineaActualizacion;
+	}[];
+	nuevasLineas: {
+		articuloId: number;
+		cantidad: string;
+		importeUnitario: string;
+		detalle: string | null;
+	}[];
+}
+
+function textoLimpio(valor: string | null | undefined): string | null {
+	const limpio = (valor ?? '').trim();
+	return limpio === '' ? null : limpio;
+}
+
+function valorComparacion(valor: unknown): string {
+	if (valor === null || valor === undefined) return '';
+	return normalizarTexto(String(valor));
+}
+
+/**
+ * Valida (y opcionalmente aplica) la actualización masiva de plantillas
+ * identificadas por ID.
+ *
+ * Es una actualización parcial, no un reemplazo:
+ * - Solo se tocan las plantillas cuyo ID viene en el archivo.
+ * - En la cabecera se actualizan las celdas que cambiaron; los campos que no
+ *   están en la planilla (etiqueta, correo, adjuntos) no se tocan.
+ * - Las líneas existentes se actualizan en su lugar por posición dentro de la
+ *   plantilla, conservando `id`, `comentario` y `novedad`. Las filas extra se
+ *   insertan como líneas nuevas y ninguna línea existente se borra.
+ * - Si hay cualquier error de validación no se aplica nada (`aplicar=false` o
+ *   `errores.length > 0`). La aplicación corre en la misma transacción.
+ */
+export async function actualizarPlantillasMasiva(
+	filas: FilaActualizacion[],
+	aplicar: boolean
+): Promise<ResultadoActualizacionMasiva> {
+	return db.transaction(async (tx) => {
+		const errores: ErrorActualizacionMasiva[] = [];
+		const resumen: ResumenActualizacionMasiva = {
+			filas: filas.length,
+			plantillas: 0,
+			plantillasActualizadas: 0,
+			lineasActualizadas: 0,
+			lineasNuevas: 0
+		};
+
+		const ids = [...new Set(filas.map((fila) => fila.id))];
+		resumen.plantillas = ids.length;
+		if (ids.length === 0) {
+			return { valida: true, aplicada: false, errores, resumen };
+		}
+
+		const [
+			monedasDb,
+			comprobantesDb,
+			preciosDb,
+			articulosDb,
+			gruposDb,
+			serviciosDb,
+			existentesDb,
+			lineasDb,
+			identidadesDb
+		] = await Promise.all([
+			tx.select({ id: monedas.id, nombre: monedas.codigo, activo: monedas.activo }).from(monedas),
+			tx
+				.select({ id: tiposComprobantes.id, nombre: tiposComprobantes.nombre, activo: tiposComprobantes.activo })
+				.from(tiposComprobantes),
+			tx.select({ id: tiposPrecios.id, nombre: tiposPrecios.nombre, activo: tiposPrecios.activo }).from(tiposPrecios),
+			tx
+				.select({ id: articulos.id, nombre: articulos.codigo, activo: articulos.activo })
+				.from(articulos),
+			tx
+				.select({ id: gruposFacturacion.id, nombre: gruposFacturacion.nombre, activo: gruposFacturacion.activo })
+				.from(gruposFacturacion),
+			tx
+				.select({
+					id: servicios.id,
+					contactoFacturacion: servicios.contactoFacturacion,
+					habilitado: servicios.habilitado,
+					eliminadoEn: servicios.eliminadoEn,
+					grupoId: servicios.grupoId
+				})
+				.from(servicios),
+			tx
+				.select({
+					id: plantillas.id,
+					servicioId: plantillas.servicioId,
+					agrupador: plantillas.agrupador,
+					fecha: plantillas.fecha,
+					serie: plantillas.serie,
+					monedaId: plantillas.monedaId,
+					tipoComprobanteId: plantillas.tipoComprobanteId,
+					tipoPrecioId: plantillas.tipoPrecioId,
+					idCliente: plantillas.idCliente,
+					comentarioGeneral: plantillas.comentarioGeneral,
+					idCompra: plantillas.idCompra,
+					detalleAuxiliar: plantillas.detalleAuxiliar,
+					uteVencimiento: plantillas.uteVencimiento,
+					informacionAdicional: plantillas.informacionAdicional,
+					grupoId: plantillas.grupoId,
+					eliminadoEn: plantillas.eliminadoEn
+				})
+				.from(plantillas)
+				.where(inArray(plantillas.id, ids)),
+			tx
+				.select({
+					id: plantillasLineas.id,
+					plantillaId: plantillasLineas.plantillaId,
+					articuloId: plantillasLineas.articuloId,
+					codigo: articulos.codigo,
+					cantidad: plantillasLineas.cantidad,
+					importeUnitario: plantillasLineas.importeUnitario,
+					comentario: plantillasLineas.comentario,
+					detalle: plantillasLineas.detalle,
+					novedad: plantillasLineas.novedad
+				})
+				.from(plantillasLineas)
+				.innerJoin(articulos, eq(plantillasLineas.articuloId, articulos.id))
+				.where(inArray(plantillasLineas.plantillaId, ids))
+				.orderBy(asc(plantillasLineas.id)),
+			tx
+				.select({
+					id: plantillas.id,
+					servicioId: plantillas.servicioId,
+					agrupador: plantillas.agrupador
+				})
+				.from(plantillas)
+		]);
+
+		const monedasPorId = new Map(monedasDb.map((fila) => [fila.id, fila]));
+		const comprobantesPorId = new Map(comprobantesDb.map((fila) => [fila.id, fila]));
+		const preciosPorId = new Map(preciosDb.map((fila) => [fila.id, fila]));
+		const gruposPorId = new Map(gruposDb.map((fila) => [fila.id, fila]));
+		const serviciosPorId = new Map(serviciosDb.map((fila) => [fila.id, fila]));
+
+		const monedasActivas = indexar(monedasDb.filter((fila) => fila.activo));
+		const comprobantesActivos = indexar(comprobantesDb.filter((fila) => fila.activo));
+		const preciosActivos = indexar(preciosDb.filter((fila) => fila.activo));
+		const articulosActivos = indexar(articulosDb.filter((fila) => fila.activo));
+		const gruposActivos = indexar(gruposDb.filter((fila) => fila.activo));
+		const serviciosPorNombre = new Map<
+			string,
+			{ id: number; contactoFacturacion: string; habilitado: boolean }
+		>();
+		for (const servicio of serviciosDb) {
+			if (servicio.eliminadoEn) continue;
+			serviciosPorNombre.set(normalizarTexto(servicio.contactoFacturacion), {
+				id: servicio.id,
+				contactoFacturacion: servicio.contactoFacturacion,
+				habilitado: servicio.habilitado
+			});
+		}
+
+		const existentesPorId = new Map(existentesDb.map((fila) => [fila.id, fila]));
+		const lineasPorPlantilla = new Map<number, typeof lineasDb>();
+		for (const linea of lineasDb) {
+			const lista = lineasPorPlantilla.get(linea.plantillaId) ?? [];
+			lista.push(linea);
+			lineasPorPlantilla.set(linea.plantillaId, lista);
+		}
+
+		const filasPorId = new Map<number, FilaActualizacion[]>();
+		for (const fila of filas) {
+			const lista = filasPorId.get(fila.id) ?? [];
+			lista.push(fila);
+			filasPorId.set(fila.id, lista);
+		}
+
+		const planes = new Map<number, PlanActualizacion>();
+
+		for (const [id, filasPlantilla] of filasPorId) {
+			const existente = existentesPorId.get(id);
+			if (!existente || existente.eliminadoEn) {
+				errores.push({
+					fila: filasPlantilla[0].fila,
+					id,
+					campo: 'ID',
+					mensaje: `No existe una plantilla activa con ID ${id}`
+				});
+				continue;
+			}
+
+			const agregarError = (fila: number, campo: string, mensaje: string) => {
+				errores.push({ fila, id, campo, mensaje });
+			};
+
+			const primerValor = <K extends keyof FilaActualizacion>(
+				campo: K
+			): { valor: FilaActualizacion[K] | undefined; fila: number } => {
+				const fila = filasPlantilla.find((item) => item[campo] !== undefined);
+				return fila
+					? { valor: fila[campo], fila: fila.fila }
+					: { valor: undefined, fila: filasPlantilla[0].fila };
+			};
+
+			// Inconsistencias entre líneas de la misma plantilla en campos del documento.
+			for (const { campo, etiqueta } of CAMPOS_CABECERA_ACTUALIZACION) {
+				const conValor = filasPlantilla.filter((fila) => fila[campo] !== undefined);
+				if (conValor.length <= 1) continue;
+				const distintos = new Set(conValor.map((fila) => valorComparacion(fila[campo])));
+				if (distintos.size > 1) {
+					agregarError(
+						conValor[0].fila,
+						etiqueta,
+						`Las filas de la plantilla ${id} tienen valores distintos en "${etiqueta}"`
+					);
+				}
+			}
+
+			const plan: PlanActualizacion = {
+				id,
+				fila: filasPlantilla[0].fila,
+				cambiosCabecera: {},
+				actualizacionesLineas: [],
+				nuevasLineas: []
+			};
+			const cambios = plan.cambiosCabecera;
+
+			const servicioActual = serviciosPorId.get(existente.servicioId);
+			const nombreServicioActual = servicioActual?.contactoFacturacion ?? '';
+
+			const contacto = primerValor('contacto');
+			if (contacto.valor !== undefined) {
+				const limpio = (contacto.valor ?? '').trim();
+				if (!limpio) {
+					agregarError(contacto.fila, 'Contacto: nombre', 'El contacto es obligatorio');
+				} else if (normalizarTexto(limpio) !== normalizarTexto(nombreServicioActual)) {
+					const servicio = serviciosPorNombre.get(normalizarTexto(limpio));
+					if (!servicio) {
+						agregarError(
+							contacto.fila,
+							'Contacto: nombre',
+							`El servicio "${limpio}" no existe`
+						);
+					} else if (!servicio.habilitado) {
+						agregarError(
+							contacto.fila,
+							'Contacto: nombre',
+							`El servicio "${limpio}" está deshabilitado`
+						);
+					} else if (servicio.id !== existente.servicioId) {
+						cambios.servicioId = servicio.id;
+					}
+				}
+			}
+
+			const agrupador = primerValor('agrupador');
+			if (agrupador.valor !== undefined) {
+				const limpio = (agrupador.valor ?? '').trim();
+				if (!limpio) {
+					agregarError(agrupador.fila, 'Número', 'El número agrupador es obligatorio');
+				} else if (limpio.length > 40) {
+					agregarError(agrupador.fila, 'Número', 'El número agrupador no puede superar 40 caracteres');
+				} else if (limpio !== existente.agrupador) {
+					cambios.agrupador = limpio;
+				}
+			}
+
+			const fecha = primerValor('fecha');
+			if (fecha.valor !== undefined) {
+				const nuevo = fecha.valor ?? null;
+				if (nuevo !== (existente.fecha ?? null)) cambios.fecha = nuevo;
+			}
+
+			const serie = primerValor('serie');
+			if (serie.valor !== undefined) {
+				const limpio = textoLimpio(serie.valor);
+				if (limpio && limpio.length > 20) {
+					agregarError(serie.fila, 'Serie', 'La serie no puede superar 20 caracteres');
+				} else if (limpio !== textoLimpio(existente.serie)) {
+					cambios.serie = limpio;
+				}
+			}
+
+			const resolverCatalogo = (
+				valor: string | null | undefined,
+				etiqueta: string,
+				fila: number,
+				actualId: number | null,
+				nombreActual: string,
+				activos: Map<string, number>
+			): { presente: boolean; id: number | null } => {
+				if (valor === undefined) return { presente: false, id: actualId };
+				const limpio = (valor ?? '').trim();
+				if (normalizarTexto(limpio) === normalizarTexto(nombreActual)) {
+					return { presente: true, id: actualId };
+				}
+				if (!limpio) {
+					agregarError(fila, etiqueta, `${etiqueta} no puede quedar vacío`);
+					return { presente: true, id: actualId };
+				}
+				const encontrado = activos.get(normalizarTexto(limpio));
+				if (encontrado === undefined) {
+					agregarError(
+						fila,
+						etiqueta,
+						`El valor "${limpio}" no existe o está deshabilitado en el catálogo de ${etiqueta}`
+					);
+					return { presente: true, id: actualId };
+				}
+				return { presente: true, id: encontrado };
+			};
+
+			const moneda = primerValor('moneda');
+			const cambioMoneda = resolverCatalogo(
+				moneda.valor,
+				'Moneda',
+				moneda.fila,
+				existente.monedaId,
+				existente.monedaId ? monedasPorId.get(existente.monedaId)?.nombre ?? '' : '',
+				monedasActivas
+			);
+			if (cambioMoneda.presente && cambioMoneda.id !== existente.monedaId) {
+				cambios.monedaId = cambioMoneda.id;
+			}
+
+			const tipoComprobante = primerValor('tipoComprobante');
+			const cambioComprobante = resolverCatalogo(
+				tipoComprobante.valor,
+				'Tipo de comprobante',
+				tipoComprobante.fila,
+				existente.tipoComprobanteId,
+				existente.tipoComprobanteId
+					? comprobantesPorId.get(existente.tipoComprobanteId)?.nombre ?? ''
+					: '',
+				comprobantesActivos
+			);
+			if (
+				cambioComprobante.presente &&
+				cambioComprobante.id !== existente.tipoComprobanteId
+			) {
+				cambios.tipoComprobanteId = cambioComprobante.id;
+			}
+
+			const tipoPrecio = primerValor('tipoPrecio');
+			const cambioPrecio = resolverCatalogo(
+				tipoPrecio.valor,
+				'Tipo de precio',
+				tipoPrecio.fila,
+				existente.tipoPrecioId,
+				existente.tipoPrecioId ? preciosPorId.get(existente.tipoPrecioId)?.nombre ?? '' : '',
+				preciosActivos
+			);
+			if (cambioPrecio.presente && cambioPrecio.id !== existente.tipoPrecioId) {
+				cambios.tipoPrecioId = cambioPrecio.id;
+			}
+
+			const idCliente = primerValor('idCliente');
+			if (idCliente.valor !== undefined) {
+				const limpio = (idCliente.valor ?? '').trim();
+				if (limpio === '') {
+					if (existente.idCliente !== null) cambios.idCliente = null;
+				} else if (!/^\d+$/.test(limpio)) {
+					agregarError(idCliente.fila, 'ID Cliente', 'El ID de cliente debe ser numérico');
+				} else {
+					const numero = Number(limpio);
+					if (!Number.isSafeInteger(numero) || numero <= 0) {
+						agregarError(
+							idCliente.fila,
+							'ID Cliente',
+							'El ID de cliente debe ser un entero positivo'
+						);
+					} else if (numero !== existente.idCliente) {
+						cambios.idCliente = numero;
+					}
+				}
+			}
+
+			const comentario = primerValor('comentario');
+			if (comentario.valor !== undefined) {
+				const limpio = textoLimpio(comentario.valor);
+				if (limpio !== textoLimpio(existente.comentarioGeneral)) {
+					cambios.comentarioGeneral = limpio;
+				}
+			}
+
+			const idCompra = primerValor('idCompra');
+			if (idCompra.valor !== undefined) {
+				const limpio = textoLimpio(idCompra.valor);
+				if (limpio && limpio.length > 80) {
+					agregarError(
+						idCompra.fila,
+						'EFactura: ID Compra',
+						'EFactura: ID Compra no puede superar 80 caracteres'
+					);
+				} else if (limpio !== textoLimpio(existente.idCompra)) {
+					cambios.idCompra = limpio;
+				}
+			}
+
+			const detalleAuxiliar = primerValor('detalleAuxiliar');
+			if (detalleAuxiliar.valor !== undefined) {
+				const limpio = textoLimpio(detalleAuxiliar.valor);
+				if (limpio !== textoLimpio(existente.detalleAuxiliar)) {
+					cambios.detalleAuxiliar = limpio;
+				}
+			}
+
+			const vencimiento = primerValor('vencimiento');
+			if (vencimiento.valor !== undefined) {
+				const nuevo = vencimiento.valor ?? null;
+				if (nuevo !== (existente.uteVencimiento ?? null)) cambios.uteVencimiento = nuevo;
+			}
+
+			const informacionAdicional = primerValor('informacionAdicional');
+			if (informacionAdicional.valor !== undefined) {
+				const limpio = textoLimpio(informacionAdicional.valor);
+				if (limpio !== textoLimpio(existente.informacionAdicional)) {
+					cambios.informacionAdicional = limpio;
+				}
+			}
+
+			const grupoFacturacion = primerValor('grupoFacturacion');
+			if (grupoFacturacion.valor !== undefined) {
+				const limpio = (grupoFacturacion.valor ?? '').trim();
+				const grupoActualId = existente.grupoId ?? servicioActual?.grupoId ?? null;
+				const nombreGrupoActual = grupoActualId
+					? gruposPorId.get(grupoActualId)?.nombre ?? ''
+					: '';
+				if (limpio && normalizarTexto(limpio) !== normalizarTexto(nombreGrupoActual)) {
+					const grupoId = gruposActivos.get(normalizarTexto(limpio));
+					if (grupoId === undefined) {
+						agregarError(
+							grupoFacturacion.fila,
+							'Grupo Facturación',
+							`El grupo "${limpio}" no existe o está deshabilitado`
+						);
+					} else if (grupoId !== existente.grupoId) {
+						cambios.grupoId = grupoId;
+					}
+				}
+			}
+
+			// Líneas: se actualizan en su lugar por posición; las extra se agregan.
+			const lineasActuales = lineasPorPlantilla.get(id) ?? [];
+			for (let indice = 0; indice < filasPlantilla.length; indice += 1) {
+				const fila = filasPlantilla[indice];
+				const lineaActual = lineasActuales[indice];
+				let lineaValida = true;
+
+				const codigoLimpio = fila.articuloCodigo.trim();
+				let articuloId: number | null = null;
+				if (!codigoLimpio) {
+					agregarError(fila.fila, 'Artículo: código', 'El código de artículo es obligatorio');
+					lineaValida = false;
+				} else if (
+					lineaActual &&
+					normalizarTexto(codigoLimpio) === normalizarTexto(lineaActual.codigo)
+				) {
+					articuloId = lineaActual.articuloId;
+				} else {
+					const clave =
+						normalizarOpcional(codigoLimpio) ?? normalizarTexto(codigoLimpio);
+					const articuloEncontrado = articulosActivos.get(clave);
+					if (articuloEncontrado === undefined) {
+						agregarError(
+							fila.fila,
+							'Artículo: código',
+							`El código "${codigoLimpio}" no existe o está deshabilitado en el catálogo de artículos`
+						);
+						lineaValida = false;
+					} else {
+						articuloId = articuloEncontrado;
+					}
+				}
+
+				let cantidad: number | null = null;
+				if (fila.cantidad === undefined) {
+					if (lineaActual) cantidad = Number(lineaActual.cantidad);
+					else {
+						agregarError(fila.fila, 'Cantidad', 'La cantidad es obligatoria');
+						lineaValida = false;
+					}
+				} else if (fila.cantidad === null || !Number.isFinite(fila.cantidad)) {
+					agregarError(fila.fila, 'Cantidad', 'La cantidad es obligatoria');
+					lineaValida = false;
+				} else {
+					cantidad = fila.cantidad;
+				}
+
+				let importeUnitario: number | null = null;
+				if (fila.importeUnitario === undefined) {
+					if (lineaActual) importeUnitario = Number(lineaActual.importeUnitario);
+					else {
+						agregarError(
+							fila.fila,
+							'Importe unitario (x1)',
+							'El importe unitario es obligatorio'
+						);
+						lineaValida = false;
+					}
+				} else if (
+					fila.importeUnitario === null ||
+					!Number.isFinite(fila.importeUnitario)
+				) {
+					agregarError(
+						fila.fila,
+						'Importe unitario (x1)',
+						'El importe unitario es obligatorio'
+					);
+					lineaValida = false;
+				} else {
+					importeUnitario = fila.importeUnitario;
+				}
+
+				const detalle =
+					fila.detalle !== undefined
+						? textoLimpio(fila.detalle)
+						: lineaActual
+							? textoLimpio(lineaActual.detalle)
+							: null;
+
+				if (!lineaValida || articuloId === null || cantidad === null || importeUnitario === null) {
+					continue;
+				}
+
+				if (lineaActual) {
+					const cambiosLinea: CambiosLineaActualizacion = {};
+					if (articuloId !== lineaActual.articuloId) cambiosLinea.articuloId = articuloId;
+					if (Number(lineaActual.cantidad) !== cantidad) {
+						cambiosLinea.cantidad = String(cantidad);
+					}
+					if (Number(lineaActual.importeUnitario) !== importeUnitario) {
+						cambiosLinea.importeUnitario = String(importeUnitario);
+					}
+					if (detalle !== textoLimpio(lineaActual.detalle)) {
+						cambiosLinea.detalle = detalle;
+					}
+					if (Object.keys(cambiosLinea).length > 0) {
+						plan.actualizacionesLineas.push({
+							id: lineaActual.id,
+							fila: fila.fila,
+							cambios: cambiosLinea
+						});
+					}
+				} else {
+					plan.nuevasLineas.push({
+						articuloId,
+						cantidad: String(cantidad),
+						importeUnitario: String(importeUnitario),
+						detalle
+					});
+				}
+			}
+
+			planes.set(id, plan);
+		}
+
+		// Colisión de identidad (servicio + agrupador) contra otras plantillas,
+		// incluidas las eliminadas porque el índice único las contempla.
+		const propietarios = new Map<string, number[]>();
+		for (const identidad of identidadesDb) {
+			const plan = planes.get(identidad.id);
+			const servicioId = plan?.cambiosCabecera.servicioId ?? identidad.servicioId;
+			const agrupador =
+				plan?.cambiosCabecera.agrupador ?? identidad.agrupador;
+			const clave = `${servicioId}|${normalizarTexto(agrupador)}`;
+			const lista = propietarios.get(clave) ?? [];
+			lista.push(identidad.id);
+			propietarios.set(clave, lista);
+		}
+		for (const plan of planes.values()) {
+			const existente = existentesPorId.get(plan.id);
+			if (!existente) continue;
+			const servicioId = plan.cambiosCabecera.servicioId ?? existente.servicioId;
+			const agrupador = plan.cambiosCabecera.agrupador ?? existente.agrupador;
+			const clave = `${servicioId}|${normalizarTexto(agrupador)}`;
+			const otros = (propietarios.get(clave) ?? []).filter((otroId) => otroId !== plan.id);
+			if (otros.length > 0) {
+				errores.push({
+					fila: plan.fila,
+					id: plan.id,
+					campo: 'Número',
+					mensaje: `La combinación de contacto y número ya existe en otra plantilla (ID ${otros.join(', ')})`
+				});
+			}
+		}
+
+		for (const plan of planes.values()) {
+			const hayCambiosCabecera = Object.keys(plan.cambiosCabecera).length > 0;
+			const hayCambios =
+				hayCambiosCabecera ||
+				plan.actualizacionesLineas.length > 0 ||
+				plan.nuevasLineas.length > 0;
+			if (hayCambios) resumen.plantillasActualizadas += 1;
+			resumen.lineasActualizadas += plan.actualizacionesLineas.length;
+			resumen.lineasNuevas += plan.nuevasLineas.length;
+		}
+
+		const valida = errores.length === 0;
+		if (!aplicar || !valida) {
+			return { valida, aplicada: false, errores, resumen };
+		}
+
+		for (const plan of planes.values()) {
+			const hayCambiosCabecera = Object.keys(plan.cambiosCabecera).length > 0;
+			const hayCambios =
+				hayCambiosCabecera ||
+				plan.actualizacionesLineas.length > 0 ||
+				plan.nuevasLineas.length > 0;
+			if (!hayCambios) continue;
+
+			await tx
+				.update(plantillas)
+				.set({ ...plan.cambiosCabecera, actualizadoEn: new Date() })
+				.where(eq(plantillas.id, plan.id));
+
+			for (const actualizacion of plan.actualizacionesLineas) {
+				await tx
+					.update(plantillasLineas)
+					.set(actualizacion.cambios)
+					.where(eq(plantillasLineas.id, actualizacion.id));
+			}
+			for (const nueva of plan.nuevasLineas) {
+				await tx
+					.insert(plantillasLineas)
+					.values({ ...nueva, plantillaId: plan.id });
+			}
+		}
+
+		return { valida: true, aplicada: true, errores, resumen };
 	});
 }
 
