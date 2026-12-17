@@ -367,6 +367,236 @@ export async function leerPlantillasDesdeExcel(archivo: File): Promise<FilaImpor
 	return filas;
 }
 
+/** Una fila de la planilla exportada para actualizar plantillas por ID. */
+export interface FilaActualizacionPlantilla {
+	/** Número de fila en el Excel (la fila 1 son los encabezados). */
+	fila: number;
+	id: number;
+	contacto: string;
+	agrupador: string;
+	fecha?: string | null;
+	serie?: string | null;
+	moneda?: string | null;
+	tipoComprobante?: string | null;
+	tipoPrecio?: string | null;
+	articuloCodigo: string;
+	cantidad?: number | null;
+	importeUnitario?: number | null;
+	comentario?: string | null;
+	detalle?: string | null;
+	detalleAuxiliar?: string | null;
+	informacionAdicional?: string | null;
+	idCompra?: string | null;
+	vencimiento?: string | null;
+	idCliente?: string | null;
+	grupoFacturacion?: string | null;
+}
+
+export interface ErrorActualizacionPlantilla {
+	fila?: number;
+	id?: number | null;
+	campo?: string;
+	mensaje: string;
+}
+
+export interface LecturaActualizacionPlantillas {
+	filas: FilaActualizacionPlantilla[];
+	errores: ErrorActualizacionPlantilla[];
+}
+
+/** Encabezados normalizados propios de la planilla de actualización. */
+const CAMPOS_ACTUALIZACION: Record<string, string> = {
+	...CAMPOS_PLANTILLA,
+	id: 'id',
+	'id plantilla': 'id',
+	/** En la actualización, "Detalle" es el auxiliar del documento. */
+	detalle: 'detalleAuxiliar'
+};
+
+const COLUMNAS_REQUERIDAS_ACTUALIZACION: { campo: string; etiqueta: string }[] = [
+	{ campo: 'id', etiqueta: 'ID' },
+	{ campo: 'contacto', etiqueta: 'Contacto: nombre' },
+	{ campo: 'agrupador', etiqueta: 'Número' },
+	{ campo: 'articuloCodigo', etiqueta: 'Artículo: código' },
+	{ campo: 'cantidad', etiqueta: 'Cantidad' },
+	{ campo: 'importeUnitario', etiqueta: 'Importe unitario (x1)' }
+];
+
+function enteroPositivo(valor: unknown): number | null {
+	if (typeof valor === 'number') {
+		return Number.isInteger(valor) && valor > 0 ? valor : null;
+	}
+	const limpio = aTexto(valor);
+	if (!/^\d+$/.test(limpio)) return null;
+	const numero = Number(limpio);
+	return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+}
+
+/**
+ * Lee la planilla de actualización masiva: la exportada por "Exportar
+ * seleccionadas" (con columna `ID`) y modificada por el usuario.
+ *
+ * Los errores de formato de una fila (ID, fechas o números inválidos) se
+ * informan en `errores` y esa fila no se envía a validar; el resto del archivo
+ * sigue su curso para mostrar todos los problemas juntos.
+ */
+export async function leerActualizacionPlantillasDesdeExcel(
+	archivo: File
+): Promise<LecturaActualizacionPlantillas> {
+	const libro = XLSX.read(await archivo.arrayBuffer(), { type: 'array' });
+	const hoja = libro.Sheets[libro.SheetNames[0]];
+	if (!hoja) throw new Error('El archivo no contiene hojas');
+
+	const crudas = XLSX.utils.sheet_to_json<unknown[]>(hoja, {
+		header: 1,
+		defval: '',
+		blankrows: true,
+		raw: true
+	});
+	if (crudas.length < 2) throw new Error('La planilla no tiene filas para actualizar');
+
+	const encabezados = (crudas[0] ?? []).map((valor) => normalizarClave(aTexto(valor)));
+	const campoPorColumna = encabezados.map((encabezado) => CAMPOS_ACTUALIZACION[encabezado]);
+	const camposPresentes = new Set(campoPorColumna.filter(Boolean));
+
+	const faltantes = COLUMNAS_REQUERIDAS_ACTUALIZACION.filter(
+		(columna) => !camposPresentes.has(columna.campo)
+	).map((columna) => columna.etiqueta);
+	if (faltantes.length > 0) {
+		throw new Error(
+			`La planilla no tiene las columnas requeridas: ${faltantes.join(', ')}. Descargala con "Exportar seleccionadas" y modificala sin borrar columnas.`
+		);
+	}
+
+	const filas: FilaActualizacionPlantilla[] = [];
+	const errores: ErrorActualizacionPlantilla[] = [];
+
+	for (let indice = 1; indice < crudas.length; indice += 1) {
+		const celdas = crudas[indice] ?? [];
+		if (celdas.every((celda) => aTexto(celda) === '')) continue;
+
+		const numeroFila = indice + 1;
+		const crudos: Record<string, unknown> = {};
+		for (let columna = 0; columna < celdas.length; columna += 1) {
+			const campo = campoPorColumna[columna];
+			if (campo) crudos[campo] = celdas[columna];
+		}
+
+		const id = enteroPositivo(crudos.id);
+		if (id === null) {
+			errores.push({
+				fila: numeroFila,
+				campo: 'ID',
+				mensaje: 'El ID de la plantilla debe ser un número entero positivo'
+			});
+			continue;
+		}
+
+		let filaInvalida = false;
+		const errorFila = (campo: string, mensaje: string) => {
+			errores.push({ fila: numeroFila, id, campo, mensaje });
+			filaInvalida = true;
+		};
+
+		const textoPresente = (campo: string): string | null | undefined => {
+			if (!(campo in crudos)) return undefined;
+			const valor = aTexto(crudos[campo]);
+			return valor === '' ? null : valor;
+		};
+
+		const fechaPresente = (campo: string, etiqueta: string): string | null | undefined => {
+			if (!(campo in crudos)) return undefined;
+			const valor = crudos[campo];
+			if (aTexto(valor) === '') return null;
+			const fecha = aFecha(valor);
+			if (!fecha) {
+				errorFila(etiqueta, `${etiqueta} no es una fecha válida (usá DD/MM/AAAA)`);
+				return undefined;
+			}
+			return fecha;
+		};
+
+		const numeroPresente = (
+			campo: string,
+			etiqueta: string,
+			obligatorio: boolean
+		): number | null | undefined => {
+			if (!(campo in crudos)) return undefined;
+			const valor = crudos[campo];
+			if (aTexto(valor) === '') {
+				if (obligatorio) errorFila(etiqueta, `${etiqueta} es obligatoria`);
+				return null;
+			}
+			const numero = parsearNumeroImportacion(valor);
+			// `parsearNumeroImportacion` limpia caracteres no numéricos y "texto"
+			// terminaría en 0; acá un valor sin dígitos es un error de la planilla.
+			if (numero === null || (typeof valor === 'string' && !/\d/.test(valor))) {
+				errorFila(etiqueta, `${etiqueta} debe ser un número válido`);
+				return null;
+			}
+			return numero;
+		};
+
+		const fila: FilaActualizacionPlantilla = {
+			fila: numeroFila,
+			id,
+			contacto: aTexto(crudos.contacto),
+			agrupador: aTexto(crudos.agrupador),
+			articuloCodigo: aTexto(crudos.articuloCodigo)
+		};
+
+		const fecha = fechaPresente('fecha', 'Fecha');
+		if (fecha !== undefined) fila.fecha = fecha;
+		const vencimiento = fechaPresente('vencimiento', 'UTE fecha vencimiento');
+		if (vencimiento !== undefined) fila.vencimiento = vencimiento;
+
+		const serie = textoPresente('serie');
+		if (serie !== undefined) fila.serie = serie;
+		const moneda = textoPresente('moneda');
+		if (moneda !== undefined) fila.moneda = moneda;
+		const tipoComprobante = textoPresente('tipoComprobante');
+		if (tipoComprobante !== undefined) fila.tipoComprobante = tipoComprobante;
+		const tipoPrecio = textoPresente('tipoPrecio');
+		if (tipoPrecio !== undefined) fila.tipoPrecio = tipoPrecio;
+		const comentario = textoPresente('comentario');
+		if (comentario !== undefined) fila.comentario = comentario;
+		const detalle = textoPresente('detalle');
+		if (detalle !== undefined) fila.detalle = detalle;
+		const detalleAuxiliar = textoPresente('detalleAuxiliar');
+		if (detalleAuxiliar !== undefined) fila.detalleAuxiliar = detalleAuxiliar;
+		const informacionAdicional = textoPresente('informacionAdicional');
+		if (informacionAdicional !== undefined) fila.informacionAdicional = informacionAdicional;
+		const idCompra = textoPresente('idCompra');
+		if (idCompra !== undefined) fila.idCompra = idCompra;
+		const grupoFacturacion = textoPresente('grupoFacturacion');
+		if (grupoFacturacion !== undefined) fila.grupoFacturacion = grupoFacturacion;
+
+		if ('idCliente' in crudos) {
+			const valor = aTexto(crudos.idCliente);
+			if (valor === '') {
+				fila.idCliente = null;
+			} else if (!/^\d+$/.test(valor)) {
+				errorFila('ID Cliente', 'El ID de cliente debe ser numérico');
+			} else {
+				fila.idCliente = valor;
+			}
+		}
+
+		const cantidad = numeroPresente('cantidad', 'Cantidad', true);
+		if (cantidad !== undefined) fila.cantidad = cantidad;
+		const importeUnitario = numeroPresente(
+			'importeUnitario',
+			'Importe unitario (x1)',
+			true
+		);
+		if (importeUnitario !== undefined) fila.importeUnitario = importeUnitario;
+
+		if (!filaInvalida) filas.push(fila);
+	}
+
+	return { filas, errores };
+}
+
 /** Lee un `.xlsx` de servicios y devuelve las filas para POST /api/servicios. */
 export async function leerServiciosDesdeExcel(archivo: File): Promise<FilaServicio[]> {
 	// La plantilla trae una hoja de importación y otra de parámetros. Se elige

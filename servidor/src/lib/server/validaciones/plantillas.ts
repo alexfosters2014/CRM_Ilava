@@ -46,6 +46,47 @@ export const importacionSchema = z.object({
 export type FilaImportacion = z.infer<typeof filaImportacionSchema>;
 
 /**
+ * Una fila de la planilla de actualización masiva: los mismos datos de la
+ * importación más el ID de la plantilla y el número de fila del Excel.
+ * Los campos opcionales ausentes (`undefined`) significan "no tocar".
+ */
+export const filaActualizacionSchema = z.object({
+	fila: z.number().int().positive(),
+	id: z.number().int().positive(),
+	contacto: z.string().trim(),
+	agrupador: z.string().trim(),
+	fecha: fechaIso.nullish(),
+	serie: z.string().trim().nullish(),
+	moneda: z.string().trim().nullish(),
+	tipoComprobante: z.string().trim().nullish(),
+	tipoPrecio: z.string().trim().nullish(),
+	articuloCodigo: z.string().trim(),
+	cantidad: z.number().finite().nullish(),
+	importeUnitario: z.number().finite().nullish(),
+	comentario: z.string().nullish(),
+	/** "Artículo: comentario" de la línea. */
+	detalle: z.string().nullish(),
+	/** "Detalle" auxiliar del documento. */
+	detalleAuxiliar: z.string().nullish(),
+	informacionAdicional: z.string().nullish(),
+	idCompra: z.string().trim().nullish(),
+	vencimiento: fechaIso.nullish(),
+	idCliente: z.string().trim().nullish(),
+	grupoFacturacion: z.string().trim().max(80).nullish()
+});
+
+/** Body de POST /api/plantillas/actualizar-masiva. */
+export const actualizacionMasivaSchema = z.object({
+	filas: z
+		.array(filaActualizacionSchema)
+		.min(1, 'El archivo no contiene filas para actualizar')
+		.max(10000, 'El archivo supera el máximo de 10000 filas'),
+	aplicar: z.boolean().default(false)
+});
+
+export type FilaActualizacion = z.infer<typeof filaActualizacionSchema>;
+
+/**
  * Correo de envío propio de la plantilla: `null`/vacío = hereda del servicio.
  * Normaliza a `mail1; mail2` y rechaza formatos inválidos sin guardar nada.
  */

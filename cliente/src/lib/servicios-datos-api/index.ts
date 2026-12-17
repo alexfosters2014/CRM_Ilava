@@ -76,14 +76,17 @@ export {
 	importarPlantillasDesdeArchivo,
 	listarCatalogos,
 	listarPlantillas,
-	mensajeFaltantes
+	mensajeFaltantes,
+	procesarActualizacionPlantillas
 } from './plantillas.ts';
 export type {
 	Catalogos,
 	GrupoPlantillas,
 	LineaPlantilla,
 	PlantillaListado,
+	ResumenActualizacionPlantillas,
 	ResumenImportacion,
+	ResultadoActualizacionPlantillas,
 	ServicioOmitido
 } from './plantillas.ts';
 
