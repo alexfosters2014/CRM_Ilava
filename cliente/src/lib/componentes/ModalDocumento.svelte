@@ -105,7 +105,19 @@
 	let borradores = $state<LineaBorrador[]>([]);
 	let siguienteBorrador = -1;
 	let cerrando = $state(false);
+	let huboCambios = $state(false);
 	let errorAlta = $state<string | null>(null);
+
+	/** Marca que el documento cambió y delega el guardado granular al padre. */
+	function aplicarCabecera(campo: CampoDocumento, valor: string | number | null) {
+		huboCambios = true;
+		onCabecera(campo, valor);
+	}
+
+	function aplicarLinea(lineaId: number, cambios: CambiosLineaDocumento) {
+		huboCambios = true;
+		onLinea(lineaId, cambios);
+	}
 
 	let total = $derived.by(() => {
 		let suma = 0;
@@ -135,7 +147,7 @@
 		const textarea = textareaAdenda;
 		if (!textarea) {
 			const actual = documento.comentarioGeneral ?? '';
-			onCabecera('comentarioGeneral', `${actual}${token}`);
+			aplicarCabecera('comentarioGeneral', `${actual}${token}`);
 			return;
 		}
 		const inicio = textarea.selectionStart ?? textarea.value.length;
@@ -145,7 +157,7 @@
 		const cursor = inicio + token.length;
 		textarea.focus();
 		textarea.setSelectionRange(cursor, cursor);
-		onCabecera('comentarioGeneral', nuevo);
+		aplicarCabecera('comentarioGeneral', nuevo);
 	}
 
 	/** Guarda un texto al salir, solo si cambió. */
@@ -153,7 +165,7 @@
 		if (soloLectura) return;
 		const limpio = valor.trim();
 		if (limpio === (original ?? '').trim()) return;
-		onCabecera(campo, limpio === '' ? null : limpio);
+		aplicarCabecera(campo, limpio === '' ? null : limpio);
 	}
 
 	/** Guarda una fecha dd/mm/aaaa al salir. */
@@ -165,7 +177,7 @@
 			errorAlta = fecha.error;
 			return;
 		}
-		onCabecera('fecha', fecha.iso);
+		aplicarCabecera('fecha', fecha.iso);
 	}
 
 	/** Guarda la UTE fecha de vencimiento (dd/mm/aaaa). */
@@ -177,7 +189,7 @@
 			errorAlta = fecha.error;
 			return;
 		}
-		onCabecera('uteVencimiento', fecha.iso);
+		aplicarCabecera('uteVencimiento', fecha.iso);
 	}
 
 	function guardarNumeroTexto(
@@ -190,7 +202,7 @@
 		if (campo === 'detalle') {
 			const limpio = valor.trim();
 			if (limpio === (original ?? '').trim()) return;
-			onLinea(lineaId, { detalle: limpio === '' ? null : limpio });
+			aplicarLinea(lineaId, { detalle: limpio === '' ? null : limpio });
 			return;
 		}
 		const numero = Number(valor.replace(',', '.'));
@@ -199,7 +211,7 @@
 			return;
 		}
 		if (numero === Number(original)) return;
-		onLinea(lineaId, campo === 'cantidad' ? { cantidad: numero } : { importeUnitario: numero });
+		aplicarLinea(lineaId, campo === 'cantidad' ? { cantidad: numero } : { importeUnitario: numero });
 	}
 
 	function agregarBorrador() {
@@ -241,6 +253,7 @@
 				detalle: linea.detalle,
 				comentario: linea.comentario
 			});
+			huboCambios = true;
 		} catch (e) {
 			errorAlta = (e as Error).message || 'No se pudo copiar la línea';
 		}
@@ -331,9 +344,10 @@
 			notificar(problema, 'advertencia', 4000);
 			return;
 		}
+		const hayCambios = huboCambios || borradores.length > 0;
 		if (borradores.length === 0) {
 			onCerrar();
-			notificar('Cambios guardados.', 'exito', 4000);
+			if (hayCambios) notificar('Cambios guardados.', 'exito', 4000);
 			return;
 		}
 		cerrando = true;
@@ -348,7 +362,7 @@
 				borradores = borradores.filter((item) => item.key !== borrador.key);
 			}
 			onCerrar();
-			notificar('Cambios guardados.', 'exito', 4000);
+			if (hayCambios) notificar('Cambios guardados.', 'exito', 4000);
 		} catch (e) {
 			notificar(
 				(e as Error).message || 'No se pudieron guardar las líneas nuevas.',
@@ -372,7 +386,10 @@
 			tono: 'peligro',
 			etiquetaConfirmar: 'Eliminar'
 		});
-		if (confirmado) onEliminar(linea.id);
+		if (confirmado) {
+			huboCambios = true;
+			onEliminar(linea.id);
+		}
 	}
 </script>
 
@@ -441,7 +458,7 @@
 								value={documento.etiquetaId ?? ''}
 								disabled={soloLectura}
 								onchange={(evento) =>
-									onCabecera(
+									aplicarCabecera(
 										'etiquetaId',
 										evento.currentTarget.value ? Number(evento.currentTarget.value) : null
 									)}
@@ -473,7 +490,7 @@
 						<select
 							value={documento.tipoComprobante ?? ''}
 							disabled={soloLectura}
-							onchange={(evento) => onCabecera('tipoComprobante', evento.currentTarget.value || null)}
+							onchange={(evento) => aplicarCabecera('tipoComprobante', evento.currentTarget.value || null)}
 						>
 							<option value="">Sin comprobante</option>
 							{#each opcionesComprobante as comprobante}
@@ -487,7 +504,7 @@
 						<select
 							value={documento.tipoPrecio ?? ''}
 							disabled={soloLectura}
-							onchange={(evento) => onCabecera('tipoPrecio', evento.currentTarget.value || null)}
+							onchange={(evento) => aplicarCabecera('tipoPrecio', evento.currentTarget.value || null)}
 						>
 							<option value="">Sin precio</option>
 							{#each opcionesPrecio as precio}
@@ -511,7 +528,7 @@
 						<select
 							value={documento.moneda ?? ''}
 							disabled={soloLectura}
-							onchange={(evento) => onCabecera('moneda', evento.currentTarget.value || null)}
+							onchange={(evento) => aplicarCabecera('moneda', evento.currentTarget.value || null)}
 						>
 							{#each opcionesMoneda as moneda}
 								<option value={moneda}>{moneda}</option>
@@ -571,7 +588,7 @@
 									{articulos}
 									disabled={soloLectura}
 									ariaLabel={`Código de la línea ${linea.codigo}`}
-									oncommit={(codigo) => onLinea(linea.id, { codigo })}
+									oncommit={(codigo) => aplicarLinea(linea.id, { codigo })}
 								/>
 							</span>
 							<span>
