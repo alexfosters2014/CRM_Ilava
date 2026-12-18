@@ -779,6 +779,10 @@
 			: [...seleccionadas, id];
 	}
 
+	function deseleccionarTodas() {
+		seleccionadas = [];
+	}
+
 	function seleccionarGrupo(grupo: GrupoPlantillas) {
 		const ids = grupo.plantillas.map((plantilla) => plantilla.id);
 		const completo = ids.every((id) => seleccionadas.includes(id));
@@ -1508,6 +1512,10 @@
 				<button type="button" class="lote-accion" onclick={enviarAlFacturadorSeleccionadas} disabled={eliminando}>
 					<span class="lote-icono">{@html iconos.enviar}</span>
 					<span class="lote-etiqueta">Enviar a Facturador</span>
+				</button>
+				<button type="button" class="lote-accion" onclick={deseleccionarTodas}>
+					<span class="lote-icono">{@html iconos.equis}</span>
+					<span class="lote-etiqueta">Deseleccionar todos</span>
 				</button>
 		</BarraLotes>
 	{/if}
