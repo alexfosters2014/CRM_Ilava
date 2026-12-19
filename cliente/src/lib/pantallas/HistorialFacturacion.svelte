@@ -16,8 +16,8 @@
 	 * fecha, servicio/cliente, serie, número, monto total sin IVA (neto) y
 	 * comentario general.
 	 *
-	 * Filtros en cascada: la búsqueda libre acota las fechas ofrecidas y el
-	 * filtro de fecha acota las filas; ambos se combinan con AND.
+	 * La barra de filtros arranca por el período facturado (mes/año) y al lado
+	 * la búsqueda libre por servicio/cliente (cualquier parte del texto).
 	 */
 
 	const MESES = [
@@ -56,10 +56,6 @@
 		return `${simbolo} ${formatearNumero(valor)}`;
 	}
 
-	function claveFecha(factura: FacturaHistorial): string {
-		return factura.fecha || 'SIN_FECHA';
-	}
-
 	let facturas = $state<FacturaHistorial[]>([]);
 	let periodos = $state<string[]>([]);
 	let periodo = $state<string | null>(null);
@@ -67,7 +63,6 @@
 	let cargando = $state(true);
 	let error = $state<string | null>(null);
 	let busqueda = $state('');
-	let filtroFecha = $state('TODAS');
 	let solicitud = 0;
 
 	let ultimoPeriodo = $derived(periodos[0] ?? null);
@@ -87,7 +82,6 @@
 			periodos = datos.periodos;
 			periodo = datos.periodo;
 			periodoSeleccionado = datos.periodo ?? '';
-			filtroFecha = 'TODAS';
 		} catch (e) {
 			if (id !== solicitud) return;
 			error = (e as Error).message;
@@ -106,22 +100,7 @@
 		return texto.includes(consulta);
 	}
 
-	let facturasTexto = $derived(facturas.filter((factura) => pasaTexto(factura)));
-
-	/** Fechas ofrecidas en cascada: solo las que tienen filas tras la búsqueda. */
-	let opcionesFecha = $derived.by(() => {
-		const claves = new Set(facturasTexto.map(claveFecha));
-		if (filtroFecha !== 'TODAS') claves.add(filtroFecha);
-		return [...claves].sort((a, b) => {
-			if (a === 'SIN_FECHA') return 1;
-			if (b === 'SIN_FECHA') return -1;
-			return a.localeCompare(b);
-		});
-	});
-
-	let visibles = $derived(
-		facturasTexto.filter((factura) => filtroFecha === 'TODAS' || claveFecha(factura) === filtroFecha)
-	);
+	let visibles = $derived(facturas.filter((factura) => pasaTexto(factura)));
 
 	let totales = $derived.by(() => {
 		const porMoneda = new Map<string, number>();
@@ -154,51 +133,41 @@
 				<span class="etiqueta">Último período facturado</span>
 				<strong>{ultimoPeriodo ? etiquetaPeriodo(ultimoPeriodo) : 'Sin facturaciones'}</strong>
 			</div>
-			{#if periodos.length > 1}
-				<label class="selector">
-					<span class="etiqueta">Ver período</span>
-					<select
-						bind:value={periodoSeleccionado}
-						disabled={cargando}
-						aria-label="Elegir período"
-						onchange={() => void cargar(periodoSeleccionado || null)}
-					>
-						{#each periodos as item (item)}
-							<option value={item}>{etiquetaPeriodo(item)}</option>
-						{/each}
-					</select>
-				</label>
-			{/if}
 		</div>
 	</header>
 
 	<div class="barra-herramientas">
-		<label class="buscador">
-			<span>{@html iconos.buscar}</span>
-			<input
-				bind:value={busqueda}
-				placeholder="Buscar servicio, cliente o RUT/CI..."
-				aria-label="Buscar en el historial"
-			/>
-		</label>
-		<div class="controles">
+		<div class="filtros">
 			<label class="selector fecha">
-				<span class="etiqueta">Fecha</span>
-				<select bind:value={filtroFecha} aria-label="Filtrar por fecha">
-					<option value="TODAS">Todas las fechas</option>
-					{#each opcionesFecha as clave (clave)}
-						<option value={clave}>
-							{clave === 'SIN_FECHA' ? 'Sin fecha' : formatearFecha(clave)}
-						</option>
+				<span class="etiqueta">Fecha (mes/año)</span>
+				<select
+					bind:value={periodoSeleccionado}
+					disabled={cargando || periodos.length === 0}
+					aria-label="Filtrar por mes y año"
+					onchange={() => void cargar(periodoSeleccionado || null)}
+				>
+					{#if periodos.length === 0}
+						<option value="">Sin facturaciones</option>
+					{/if}
+					{#each periodos as item (item)}
+						<option value={item}>{etiquetaPeriodo(item)}</option>
 					{/each}
 				</select>
 			</label>
-			<span class="resumen">
-				{visibles.length}
-				{visibles.length === 1 ? 'factura' : 'facturas'}
-				{periodo ? ` · ${etiquetaPeriodo(periodo)}` : ''}
-			</span>
+			<label class="buscador">
+				<span>{@html iconos.buscar}</span>
+				<input
+					bind:value={busqueda}
+					placeholder="Buscar servicio, cliente o RUT/CI..."
+					aria-label="Buscar en el historial"
+				/>
+			</label>
 		</div>
+		<span class="resumen">
+			{visibles.length}
+			{visibles.length === 1 ? 'factura' : 'facturas'}
+			{periodo ? ` · ${etiquetaPeriodo(periodo)}` : ''}
+		</span>
 	</div>
 
 	{#if error}
@@ -287,12 +256,13 @@
 	.selector select { height: 2.25rem; padding: 0 2rem 0 .65rem; border: 1px solid var(--borde); border-radius: .7rem; background-color: var(--superficie); background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right .65rem center; background-size: .6rem; color: var(--texto); font: inherit; font-size: .72rem; appearance: none; }
 	.selector select:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 
-	.barra-herramientas { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.15rem; padding: 1rem 1.15rem; border: 1px solid var(--borde); border-radius: 1rem; background: var(--superficie-panel); }
-	.buscador { display: flex; align-items: center; gap: .65rem; width: min(24rem, 100%); padding: .68rem .8rem; border: 1px solid var(--borde); border-radius: .75rem; background: var(--superficie-alta); color: var(--texto); }
+	.barra-herramientas { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.15rem; padding: 1rem 1.15rem; border: 1px solid var(--borde); border-radius: 1rem; background: var(--superficie-panel); }
+	.filtros { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; min-width: 0; }
+	.selector.fecha { min-width: 10.5rem; }
+	.buscador { display: flex; align-items: center; gap: .65rem; width: min(24rem, 100%); height: 2.25rem; padding: 0 .8rem; border: 1px solid var(--borde); border-radius: .7rem; background: var(--superficie-alta); color: var(--texto); }
 	.buscador span { display: grid; width: 1rem; place-items: center; font-size: .8rem; }
 	.buscador input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--texto); font: inherit; font-size: .75rem; }
-	.controles { display: flex; align-items: flex-end; gap: 1rem; }
-	.resumen { padding-bottom: .55rem; color: var(--texto-suave); font-size: .68rem; white-space: nowrap; }
+	.resumen { color: var(--texto-suave); font-size: .68rem; white-space: nowrap; }
 
 	.mensaje { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: .7rem; font-size: .74rem; }
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
@@ -325,8 +295,8 @@
 		.encabezado, .barra-herramientas { align-items: stretch; flex-direction: column; }
 		.periodo-info { justify-content: flex-start; }
 		.ultimo-periodo { text-align: left; }
-		.controles { align-items: stretch; flex-direction: column; gap: .5rem; }
-		.resumen { padding-bottom: 0; }
+		.filtros { align-items: stretch; flex-direction: column; gap: .5rem; }
+		.buscador { width: 100%; }
 		.tabla { overflow-x: auto; }
 		.cabecera-tabla, .fila { min-width: 62rem; }
 		.pie-tabla { min-width: 0; }
