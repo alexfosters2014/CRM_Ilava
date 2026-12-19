@@ -39,6 +39,7 @@
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import BotonNovedad from '#lib/componentes/BotonNovedad.svelte';
+	import IndicadorEnvio from '#lib/componentes/IndicadorEnvio.svelte';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
@@ -706,21 +707,6 @@
 		borradorIdCliente = plantilla.idCliente === null ? '' : String(plantilla.idCliente);
 	}
 
-	async function cambiarEnvioFactura(
-		plantilla: PlantillaListado,
-		valor: 'SIEMPRE' | 'NUNCA'
-	) {
-		const anterior = plantilla.envioFactura;
-		error = null;
-		aplicarCambioLocal(plantilla.id, { envioFactura: valor });
-		try {
-			await actualizarPlantilla(plantilla.id, { envioFactura: valor });
-		} catch (e) {
-			aplicarCambioLocal(plantilla.id, { envioFactura: anterior });
-			error = (e as Error).message;
-		}
-	}
-
 	async function cambiarLlevaAdjuntos(plantilla: PlantillaListado, valor: boolean) {
 		const anterior = plantilla.llevaAdjuntos;
 		error = null;
@@ -1161,8 +1147,6 @@
 					<span>Articulo detalle</span>
 					<span>Cantidad</span>
 					<span>Importe unitario</span>
-					<span>Novedades</span>
-					<span>Adjuntos</span>
 					<span aria-hidden="true"></span>
 				</div>
 
@@ -1298,21 +1282,6 @@
 													title={`Mail propio de esta plantilla: ${plantilla.correoEnvio}`}
 												>Mail propio</span>
 											{/if}
-											<button
-												type="button"
-												class="chip chip-envio"
-												class:no={plantilla.envioFactura === 'NUNCA'}
-												title={plantilla.envioFactura === 'NUNCA'
-													? 'No se envía por mail (DGI directo). Clic para enviar.'
-													: 'Se envía por mail a los mails de facturación. Clic para no enviar (DGI).'}
-												onclick={() =>
-													cambiarEnvioFactura(
-														plantilla,
-														plantilla.envioFactura === 'NUNCA' ? 'SIEMPRE' : 'NUNCA'
-													)}
-											>
-												{plantilla.envioFactura === 'NUNCA' ? 'No enviar por mail' : 'Enviar por mail'}
-											</button>
 											<ChipAuxiliar
 												etiqueta="ID Compra"
 												valor={plantilla.idCompra}
@@ -1459,8 +1428,8 @@
 										{#if lineas.length === 0}<span class="sub">—</span>{/if}
 									</div>
 
-									<span class="celda novedades-fila">
-										<div class="col-lineas">
+									<span class="celda acciones-agrupadas">
+										<span class="col-novedades">
 											{#each lineas as linea (linea.id)}
 												<span class="novedad-slot">
 													<BotonNovedad
@@ -1472,10 +1441,7 @@
 												</span>
 											{/each}
 											{#if lineas.length === 0}<span class="sub">—</span>{/if}
-										</div>
-									</span>
-
-									<span class="celda adjuntos-fila">
+										</span>
 										<button
 											type="button"
 											class="adjuntos-toggle"
@@ -1492,8 +1458,7 @@
 										>
 											{@html iconos.clip}
 										</button>
-									</span>
-									<span class="celda acciones-fila">
+										<IndicadorEnvio envioFactura={plantilla.envioFactura} />
 										<button
 											type="button"
 											class="btn-icono"
@@ -2109,7 +2074,7 @@
 	.estado-cobrado { border-color: var(--teal-borde); background: var(--teal-tenue); color: var(--teal-texto); }
 	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(12rem, 1.15fr) minmax(16rem, 1.75fr) 5.5rem minmax(12rem, 1.1fr) 5.5rem 8.5rem 3.6rem 5rem 3.7rem; align-items: center; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(12rem, 1.15fr) minmax(16rem, 1.75fr) 5.5rem minmax(12rem, 1.1fr) 5.5rem 8.5rem 10rem; align-items: center; }
 	.cabecera-tabla { min-height: 3.1rem; padding: 0 .35rem; border-radius: 1rem 1rem 0 0; background: var(--tabla-gradiente); color: white; font-size: .62rem; font-weight: 800; text-transform: uppercase; }
 	.cabecera-tabla span:not(:first-child) { padding-left: .45rem; }
 	.cabecera-grupo { position: relative; display: flex; align-items: center; gap: .7rem; min-height: 3.25rem; padding: 0 .35rem; }
@@ -2143,8 +2108,6 @@
 	}
 	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
 	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
-	.chip-envio { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-fuerte); cursor: pointer; }
-	.chip-envio.no { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.lista-omitidos { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow: auto; }
 	.lista-omitidos li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem .55rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .55rem; font-size: .72rem; }
@@ -2179,9 +2142,9 @@
 	.entrada { width: 100%; padding: .16rem .3rem; border: 1px solid var(--primario); border-radius: .35rem; background: var(--superficie); font: inherit; font-size: .7rem; }
 	.entrada.numero { text-align: right; }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
-	.acciones-fila { position: relative; display: flex; justify-content: center; }
-	.novedades-fila { display: flex; justify-content: center; }
-	.novedad-slot { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(0.72rem * 1.25 + 4px); }
+	.acciones-agrupadas { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding-left: .45rem; }
+	.col-novedades { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+	.novedad-slot { display: flex; align-items: center; justify-content: center; }
 	.switch-novedades { display: inline-flex; align-items: center; gap: .38rem; color: var(--texto-suave); font-size: .66rem; font-weight: 700; cursor: pointer; user-select: none; }
 	.switch-novedades input { position: absolute; opacity: 0; pointer-events: none; }
 	.switch-novedades .pista { position: relative; width: 1.8rem; height: 1rem; border-radius: 999px; background: var(--borde); transition: background 160ms ease; flex: 0 0 auto; }
@@ -2189,7 +2152,6 @@
 	.switch-novedades input:checked + .pista { background: #d97706; }
 	.switch-novedades input:checked + .pista::after { transform: translateX(.8rem); }
 	.switch-novedades input:focus-visible + .pista { outline: 2px solid var(--foco); outline-offset: 2px; }
-	.adjuntos-fila { display: flex; justify-content: center; }
 	.adjuntos-toggle {
 		display: grid;
 		place-items: center;

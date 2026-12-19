@@ -204,31 +204,33 @@
 		z-index: 1;
 		display: grid;
 		place-items: center;
-		width: 1.4rem;
-		height: 1.15rem;
+		width: 2.15rem;
+		height: 2.15rem;
 		padding: 0;
-		border: 1px solid transparent;
-		border-radius: 0.35rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.65rem;
 		background: transparent;
-		color: var(--texto-tenue);
+		color: var(--texto-suave);
 		cursor: pointer;
 		transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 	}
 
 	.btn-novedad:hover,
 	.btn-novedad.abierta {
-		border-color: var(--borde);
-		background: var(--superficie);
-		color: var(--texto-suave);
+		border-color: var(--borde-fuerte);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
 	}
 
 	.btn-novedad svg {
-		width: 0.86rem;
-		height: 0.86rem;
+		width: 1rem;
+		height: 1rem;
 	}
 
 	/* Con novedad: sólido dorado + brillo cercano y destello, siempre activo. */
 	.btn-novedad.con-novedad {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
 		color: #fbbf24;
 		animation: brilloNovedad 1.5s ease-in-out infinite;
 	}

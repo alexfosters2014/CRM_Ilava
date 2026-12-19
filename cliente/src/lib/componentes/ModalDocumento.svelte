@@ -541,17 +541,30 @@
 						</label>
 					{/if}
 
-					<label class="campo">
+					<div class="campo">
 						<span>Envío por mail</span>
-						<select
-							value={documento.envioFactura}
-							disabled={soloLectura}
-							onchange={(evento) => aplicarCabecera('envioFactura', evento.currentTarget.value)}
-						>
-							<option value="SIEMPRE">Enviar por mail</option>
-							<option value="NUNCA">No enviar por mail (DGI)</option>
-						</select>
-					</label>
+						<label class="toggle-envio">
+							<span class="interruptor">
+								<input
+									type="checkbox"
+									checked={documento.envioFactura === 'SIEMPRE'}
+									disabled={soloLectura}
+									onchange={(evento) =>
+										aplicarCabecera(
+											'envioFactura',
+											evento.currentTarget.checked ? 'SIEMPRE' : 'NUNCA'
+										)}
+									aria-label="Enviar por mail"
+								/>
+								<span class="pista"></span>
+							</span>
+							<strong class="texto-switch">
+								{documento.envioFactura === 'SIEMPRE'
+									? 'Enviar por mail'
+									: 'No enviar por mail (DGI)'}
+							</strong>
+						</label>
+					</div>
 
 					{#if mostrarFecha}
 						<label class="campo">
@@ -1461,5 +1474,74 @@
 	.btn-cerrar-pie:disabled {
 		opacity: 0.6;
 		cursor: default;
+	}
+
+	.campo .toggle-envio {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		min-height: 2.05rem;
+		cursor: pointer;
+	}
+
+	.campo .toggle-envio input {
+		position: absolute;
+		opacity: 0;
+		width: 0;
+		height: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.interruptor {
+		position: relative;
+		flex: 0 0 auto;
+		width: 2.3rem;
+		height: 1.25rem;
+	}
+
+	.interruptor .pista {
+		position: absolute;
+		inset: 0;
+		border-radius: 999px;
+		background: var(--borde-fuerte);
+		transition: background 160ms ease;
+	}
+
+	.interruptor .pista::before {
+		content: '';
+		position: absolute;
+		top: 0.15rem;
+		left: 0.18rem;
+		width: 0.95rem;
+		height: 0.95rem;
+		border-radius: 50%;
+		background: var(--superficie);
+		box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+		transition: transform 160ms ease;
+	}
+
+	.interruptor input:checked + .pista {
+		background: var(--exito);
+	}
+
+	.interruptor input:checked + .pista::before {
+		transform: translateX(1.05rem);
+	}
+
+	.interruptor input:disabled + .pista {
+		opacity: 0.6;
+		cursor: default;
+	}
+
+	.interruptor input:focus-visible + .pista {
+		outline: 2px solid var(--foco);
+		outline-offset: 2px;
+	}
+
+	.texto-switch {
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: var(--texto);
 	}
 </style>

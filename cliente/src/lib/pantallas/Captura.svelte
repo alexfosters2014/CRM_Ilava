@@ -28,6 +28,7 @@
 	} from '#lib/servicios-datos-api/index.ts';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
 	import EnvioComprobantes from '#lib/componentes/EnvioComprobantes.svelte';
+	import IndicadorEnvio from '#lib/componentes/IndicadorEnvio.svelte';
 
 	/**
 	 * Pantalla: Captura de emisión (Fase 2).
@@ -1189,11 +1190,9 @@
 								<span class="num" role="columnheader">Neto</span>
 								<span role="columnheader">Serie</span>
 								<span role="columnheader">Número</span>
-								<span role="columnheader">Envío</span>
 								<span role="columnheader">Moneda</span>
 								<span role="columnheader">Estado</span>
-								<span role="columnheader">Archivos</span>
-								<span role="columnheader">Acción</span>
+								<span role="columnheader" aria-hidden="true"></span>
 							</div>
 							{#each visibles as factura, indice (factura.facturaId)}
 								{@const conteo = conteosDocumentos[factura.facturaId]}
@@ -1208,15 +1207,6 @@
 									<span class="celda num neto" role="cell">{fmtMonto(factura.neto, factura.moneda)}</span>
 									<span class="celda mono serie-celda" role="cell">{factura.serie ?? '—'}</span>
 									<span class="celda mono numero-celda" role="cell">{factura.numero ?? '—'}</span>
-									<span class="celda envio-celda" role="cell">
-										{#if factura.envioFactura === 'NUNCA'}
-											<span class="chip-no-envio" title="Marcada para no enviar por mail (DGI directo)">
-												No se envía por mail
-											</span>
-										{:else}
-											<span class="envio-si" title="Se envía por mail a los mails de facturación">Se envía</span>
-										{/if}
-									</span>
 									<span class="celda moneda-celda" role="cell">{factura.moneda}</span>
 									<span class="celda estado-celda" role="cell">
 										<span class="insignia {claseProceso(factura.estadoProceso)}">
@@ -1226,63 +1216,66 @@
 											<small class="detalle-estado" title={factura.detalleEstado}>{factura.detalleEstado}</small>
 										{/if}
 									</span>
-									<span class="celda archivos-celda" role="cell">
-										{#if soloLectura}
-											<span class="archivos-solo">
-												{@html iconos.clip}
-												<b>{conteo?.total ?? 0}</b>
-											</span>
-										{:else}
-											<button
-												type="button"
-												class="btn-archivos"
-												class:pendiente={factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
-												title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Abrir para cargar, ver o marcar archivos.'}`}
-												onclick={() => (archivosFactura = factura)}
-											>
-												{@html iconos.clip}
-												<b>{conteo?.total ?? 0}</b>
-												{#if factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
-													<span class="alerta-adjunto">!</span>
-												{/if}
-											</button>
-										{/if}
-									</span>
-									<span class="celda accion-celda" role="cell">
-										{#if !soloLectura && factura.filaId !== null && factura.matchTipo === 'REVISAR'}
-											<button
-												type="button"
-												class="btn-accion"
-												title="Ingresar serie, número y adjuntar el PDF"
-												onclick={() => detalle && abrirRevision(detalle.lote.id, factura)}
-											>
-												{@html iconos.lapiz}<span>Resolver</span>
-											</button>
-										{:else if !soloLectura && factura.filaId !== null && factura.matchTipo === 'ORDEN'}
-											<button
-												type="button"
-												class="btn-accion"
-												class:activa={filaSeleccionada === factura.filaId}
-												onclick={() => intercambiar(fila.emisionId, factura.filaId as number)}
-											>
-												{#if filaSeleccionada === factura.filaId}
-													Elegí la otra…
-												{:else}
-													{@html iconos.orden}<span>Intercambiar</span>
-												{/if}
-											</button>
-										{:else if factura.documentoId}
-											<a
-												class="btn-accion ver"
-												href={`/api/documentos/${factura.documentoId}/archivo`}
-												target="_blank"
-												rel="noopener noreferrer"
-											>
-												{@html iconos.ojo}<span>Ver PDF</span>
-											</a>
-										{:else}
-											<span class="sin-pdf">—</span>
-										{/if}
+									<span class="celda acciones-agrupadas" role="cell">
+										<IndicadorEnvio envioFactura={factura.envioFactura} />
+										<span class="archivos-fila">
+											{#if soloLectura}
+												<span class="archivos-solo">
+													{@html iconos.clip}
+													<b>{conteo?.total ?? 0}</b>
+												</span>
+											{:else}
+												<button
+													type="button"
+													class="btn-archivos"
+													class:pendiente={factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
+													title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Abrir para cargar, ver o marcar archivos.'}`}
+													onclick={() => (archivosFactura = factura)}
+												>
+													{@html iconos.clip}
+													<b>{conteo?.total ?? 0}</b>
+													{#if factura.llevaAdjuntos && (conteo?.manualesEnvio ?? 0) === 0}
+														<span class="alerta-adjunto">!</span>
+													{/if}
+												</button>
+											{/if}
+										</span>
+										<span class="accion-fila">
+											{#if !soloLectura && factura.filaId !== null && factura.matchTipo === 'REVISAR'}
+												<button
+													type="button"
+													class="btn-accion"
+													title="Ingresar serie, número y adjuntar el PDF"
+													onclick={() => detalle && abrirRevision(detalle.lote.id, factura)}
+												>
+													{@html iconos.lapiz}<span>Resolver</span>
+												</button>
+											{:else if !soloLectura && factura.filaId !== null && factura.matchTipo === 'ORDEN'}
+												<button
+													type="button"
+													class="btn-accion"
+													class:activa={filaSeleccionada === factura.filaId}
+													onclick={() => intercambiar(fila.emisionId, factura.filaId as number)}
+												>
+													{#if filaSeleccionada === factura.filaId}
+														Elegí la otra…
+													{:else}
+														{@html iconos.orden}<span>Intercambiar</span>
+													{/if}
+												</button>
+											{:else if factura.documentoId}
+												<a
+													class="btn-accion ver"
+													href={`/api/documentos/${factura.documentoId}/archivo`}
+													target="_blank"
+													rel="noopener noreferrer"
+												>
+													{@html iconos.ojo}<span>Ver PDF</span>
+												</a>
+											{:else}
+												<span class="sin-pdf">—</span>
+											{/if}
+										</span>
 									</span>
 								</div>
 							{:else}
@@ -2097,8 +2090,8 @@
 	.fila {
 		display: grid;
 		grid-template-columns:
-			minmax(10rem, 1.4fr) minmax(7rem, 0.9fr) 3rem 6.5rem 3.2rem 4.2rem 6.4rem 3.2rem
-			minmax(9rem, 1fr) 5.5rem 6rem;
+			minmax(10rem, 1.4fr) minmax(7rem, 0.9fr) 3rem 6.5rem 3.2rem 4.2rem 3.2rem
+			minmax(9rem, 1fr) 10.5rem;
 		align-items: center;
 		gap: 0.65rem;
 		padding: 0 1.1rem;
@@ -2171,21 +2164,18 @@
 		font-size: 0.66rem;
 		font-weight: 800;
 	}
-	.chip-no-envio {
-		display: inline-block;
-		padding: 0.18rem 0.4rem;
-		border: 1px solid var(--alerta-borde);
-		border-radius: 999px;
-		background: var(--alerta-tenue);
-		color: var(--alerta-texto);
-		font-size: 0.56rem;
-		font-weight: 700;
-		line-height: 1.2;
-		white-space: nowrap;
+	.fila .celda.acciones-agrupadas {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 3px;
+		overflow: visible;
 	}
-	.envio-si {
-		color: var(--texto-suave);
-		font-size: 0.62rem;
+	.archivos-fila,
+	.accion-fila {
+		display: inline-flex;
+		align-items: center;
 	}
 	.detalle-estado {
 		display: block;
@@ -2761,8 +2751,8 @@
 	.tabla-cabecera,
 	.fila {
 		grid-template-columns:
-			minmax(10rem, 1.4fr) minmax(6.5rem, 0.9fr) 3rem 6.5rem 3rem 4rem 6.2rem 3rem
-			minmax(8rem, 1fr) 5rem 5.5rem;
+			minmax(10rem, 1.4fr) minmax(6.5rem, 0.9fr) 3rem 6.5rem 3rem 4rem 3rem
+			minmax(8rem, 1fr) 10rem;
 		gap: 0.65rem;
 	}
 	.tabla-cabecera {
@@ -2802,9 +2792,7 @@
 		padding: 0.28rem 0.6rem;
 		font-size: 0.64rem;
 	}
-	.accion-celda {
-		align-items: flex-end;
-	}
+
 	.btn-accion {
 		display: inline-flex;
 		align-items: center;

@@ -268,8 +268,7 @@
 				<span role="columnheader">Número</span>
 				<span role="columnheader" class="der">Monto total sin IVA</span>
 				<span role="columnheader">Comentario general</span>
-				<span role="columnheader" class="centro">Envío</span>
-				<span role="columnheader" class="centro">Ver</span>
+				<span role="columnheader" aria-hidden="true"></span>
 			</div>
 
 			{#each visibles as factura, indice (factura.id)}
@@ -288,9 +287,9 @@
 					<span class="celda comentario" role="cell" title={factura.comentarioGeneral ?? ''}>
 						{factura.comentarioGeneral?.trim() || '—'}
 					</span>
-					<span class="celda centro" role="cell">
+					<span class="celda acciones-agrupadas" role="cell">
 						{#if factura.enviadaPorMail}
-							<span class="tick-envio" title="Enviada por mail con éxito" aria-label="Enviada por mail con éxito">
+							<span class="tick-envio" role="img" title="Enviada por mail con éxito" aria-label="Enviada por mail con éxito">
 								{@html iconos.checkCirculo}
 							</span>
 						{:else if factura.envioFactura === 'NUNCA'}
@@ -298,8 +297,6 @@
 						{:else}
 							<span class="sin-envio" title="Sin envío por mail exitoso">—</span>
 						{/if}
-					</span>
-					<span class="celda centro" role="cell">
 						<button
 							type="button"
 							class="btn-ojo"
@@ -488,12 +485,10 @@
 	.estado-vacio p { margin: 0; color: var(--texto-suave); font-size: .85rem; }
 
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 6rem minmax(15rem, 1.5fr) 4.5rem 6.5rem 9.5rem minmax(11rem, 1.4fr) 5rem 3.2rem; align-items: center; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 6rem minmax(15rem, 1.5fr) 4.5rem 6.5rem 9.5rem minmax(11rem, 1.4fr) 8.5rem; align-items: center; }
 	.cabecera-tabla { min-height: 3.1rem; padding: 0 .8rem; border-radius: 1rem 1rem 0 0; background: var(--tabla-gradiente); color: white; font-size: .62rem; font-weight: 800; text-transform: uppercase; }
 	.cabecera-tabla span { padding-left: .45rem; }
 	.cabecera-tabla .der { text-align: right; padding-right: .45rem; }
-	.cabecera-tabla .centro { text-align: center; padding-right: .45rem; }
-	.celda.centro { display: grid; place-items: center; padding-right: .45rem; }
 	.fila { position: relative; min-height: 3rem; padding: 2px .8rem; border-bottom: 1px solid var(--borde-suave); background: var(--fila-impar-fondo, var(--superficie)); color: var(--fila-impar-texto, var(--texto)); font-size: .72rem; }
 	.fila.par { background: var(--fila-par-fondo, var(--superficie-suave)); color: var(--fila-par-texto, var(--texto)); }
 	.celda { min-width: 0; padding: .3rem 0 .3rem .45rem; overflow: hidden; text-overflow: ellipsis; }
@@ -502,8 +497,9 @@
 	.meta { display: block; color: var(--texto-suave); font-size: .62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.monto { padding-right: .45rem; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 	.comentario { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: 1.35; color: var(--texto-suave); }
-	.tick-envio { display: grid; place-items: center; color: var(--exito, #22c55e); font-size: 1.1rem; }
-	.no-envio { padding: .14rem .38rem; border: 1px solid var(--alerta-borde); border-radius: 999px; background: var(--alerta-tenue); color: var(--alerta-texto); font-size: .56rem; font-weight: 700; white-space: nowrap; }
+	.celda.acciones-agrupadas { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding-left: .45rem; }
+	.tick-envio { display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--exito-borde); border-radius: .6rem; background: var(--exito-tenue); color: var(--exito-texto); font-size: 1.05rem; }
+	.no-envio { display: inline-flex; align-items: center; height: 2rem; padding: 0 .45rem; border: 1px solid var(--alerta-borde); border-radius: .6rem; background: var(--alerta-tenue); color: var(--alerta-texto); font-size: .58rem; font-weight: 700; white-space: nowrap; }
 	.sin-envio { color: var(--texto-suave); }
 	.btn-ojo { display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--borde); border-radius: .6rem; background: transparent; color: var(--texto-suave); font-size: .95rem; cursor: pointer; }
 	.btn-ojo:hover { background: var(--primario-tenue); border-color: var(--borde-fuerte); color: var(--primario-texto); }

@@ -42,6 +42,7 @@ export const iconos: Record<string, string> = {
 		'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
 	),
 	correo: svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/>'),
+	correoNo: svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/><path d="M3 21 21 3"/>'),
 	flecha: svg('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
 	tilda: svg('<path d="M20 6 9 17l-5-5"/>'),
 	centro: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>'),
