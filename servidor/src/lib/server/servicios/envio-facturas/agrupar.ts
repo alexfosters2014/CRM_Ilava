@@ -40,12 +40,13 @@ export interface FacturaEnvio {
 	/** false cuando la descarga o el archivado del PDF falló. */
 	pdfDisponible: boolean;
 	esNotaCredito: boolean;
+	/** Decisión de envío por mail propia de la factura (snapshot de la plantilla). */
+	envioFactura: EnvioFacturaCliente;
 }
 
 export interface ServicioEnvio {
 	id: number;
 	nombre: string;
-	envioFactura: EnvioFacturaCliente;
 	/** Mails activos de FACTURACION/COMPARTIDO del servicio (unión de etiquetas). */
 	mails: string[];
 	/** Mails por etiqueta: la etiqueta de la factura manda sobre la unión. */
@@ -126,8 +127,11 @@ export function etiquetaDestino(factura: Pick<FacturaEnvio, 'etiquetaEnvio'>, se
 /**
  * Agrupa las facturas de una emisión en envíos por servicio + destino.
  *
- * El estado inicial se decide acá: OMITIDO (cliente NUNCA), SIN_MAIL (sin
- * destinatarios), INCOMPLETO (falta algún PDF) o PENDIENTE.
+ * La decisión de enviar o no es por factura: las marcadas NUNCA se separan en
+ * su propio grupo OMITIDO (aunque compartan servicio y destino con otras que
+ * sí se envían) y nunca se incluyen en un mail. El estado inicial se decide
+ * acá: OMITIDO (factura NUNCA o sin servicio), SIN_MAIL (sin destinatarios),
+ * INCOMPLETO (falta algún PDF) o PENDIENTE.
  */
 export function agruparEnvios(
 	facturas: FacturaEnvio[],
@@ -154,7 +158,8 @@ export function agruparEnvios(
 		}
 
 		const destinatarios = destinoEfectivo(factura, servicio);
-		const clave = servicio.id + '|' + hashDestino(destinatarios);
+		const enviable = factura.envioFactura !== 'NUNCA';
+		const clave = servicio.id + '|' + hashDestino(destinatarios) + '|' + (enviable ? 'S' : 'N');
 
 		let grupo = grupos.get(clave);
 		if (!grupo) {
@@ -165,7 +170,7 @@ export function agruparEnvios(
 				destinoHash: hashDestino(destinatarios),
 				destinatarios,
 				facturas: [],
-				incluida: servicio.envioFactura !== 'NUNCA',
+				incluida: enviable,
 				estadoInicial: 'PENDIENTE',
 				motivo: null
 			};
@@ -180,7 +185,7 @@ export function agruparEnvios(
 	for (const grupo of resultado) {
 		if (!grupo.incluida) {
 			grupo.estadoInicial = 'OMITIDO';
-			grupo.motivo = 'El servicio está marcado NO ENVIAR (DGI directo)';
+			grupo.motivo = 'La factura está marcada NO ENVIAR (DGI directo)';
 		} else if (grupo.destinatarios.length === 0) {
 			grupo.estadoInicial = 'SIN_MAIL';
 			grupo.motivo = grupo.etiqueta

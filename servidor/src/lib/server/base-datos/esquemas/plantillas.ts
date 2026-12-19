@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	check,
 	date,
 	index,
 	integer,
@@ -78,6 +80,14 @@ export const plantillas = pgTable(
 		}),
 		/** Mails separados por `;`. Null = usa los de facturación del servicio. */
 		correoEnvio: text('correo_envio'),
+		/**
+		 * ¿Se envía la factura por mail? Nace con el valor del servicio; se puede
+		 * cambiar por plantilla y ese cambio se copia a las facturas nuevas.
+		 */
+		envioFactura: varchar('envio_factura', { length: 20 })
+			.$type<'SIEMPRE' | 'NUNCA'>()
+			.notNull()
+			.default('SIEMPRE'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
 		actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
 		// Borrado lógico: la plantilla deja de listarse pero la fila se conserva
@@ -87,7 +97,8 @@ export const plantillas = pgTable(
 	(t) => [
 		// Identidad de negocio: evita duplicar plantillas al reimportar el mismo archivo.
 		uniqueIndex('plantillas_servicio_agrupador_uq').on(t.servicioId, t.agrupador),
-		index('plantillas_grupo_idx').on(t.grupoId)
+		index('plantillas_grupo_idx').on(t.grupoId),
+		check('plantillas_envio_factura_chk', sql`${t.envioFactura} in ('SIEMPRE', 'NUNCA')`)
 	]
 );
 

@@ -486,6 +486,7 @@ export async function resumenFacturasDeEmision(emisionId: number) {
 			numero: facturas.numero,
 			estado: facturas.estado,
 			llevaAdjuntos: facturas.llevaAdjuntos,
+			envioFactura: facturas.envioFactura,
 			fecha: facturas.fecha,
 			items: sql<number>`count(${facturaLineas.id})`.mapWith(Number),
 			neto: sql<number>`coalesce(sum(${facturaLineas.cantidad} * ${facturaLineas.importeUnitario}), 0)`.mapWith(Number)

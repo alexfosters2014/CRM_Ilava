@@ -182,7 +182,8 @@ export async function prepararEnvio(datos: {
 			numero: fila.numero,
 			documentoId: fila.documentoId,
 			pdfDisponible: fila.documentoId !== null,
-			esNotaCredito: fila.esNotaCredito
+			esNotaCredito: fila.esNotaCredito,
+			envioFactura: fila.envioFactura
 		});
 	}
 

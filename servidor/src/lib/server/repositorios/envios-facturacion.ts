@@ -5,6 +5,7 @@ import {
 	enviosFacturacion,
 	enviosFacturacionAdjuntos,
 	enviosFacturacionComprobantes,
+	facturas,
 	loteCapturaFilas,
 	lotesEnvioFacturacion,
 	servicios,
@@ -50,6 +51,8 @@ export interface FilaParaEnvio {
 	documentoId: number | null;
 	estadoDescarga: string;
 	esNotaCredito: boolean;
+	/** Decisión de envío de la factura (o de la anulada, en una nota de crédito). */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 }
 
 export async function filasParaEnvio(loteCapturaId: number): Promise<FilaParaEnvio[]> {
@@ -67,7 +70,8 @@ export async function filasParaEnvio(loteCapturaId: number): Promise<FilaParaEnv
 			lcf.numero as "numero",
 			lcf.documento_id as "documentoId",
 			lcf.estado_descarga as "estadoDescarga",
-			lcf.es_nota_credito as "esNotaCredito"
+			lcf.es_nota_credito as "esNotaCredito",
+			coalesce(fac.envio_factura, anu.envio_factura, 'SIEMPRE') as "envioFactura"
 		from lote_captura_filas lcf
 		left join facturas fac on fac.id = lcf.factura_id
 		left join facturas anu on anu.id = lcf.factura_anulada_id
@@ -87,8 +91,7 @@ export async function serviciosParaEnvio(ids: number[]): Promise<Map<number, Ser
 	const filas = await db
 		.select({
 			id: servicios.id,
-			nombre: servicios.contactoFacturacion,
-			envioFactura: servicios.envioFactura
+			nombre: servicios.contactoFacturacion
 		})
 		.from(servicios)
 		.where(inArray(servicios.id, ids));
@@ -138,7 +141,6 @@ export async function serviciosParaEnvio(ids: number[]): Promise<Map<number, Ser
 		mapa.set(fila.id, {
 			id: fila.id,
 			nombre: fila.nombre,
-			envioFactura: fila.envioFactura,
 			mails: delServicio.map((mail) => mail.email),
 			mailsPorEtiqueta: porEtiqueta,
 			mailsGenerales: generalId ? (porEtiqueta.get(generalId) ?? []) : []
@@ -442,7 +444,6 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 			destinatarios: enviosFacturacion.destinatarios,
 			destinatariosOverride: enviosFacturacion.destinatariosOverride,
 			excluidaManual: enviosFacturacion.excluidaManual,
-			envioFactura: servicios.envioFactura,
 			periodo: sql<
 				string | null
 			>`(select max(f.periodo) from envios_facturacion_comprobantes c join facturas f on f.id = c.factura_id where c.envio_id = ${enviosFacturacion.id})`,
@@ -460,6 +461,22 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 		.orderBy(asc(enviosFacturacion.servicioId), asc(enviosFacturacion.id));
 
 	if (filas.length === 0) return [];
+
+	// Grupos con alguna factura marcada NO ENVIAR: no se pueden incluir.
+	const noEnviables = await db
+		.selectDistinct({ envioId: enviosFacturacionComprobantes.envioId })
+		.from(enviosFacturacionComprobantes)
+		.innerJoin(facturas, eq(facturas.id, enviosFacturacionComprobantes.facturaId))
+		.where(
+			and(
+				inArray(
+					enviosFacturacionComprobantes.envioId,
+					filas.map((fila) => fila.id)
+				),
+				eq(facturas.envioFactura, 'NUNCA')
+			)
+		);
+	const enviosNoEnviables = new Set(noEnviables.map((fila) => fila.envioId));
 
 	const comprobantes = await db
 		.select({
@@ -520,10 +537,10 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 		adjuntosPorEnvio.set(adjunto.envioId, lista);
 	}
 
-	return filas.map(({ envioFactura, enviadoEn, ...fila }) => ({
+	return filas.map(({ enviadoEn, ...fila }) => ({
 		...fila,
 		enviadoEn: enviadoEn ? enviadoEn.toISOString() : null,
-		incluible: envioFactura !== 'NUNCA',
+		incluible: !enviosNoEnviables.has(fila.id),
 		comprobantes: porEnvio.get(fila.id) ?? [],
 		adjuntos: adjuntosPorEnvio.get(fila.id) ?? []
 	}));
@@ -671,6 +688,19 @@ export async function sincronizarAdjuntosBorrador(
 
 // ---------- Edición del borrador ----------
 
+/** ¿El envío incluye alguna factura marcada NO ENVIAR? Nunca debe mandarse. */
+export async function grupoConFacturasNoEnviables(envioId: number): Promise<boolean> {
+	const resultado = await db.execute(sql`
+		select exists (
+			select 1
+			from envios_facturacion_comprobantes c
+			inner join facturas f on f.id = c.factura_id
+			where c.envio_id = ${envioId} and f.envio_factura = 'NUNCA'
+		) as hay
+	`);
+	return Boolean((resultado.rows[0] as { hay: boolean } | undefined)?.hay);
+}
+
 export async function actualizarOverride(
 	id: number,
 	datos: {
@@ -700,6 +730,11 @@ export async function actualizarOverride(
 		.limit(1);
 	if (!lote || lote.estado !== 'BORRADOR') {
 		throw new ErrorEnvioFacturacion('Solo se puede editar un envío en borrador');
+	}
+
+	// Una factura marcada NO ENVIAR no se puede reincorporar por API.
+	if (datos.incluir === true && (await grupoConFacturasNoEnviables(id))) {
+		throw new ErrorEnvioFacturacion('Las facturas de este envío están marcadas para no enviarse por mail');
 	}
 
 	await db

@@ -52,7 +52,9 @@ export const actualizarFacturaSchema = z
 		uteVencimiento: fechaIso.nullish(),
 		informacionAdicional: z.string().nullish(),
 		/** Etiqueta de destino del envío. Sin etiqueta = mails generales. */
-		etiquetaId: z.number().int().positive().nullish()
+		etiquetaId: z.number().int().positive().nullish(),
+		/** Envío por mail solo para esta factura. */
+		envioFactura: z.enum(['SIEMPRE', 'NUNCA']).optional()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

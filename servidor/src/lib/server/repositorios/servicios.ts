@@ -51,6 +51,8 @@ export interface ServicioListado {
 	/** Plazo de pago en días (emisión → vencimiento). */
 	cantidadDiasVencimiento: number;
 	habilitado: boolean;
+	/** SIEMPRE = recibe comprobantes por mail; NUNCA = los recibe por DGI. */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 }
 
 export interface ResumenImportacionServicios {
@@ -84,7 +86,8 @@ export async function listarServicios(): Promise<ServicioListado[]> {
 			comentarioGestionFacturacion: servicios.comentarioGestionFacturacion,
 			celular: servicios.celular,
 			cantidadDiasVencimiento: servicios.cantidadDiasVencimiento,
-			habilitado: servicios.habilitado
+			habilitado: servicios.habilitado,
+			envioFactura: servicios.envioFactura
 		})
 		.from(servicios)
 		.innerJoin(gruposFacturacion, eq(servicios.grupoId, gruposFacturacion.id))

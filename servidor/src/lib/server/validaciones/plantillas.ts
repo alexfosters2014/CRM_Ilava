@@ -127,7 +127,9 @@ export const actualizarPlantillaSchema = z
 		llevaAdjuntos: z.boolean().optional(),
 		etiquetaEnvio: z.string().trim().max(40).nullish(),
 		etiquetaId: z.number().int().positive().nullish(),
-		correoEnvio: correoEnvioSchema
+		correoEnvio: correoEnvioSchema,
+		/** Envío por mail: al cambiarlo acá se guarda en la plantilla y viaja a facturas nuevas. */
+		envioFactura: z.enum(['SIEMPRE', 'NUNCA']).optional()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 
