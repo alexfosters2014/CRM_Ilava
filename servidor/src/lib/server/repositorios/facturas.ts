@@ -83,6 +83,8 @@ export interface FacturaListado {
 	/** Nombre de la etiqueta, listo para mostrar. */
 	etiquetaNombre: string | null;
 	correoEnvio: string | null;
+	/** ¿Se envía esta factura por mail? Copia de la plantilla; editable por factura. */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 	motivoPendiente: string | null;
 	facturadoEn: string | null;
 	facturadoPor: string | null;
@@ -205,6 +207,7 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 		etiquetaId: fila.etiquetaId,
 		etiquetaNombre,
 		correoEnvio: fila.correoEnvio,
+		envioFactura: fila.envioFactura,
 		motivoPendiente: fila.motivoPendiente,
 		facturadoEn: fila.facturadoEn ? fila.facturadoEn.toISOString() : null,
 		facturadoPor: fila.facturadoPor,
@@ -256,6 +259,7 @@ export async function crearDesdePlantillas(
 				etiquetaEnvio: plantillas.etiquetaEnvio,
 				etiquetaId: plantillas.etiquetaId,
 				correoEnvio: plantillas.correoEnvio,
+				envioFactura: plantillas.envioFactura,
 				comentarioGeneral: plantillas.comentarioGeneral,
 				idCompra: plantillas.idCompra,
 				detalleAuxiliar: plantillas.detalleAuxiliar,
@@ -339,6 +343,7 @@ export async function crearDesdePlantillas(
 					etiquetaEnvio: cabecera.etiquetaEnvio,
 					etiquetaId: cabecera.etiquetaId,
 					correoEnvio: cabecera.correoEnvio,
+					envioFactura: cabecera.envioFactura ?? 'SIEMPRE',
 					comentarioGeneral: cabecera.comentarioGeneral,
 					idCompra: cabecera.idCompra,
 					detalleAuxiliar: cabecera.detalleAuxiliar,
@@ -391,6 +396,7 @@ export async function actualizarFactura(
 		etiquetaId?: number | null;
 		etiquetaEnvio?: string | null;
 		informacionAdicional?: string | null;
+		envioFactura?: 'SIEMPRE' | 'NUNCA';
 	}
 ): Promise<number | undefined> {
 	const cambiosFinales = { ...cambios };

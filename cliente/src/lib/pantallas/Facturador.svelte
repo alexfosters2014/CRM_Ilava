@@ -510,6 +510,19 @@
 		facturas = facturas.map((factura) => (factura.id === id ? { ...factura, ...cambios } : factura));
 	}
 
+	async function cambiarEnvioFactura(factura: FacturaListado, valor: 'SIEMPRE' | 'NUNCA') {
+		if (vista !== 'facturador') return;
+		const anterior = factura.envioFactura;
+		error = null;
+		aplicarCambioFactura(factura.id, { envioFactura: valor });
+		try {
+			await actualizarFactura(factura.id, { envioFactura: valor });
+		} catch (e) {
+			aplicarCambioFactura(factura.id, { envioFactura: anterior });
+			error = (e as Error).message;
+		}
+	}
+
 	async function guardarNovedadLinea(facturaId: number, lineaId: number, novedad: string | null) {
 		const resultado = await actualizarLineaFactura(facturaId, lineaId, { novedad });
 		facturas = facturas.map((factura) =>
@@ -1066,6 +1079,7 @@
 			uteVencimiento: factura.uteVencimiento,
 			informacionAdicional: factura.informacionAdicional,
 			etiquetaId: nombreDestinoFactura(factura) ? factura.etiquetaId : null,
+			envioFactura: factura.envioFactura,
 			lineas: factura.lineas.map((linea) => ({
 				id: linea.id,
 				codigo: linea.codigo,
@@ -1139,6 +1153,9 @@
 					break;
 				case 'etiquetaId':
 					cambios.etiquetaId = typeof valor === 'number' ? valor : null;
+					break;
+				case 'envioFactura':
+					cambios.envioFactura = valor === 'NUNCA' ? 'NUNCA' : 'SIEMPRE';
 					break;
 			}
 
@@ -1556,6 +1573,22 @@
 											title={`Destino del envío: ${nombreDestinoFactura(factura)}`}
 										>{nombreDestinoFactura(factura)}</span>
 									{/if}
+									<button
+										type="button"
+										class="chip chip-envio"
+										class:no={factura.envioFactura === 'NUNCA'}
+										disabled={vista !== 'facturador'}
+										title={factura.envioFactura === 'NUNCA'
+											? 'No se envía por mail (DGI directo). Clic para enviar solo esta factura.'
+											: 'Se envía por mail a los mails de facturación. Clic para no enviar solo esta factura.'}
+										onclick={() =>
+											cambiarEnvioFactura(
+												factura,
+												factura.envioFactura === 'NUNCA' ? 'SIEMPRE' : 'NUNCA'
+											)}
+									>
+										{factura.envioFactura === 'NUNCA' ? 'No enviar por mail' : 'Enviar por mail'}
+									</button>
 									<ChipAuxiliar
 										etiqueta="ID Compra"
 										valor={factura.idCompra}
@@ -2269,6 +2302,9 @@
 	.chip:disabled { opacity: .75; cursor: default; }
 	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
 	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
+	.chip-envio { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-fuerte); cursor: pointer; }
+	.chip-envio.no { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
+	.chip-envio:disabled { opacity: .6; cursor: default; }
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.meta { display: block; color: var(--texto-suave); font-size: .62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.comentario { color: var(--texto-suave); font-size: .68rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }

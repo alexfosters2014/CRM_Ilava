@@ -73,6 +73,8 @@ export interface PlantillaListado {
 	/** Etiqueta del servicio que resuelve los mails del envío. */
 	etiquetaId: number | null;
 	correoEnvio: string | null;
+	/** ¿Se envía la factura por mail? Por defecto hereda del servicio. */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 	/** Etiquetas disponibles del servicio (para el selector de la pantalla). */
 	etiquetasServicio: { id: number; nombre: string; activo: boolean }[];
 	lineas: LineaListado[];
@@ -140,6 +142,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			etiquetaEnvio: plantillas.etiquetaEnvio,
 			etiquetaId: plantillas.etiquetaId,
 			correoEnvio: plantillas.correoEnvio,
+			envioFactura: plantillas.envioFactura,
 			// El grupo propio de la plantilla pisa al del servicio; si es null,
 			// hereda el del servicio (comportamiento histórico).
 			grupoId: sql<number>`coalesce(${plantillas.grupoId}, ${servicios.grupoId})`,
@@ -255,6 +258,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			etiquetaEnvio: fila.etiquetaEnvio,
 			etiquetaId: fila.etiquetaId,
 			correoEnvio: fila.correoEnvio,
+			envioFactura: fila.envioFactura,
 			etiquetasServicio: etiquetasPorServicio.get(fila.servicioId) ?? [],
 			lineas: lineasPorPlantilla.get(fila.id) ?? []
 		};
@@ -343,14 +347,23 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 
 		// Servicios existentes por nombre normalizado.
 		const serviciosDb = await tx
-			.select({ id: servicios.id, contactoFacturacion: servicios.contactoFacturacion, habilitado: servicios.habilitado })
+			.select({
+				id: servicios.id,
+				contactoFacturacion: servicios.contactoFacturacion,
+				habilitado: servicios.habilitado,
+				envioFactura: servicios.envioFactura
+			})
 			.from(servicios)
 			.where(isNull(servicios.eliminadoEn));
-		const serviciosPorNombre = new Map<string, { id: number; habilitado: boolean }>();
+		const serviciosPorNombre = new Map<
+			string,
+			{ id: number; habilitado: boolean; envioFactura: 'SIEMPRE' | 'NUNCA' }
+		>();
 		for (const servicio of serviciosDb) {
 			serviciosPorNombre.set(normalizarTexto(servicio.contactoFacturacion), {
 				id: servicio.id,
-				habilitado: servicio.habilitado
+				habilitado: servicio.habilitado,
+				envioFactura: servicio.envioFactura
 			});
 		}
 
@@ -445,6 +458,8 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 				comentarioGeneral: fila.comentario?.trim() || null,
 				etiquetaId: etiqueta?.id ?? null,
 				etiquetaEnvio: etiqueta?.nombre ?? null,
+				// Default de envío por mail: lo decide el servicio al crear la plantilla.
+				envioFactura: servicio.envioFactura,
 				// Los auxiliares son del documento: se toma el primer valor no vacío
 				// de las filas que componen la misma plantilla.
 				idCompra: fila.idCompra?.trim() || null,
@@ -542,6 +557,7 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 						etiquetaId: _etiquetaId,
 						etiquetaEnvio: _etiquetaEnvio,
 						grupoId: _grupoId,
+						envioFactura: _envioFactura,
 						...sinOpcionales
 					} = cabecera;
 					const cambios: Partial<typeof plantillas.$inferInsert> = {
@@ -1251,6 +1267,7 @@ export async function actualizarPlantilla(
 		etiquetaEnvio?: string | null;
 		etiquetaId?: number | null;
 		correoEnvio?: string | null;
+		envioFactura?: 'SIEMPRE' | 'NUNCA';
 	}
 ): Promise<boolean> {
 	const cambiosFinales = { ...cambios };

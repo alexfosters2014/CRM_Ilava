@@ -38,6 +38,15 @@ export async function enviarGrupo(envioId: number): Promise<ResultadoEnvio> {
 
 	const loteId = datos.lote.id;
 
+	// Defensa extra: aunque un grupo llegue a la cola, nunca se manda si tiene
+	// facturas marcadas NO ENVIAR (DGI directo).
+	if (await enviosRepo.grupoConFacturasNoEnviables(envioId)) {
+		await enviosRepo.marcarEstado(envioId, 'OMITIDO', {
+			error: 'Las facturas están marcadas para no enviarse por mail'
+		});
+		return { estado: 'OMITIDO', loteId, error: 'No enviar por mail' };
+	}
+
 	if (!datos.lote.cuentaId) {
 		await enviosRepo.marcarEstado(envioId, 'FALLIDO', {
 			error: 'No hay una cuenta SMTP configurada para el envío',

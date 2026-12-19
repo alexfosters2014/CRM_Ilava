@@ -40,6 +40,8 @@ export interface DocumentoEditable {
 	informacionAdicional: string | null;
 	/** Etiqueta de destino del envío; null = mails generales del servicio. */
 	etiquetaId: number | null;
+	/** ¿Se envía por mail? Propia de la plantilla o de la factura. */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 	lineas: LineaDocumento[];
 }
 
@@ -57,7 +59,8 @@ export type CampoDocumento =
 	| 'detalleAuxiliar'
 	| 'uteVencimiento'
 	| 'informacionAdicional'
-	| 'etiquetaId';
+	| 'etiquetaId'
+	| 'envioFactura';
 
 /** Cambios posibles sobre una línea. */
 export interface CambiosLineaDocumento {

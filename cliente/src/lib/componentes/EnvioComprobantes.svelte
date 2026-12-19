@@ -163,7 +163,7 @@
 			case 'INCOMPLETO':
 				return 'Falta PDF';
 			case 'OMITIDO':
-				return 'Omitido';
+				return grupo.incluible ? 'Omitido' : 'No se envía por mail';
 		}
 	}
 
@@ -1050,7 +1050,7 @@
 	{#if noSeEnvian.length > 0}
 		<div class="bloque">
 			<h4>No se envían</h4>
-			<p class="nota">Clientes marcados NO ENVIAR en Servicios (reciben por DGI).</p>
+			<p class="nota">Facturas marcadas NO ENVIAR por mail (reciben por DGI). No se envían de ninguna manera.</p>
 			{#each noSeEnvian as grupo (grupo.id)}
 				<div class="tarjeta fila">
 					<b>{grupo.servicio}</b>

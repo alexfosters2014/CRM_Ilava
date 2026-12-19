@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	check,
 	date,
 	index,
 	integer,
@@ -90,6 +91,14 @@ export const facturas = pgTable(
 			onDelete: 'set null'
 		}),
 		correoEnvio: text('correo_envio'),
+		/**
+		 * ¿Se envía esta factura por mail? Snapshot de la plantilla al crear la
+		 * factura; editable solo para esta factura desde el Facturador.
+		 */
+		envioFactura: varchar('envio_factura', { length: 20 })
+			.$type<'SIEMPRE' | 'NUNCA'>()
+			.notNull()
+			.default('SIEMPRE'),
 		motivoPendiente: text('motivo_pendiente'),
 		// Cuándo y por qué vía salió a facturar: MULTIFACTURACION | API | MANUAL.
 		facturadoEn: timestamp('facturado_en', { withTimezone: true }),
@@ -128,7 +137,8 @@ export const facturas = pgTable(
 		uniqueIndex('facturas_plantilla_periodo_uq')
 			.on(t.plantillaId, t.periodo)
 			.where(sql`${t.eliminadoEn} is null`),
-		index('facturas_estado_idx').on(t.estado)
+		index('facturas_estado_idx').on(t.estado),
+		check('facturas_envio_factura_chk', sql`${t.envioFactura} in ('SIEMPRE', 'NUNCA')`)
 	]
 );
 

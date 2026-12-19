@@ -129,6 +129,7 @@ async function crearFactura(datos: {
 	numero: string;
 	etiqueta?: string;
 	correo?: string;
+	envioFactura?: 'SIEMPRE' | 'NUNCA';
 }): Promise<number> {
 	const etiquetaId = datos.etiqueta ? await crearEtiqueta(datos.servicioId, datos.etiqueta) : null;
 	const [plantilla] = await db
@@ -160,7 +161,8 @@ async function crearFactura(datos: {
 			numero: datos.numero,
 			etiquetaEnvio: datos.etiqueta ?? null,
 			etiquetaId,
-			correoEnvio: datos.correo ?? null
+			correoEnvio: datos.correo ?? null,
+			envioFactura: datos.envioFactura ?? 'SIEMPRE'
 		})
 		.returning({ id: facturas.id });
 
@@ -304,7 +306,8 @@ beforeAll(async () => {
 	const n1 = await crearFactura({
 		servicioId: noEnvia,
 		nombre: 'INTENDENCIA DE MONTEVIDEO',
-		numero: '41101'
+		numero: '41101',
+		envioFactura: 'NUNCA'
 	});
 	const s1 = await crearFactura({ servicioId: sinPdf, nombre: 'SIN PDF SA', numero: '41120' });
 

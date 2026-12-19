@@ -13,7 +13,6 @@ function servicio(overrides: Partial<ServicioEnvio> = {}): ServicioEnvio {
 	return {
 		id: 1,
 		nombre: 'POLKOF SA',
-		envioFactura: 'SIEMPRE',
 		mails: ['admin@polakof.com.uy', 'facturas@polakof.com.uy'],
 		mailsPorEtiqueta: new Map(),
 		mailsGenerales: [],
@@ -35,6 +34,7 @@ function factura(overrides: Partial<FacturaEnvio> = {}): FacturaEnvio {
 		documentoId: 10,
 		pdfDisponible: true,
 		esNotaCredito: false,
+		envioFactura: 'SIEMPRE',
 		...overrides
 	};
 }
@@ -232,15 +232,33 @@ describe('agruparEnvios', () => {
 		expect(grupos[0].facturas).toHaveLength(2);
 	});
 
-	it('marca OMITIDO al cliente NUNCA y no lo incluye', () => {
+	it('marca OMITIDO a la factura NUNCA y no la incluye', () => {
 		const grupos = agruparEnvios(
-			[factura()],
-			new Map([[1, servicio({ envioFactura: 'NUNCA' })]])
+			[factura({ envioFactura: 'NUNCA' })],
+			new Map([[1, servicio()]])
 		);
 
 		expect(grupos[0].estadoInicial).toBe('OMITIDO');
 		expect(grupos[0].incluida).toBe(false);
 		expect(grupos[0].motivo).toContain('NO ENVIAR');
+	});
+
+	it('separa en grupos distintos las facturas NUNCA y las enviables del mismo servicio', () => {
+		const grupos = agruparEnvios(
+			[
+				factura({ facturaId: 1, numero: '1', envioFactura: 'SIEMPRE' }),
+				factura({ facturaId: 2, numero: '2', envioFactura: 'NUNCA' })
+			],
+			new Map([[1, servicio()]])
+		);
+
+		expect(grupos).toHaveLength(2);
+		const enviable = grupos.find((grupo) => grupo.incluida)!;
+		const omitido = grupos.find((grupo) => !grupo.incluida)!;
+		expect(enviable.estadoInicial).toBe('PENDIENTE');
+		expect(enviable.facturas.map((item) => item.facturaId)).toEqual([1]);
+		expect(omitido.estadoInicial).toBe('OMITIDO');
+		expect(omitido.facturas.map((item) => item.facturaId)).toEqual([2]);
 	});
 
 	it('marca SIN_MAIL cuando no hay destinatarios', () => {
