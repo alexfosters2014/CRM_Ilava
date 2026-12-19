@@ -39,11 +39,17 @@
 		ruta: string;
 	}
 
+	const esConfiguracion = (pantalla: PantallaVisible) =>
+		pantalla.clave === 'configuracion' || pantalla.ruta === '/configuracion';
+
+	/** Configuración se muestra solo como icono en el pie, junto a Cerrar sesión. */
+	const configuracion = $derived(pantallas.find(esConfiguracion) ?? null);
+
 	// El menú se arma con el catálogo que devuelve la API: no hay una segunda
 	// lista de pantallas que mantener acá. Si el backend agrega una, aparece sola.
 	const navegacion = $derived<Item[]>(
 		pantallas
-			.filter((pantalla) => pantalla.ruta)
+			.filter((pantalla) => pantalla.ruta && !esConfiguracion(pantalla))
 			.map((pantalla) => ({
 				icono: pantalla.icono ?? 'centro',
 				etiqueta: pantalla.etiqueta,
@@ -120,15 +126,29 @@
 					<small>{usuario?.email ?? 'Sin correo'}</small>
 				</div>
 			{/if}
-			<button
-				type="button"
-				class="salir"
-				aria-label="Cerrar sesión"
-				title={expandido ? 'Cerrar sesión' : 'Cerrar sesión'}
-				onclick={() => onCerrarSesion?.()}
-			>
-				{@html iconos.salir}
-			</button>
+			<div class="acciones-perfil">
+				{#if configuracion?.ruta}
+					<a
+						href={configuracion.ruta}
+						class="accion-perfil"
+						class:activo={page.url.pathname === configuracion.ruta}
+						aria-label="Configuración"
+						title="Configuración"
+						onclick={() => onColapsar?.()}
+					>
+						{@html iconos[configuracion.icono ?? 'config'] ?? iconos.config}
+					</a>
+				{/if}
+				<button
+					type="button"
+					class="accion-perfil"
+					aria-label="Cerrar sesión"
+					title="Cerrar sesión"
+					onclick={() => onCerrarSesion?.()}
+				>
+					{@html iconos.salir}
+				</button>
+			</div>
 		</div>
 	</footer>
 </nav>
@@ -331,23 +351,42 @@
 		text-overflow: ellipsis;
 	}
 
-	.salir {
+	.acciones-perfil {
 		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		flex-shrink: 0;
+	}
+
+	.accion-perfil {
 		display: grid;
 		place-items: center;
-		flex-shrink: 0;
 		width: 1.9rem;
 		height: 1.9rem;
 		border: none;
 		border-radius: 0.55rem;
 		background: rgba(255, 255, 255, 0.12);
 		color: var(--texto-inverso);
+		font: inherit;
 		font-size: 1rem;
+		text-decoration: none;
 		cursor: pointer;
+		transition: background 160ms ease, box-shadow 160ms ease;
 	}
 
-	.salir:hover {
+	.accion-perfil:hover {
 		background: rgba(255, 255, 255, 0.24);
+	}
+
+	.accion-perfil.activo {
+		background: rgba(255, 255, 255, 0.3);
+		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+	}
+
+	.accion-perfil:focus-visible {
+		outline: 2px solid #d8b4fe;
+		outline-offset: 2px;
 	}
 
 	/* Colapsado: dejar espacio solo para los iconos centrados */
@@ -366,7 +405,7 @@
 	}
 
 	/* En estado colapsado el pie muestra únicamente el avatar centrado. */
-	.menu:not(.expandido) .salir {
+	.menu:not(.expandido) .acciones-perfil {
 		display: none;
 	}
 </style>
