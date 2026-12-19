@@ -191,6 +191,9 @@ export {
 	marcarFacturadas
 } from './facturas.ts';
 
+export { listarHistorialFacturacion } from './historial-facturacion.ts';
+export type { FacturaHistorial, HistorialFacturacion } from './historial-facturacion.ts';
+
 export {
 	actualizarArea,
 	actualizarUsuario,

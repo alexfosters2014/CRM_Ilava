@@ -102,6 +102,7 @@ describe('catálogo de permisos', () => {
 				'inicio',
 				'multifacturador',
 				'captura',
+				'historial-facturacion',
 				'cobranza',
 				'tickets',
 				'seguimientos',

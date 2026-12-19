@@ -26,3 +26,4 @@ export * as driveCarpetasRepositorio from './drive-carpetas.ts';
 export * as documentosRepositorio from './documentos.ts';
 export * as capturaRepositorio from './captura.ts';
 export * as enviosFacturacionRepositorio from './envios-facturacion.ts';
+export * as historialFacturacionRepositorio from './historial-facturacion.ts';
