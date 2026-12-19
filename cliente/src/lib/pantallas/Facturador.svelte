@@ -38,6 +38,7 @@
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import BotonNovedad from '#lib/componentes/BotonNovedad.svelte';
+	import IndicadorEnvio from '#lib/componentes/IndicadorEnvio.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
 	import ModalEnviadosFacturar from '#lib/componentes/ModalEnviadosFacturar.svelte';
@@ -508,19 +509,6 @@
 
 	function aplicarCambioFactura(id: number, cambios: Partial<FacturaListado>) {
 		facturas = facturas.map((factura) => (factura.id === id ? { ...factura, ...cambios } : factura));
-	}
-
-	async function cambiarEnvioFactura(factura: FacturaListado, valor: 'SIEMPRE' | 'NUNCA') {
-		if (vista !== 'facturador') return;
-		const anterior = factura.envioFactura;
-		error = null;
-		aplicarCambioFactura(factura.id, { envioFactura: valor });
-		try {
-			await actualizarFactura(factura.id, { envioFactura: valor });
-		} catch (e) {
-			aplicarCambioFactura(factura.id, { envioFactura: anterior });
-			error = (e as Error).message;
-		}
 	}
 
 	async function guardarNovedadLinea(facturaId: number, lineaId: number, novedad: string | null) {
@@ -1417,8 +1405,6 @@
 			<span>Importe unitario</span>
 			<span>Fecha</span>
 			<span>Estado</span>
-			<span>Novedades</span>
-			<span>Archivos</span>
 			<span aria-hidden="true"></span>
 		</div>
 
@@ -1573,22 +1559,6 @@
 											title={`Destino del envío: ${nombreDestinoFactura(factura)}`}
 										>{nombreDestinoFactura(factura)}</span>
 									{/if}
-									<button
-										type="button"
-										class="chip chip-envio"
-										class:no={factura.envioFactura === 'NUNCA'}
-										disabled={vista !== 'facturador'}
-										title={factura.envioFactura === 'NUNCA'
-											? 'No se envía por mail (DGI directo). Clic para enviar solo esta factura.'
-											: 'Se envía por mail a los mails de facturación. Clic para no enviar solo esta factura.'}
-										onclick={() =>
-											cambiarEnvioFactura(
-												factura,
-												factura.envioFactura === 'NUNCA' ? 'SIEMPRE' : 'NUNCA'
-											)}
-									>
-										{factura.envioFactura === 'NUNCA' ? 'No enviar por mail' : 'Enviar por mail'}
-									</button>
 									<ChipAuxiliar
 										etiqueta="ID Compra"
 										valor={factura.idCompra}
@@ -1824,8 +1794,8 @@
 								{/if}
 							</span>
 
-							<span class="celda novedades-fila">
-								<div class="col-lineas">
+							<span class="celda acciones-agrupadas">
+								<span class="col-novedades">
 									{#each factura.lineas as linea (linea.id)}
 										<span class="novedad-slot">
 											<BotonNovedad
@@ -1838,35 +1808,32 @@
 										</span>
 									{/each}
 									{#if factura.lineas.length === 0}<span class="sub">—</span>{/if}
-								</div>
-							</span>
-
-							<span class="celda archivos-fila">
-								{#if factura.llevaAdjuntos}
-									<button
-										type="button"
-										class="btn-archivos obligatorio"
-										class:pendiente={(conteo?.manualesEnvio ?? 0) === 0}
-										title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${(conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Adjunto obligatorio listo.'}`}
-										onclick={() => (archivosFactura = factura)}
-									>
-										{@html iconos.clip}
-										<b>{conteo?.total ?? 0}</b>
-										{#if (conteo?.manualesEnvio ?? 0) === 0}<span class="alerta-adjunto">!</span>{/if}
-									</button>
-								{:else if (conteo?.total ?? 0) > 0}
-									<span
-										class="badge-archivos"
-										title={`${conteo?.total ?? 0} archivo(s) cargado(s) en el modal de la factura`}
-									>
-										{@html iconos.clip} {conteo?.total}
-									</span>
-								{:else}
-									<span class="sin-archivos">—</span>
-								{/if}
-							</span>
-
-							<span class="celda acciones-fila">
+								</span>
+								<span class="archivos-fila">
+									{#if factura.llevaAdjuntos}
+										<button
+											type="button"
+											class="btn-archivos obligatorio"
+											class:pendiente={(conteo?.manualesEnvio ?? 0) === 0}
+											title={`Archivos de la factura: ${conteo?.total ?? 0} cargado(s). ${(conteo?.manualesEnvio ?? 0) === 0 ? 'Falta un archivo manual marcado para enviar.' : 'Adjunto obligatorio listo.'}`}
+											onclick={() => (archivosFactura = factura)}
+										>
+											{@html iconos.clip}
+											<b>{conteo?.total ?? 0}</b>
+											{#if (conteo?.manualesEnvio ?? 0) === 0}<span class="alerta-adjunto">!</span>{/if}
+										</button>
+									{:else if (conteo?.total ?? 0) > 0}
+										<span
+											class="badge-archivos"
+											title={`${conteo?.total ?? 0} archivo(s) cargado(s) en el modal de la factura`}
+										>
+											{@html iconos.clip} {conteo?.total}
+										</span>
+									{:else}
+										<span class="sin-archivos">—</span>
+									{/if}
+								</span>
+								<IndicadorEnvio envioFactura={factura.envioFactura} />
 								<button
 									type="button"
 									class="btn-icono"
@@ -2264,8 +2231,8 @@
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 3.6rem 4.8rem 3.7rem; align-items: center; }
-	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 3.6rem 4.8rem 3.7rem; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 10.5rem; align-items: center; }
+	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 10.5rem; }
 	.celda.orden { display: flex; align-items: center; gap: .1rem; }
 	.entrada-orden { width: 2rem; padding: .18rem .2rem; border: 1px solid var(--borde-suave); border-radius: .35rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .68rem; text-align: center; }
 	.entrada-orden::placeholder { color: var(--texto-tenue); }
@@ -2302,9 +2269,7 @@
 	.chip:disabled { opacity: .75; cursor: default; }
 	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
 	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
-	.chip-envio { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-fuerte); cursor: pointer; }
-	.chip-envio.no { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
-	.chip-envio:disabled { opacity: .6; cursor: default; }
+
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.meta { display: block; color: var(--texto-suave); font-size: .62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.comentario { color: var(--texto-suave); font-size: .68rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }
@@ -2348,9 +2313,9 @@
 	.estado-cobrado { border-color: var(--teal-borde); background: var(--teal-tenue); color: var(--teal-texto); }
 	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
-	.acciones-fila { position: relative; display: flex; justify-content: center; }
-	.novedades-fila { display: flex; justify-content: center; }
-	.novedad-slot { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(0.72rem * 1.25 + 4px); }
+	.acciones-agrupadas { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding-left: .45rem; }
+	.col-novedades { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+	.novedad-slot { display: flex; align-items: center; justify-content: center; }
 	.switch-novedades { display: inline-flex; align-items: center; gap: .38rem; color: var(--texto-suave); font-size: .66rem; font-weight: 700; cursor: pointer; user-select: none; white-space: nowrap; }
 	.switch-novedades input { position: absolute; opacity: 0; pointer-events: none; }
 	.switch-novedades .pista { position: relative; width: 1.8rem; height: 1rem; border-radius: 999px; background: var(--borde); transition: background 160ms ease; flex: 0 0 auto; }
