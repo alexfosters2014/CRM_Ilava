@@ -1189,6 +1189,7 @@
 								<span class="num" role="columnheader">Neto</span>
 								<span role="columnheader">Serie</span>
 								<span role="columnheader">Número</span>
+								<span role="columnheader">Envío</span>
 								<span role="columnheader">Moneda</span>
 								<span role="columnheader">Estado</span>
 								<span role="columnheader">Archivos</span>
@@ -1207,6 +1208,15 @@
 									<span class="celda num neto" role="cell">{fmtMonto(factura.neto, factura.moneda)}</span>
 									<span class="celda mono serie-celda" role="cell">{factura.serie ?? '—'}</span>
 									<span class="celda mono numero-celda" role="cell">{factura.numero ?? '—'}</span>
+									<span class="celda envio-celda" role="cell">
+										{#if factura.envioFactura === 'NUNCA'}
+											<span class="chip-no-envio" title="Marcada para no enviar por mail (DGI directo)">
+												No se envía por mail
+											</span>
+										{:else}
+											<span class="envio-si" title="Se envía por mail a los mails de facturación">Se envía</span>
+										{/if}
+									</span>
 									<span class="celda moneda-celda" role="cell">{factura.moneda}</span>
 									<span class="celda estado-celda" role="cell">
 										<span class="insignia {claseProceso(factura.estadoProceso)}">
@@ -2081,13 +2091,13 @@
 		overflow-x: auto;
 	}
 	.tabla-facturas {
-		min-width: 78rem;
+		min-width: 84rem;
 	}
 	.tabla-cabecera,
 	.fila {
 		display: grid;
 		grid-template-columns:
-			minmax(10rem, 1.4fr) minmax(7rem, 0.9fr) 3rem 6.5rem 3.2rem 4.2rem 3.2rem
+			minmax(10rem, 1.4fr) minmax(7rem, 0.9fr) 3rem 6.5rem 3.2rem 4.2rem 6.4rem 3.2rem
 			minmax(9rem, 1fr) 5.5rem 6rem;
 		align-items: center;
 		gap: 0.65rem;
@@ -2160,6 +2170,22 @@
 		color: var(--texto-suave);
 		font-size: 0.66rem;
 		font-weight: 800;
+	}
+	.chip-no-envio {
+		display: inline-block;
+		padding: 0.18rem 0.4rem;
+		border: 1px solid var(--alerta-borde);
+		border-radius: 999px;
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+		font-size: 0.56rem;
+		font-weight: 700;
+		line-height: 1.2;
+		white-space: nowrap;
+	}
+	.envio-si {
+		color: var(--texto-suave);
+		font-size: 0.62rem;
 	}
 	.detalle-estado {
 		display: block;
@@ -2730,12 +2756,12 @@
 		color: var(--texto);
 	}
 	.tabla-facturas {
-		min-width: 78rem;
+		min-width: 84rem;
 	}
 	.tabla-cabecera,
 	.fila {
 		grid-template-columns:
-			minmax(10rem, 1.4fr) minmax(6.5rem, 0.9fr) 3rem 6.5rem 3rem 4rem 3rem
+			minmax(10rem, 1.4fr) minmax(6.5rem, 0.9fr) 3rem 6.5rem 3rem 4rem 6.2rem 3rem
 			minmax(8rem, 1fr) 5rem 5.5rem;
 		gap: 0.65rem;
 	}

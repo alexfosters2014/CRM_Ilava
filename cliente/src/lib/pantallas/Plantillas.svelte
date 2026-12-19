@@ -195,6 +195,7 @@
 			uteVencimiento: plantilla.uteVencimiento,
 			informacionAdicional: plantilla.informacionAdicional,
 			etiquetaId: nombreDestino(plantilla) ? plantilla.etiquetaId : null,
+			envioFactura: plantilla.envioFactura,
 			lineas: plantilla.lineas.map((linea) => ({
 				id: linea.id,
 				codigo: linea.codigo,
@@ -268,6 +269,9 @@
 					break;
 				case 'etiquetaId':
 					cambios.etiquetaId = typeof valor === 'number' ? valor : null;
+					break;
+				case 'envioFactura':
+					cambios.envioFactura = valor === 'NUNCA' ? 'NUNCA' : 'SIEMPRE';
 					break;
 				default:
 					break;
@@ -700,6 +704,21 @@
 	function empezarIdCliente(plantilla: PlantillaListado) {
 		editandoIdCliente = plantilla.id;
 		borradorIdCliente = plantilla.idCliente === null ? '' : String(plantilla.idCliente);
+	}
+
+	async function cambiarEnvioFactura(
+		plantilla: PlantillaListado,
+		valor: 'SIEMPRE' | 'NUNCA'
+	) {
+		const anterior = plantilla.envioFactura;
+		error = null;
+		aplicarCambioLocal(plantilla.id, { envioFactura: valor });
+		try {
+			await actualizarPlantilla(plantilla.id, { envioFactura: valor });
+		} catch (e) {
+			aplicarCambioLocal(plantilla.id, { envioFactura: anterior });
+			error = (e as Error).message;
+		}
 	}
 
 	async function cambiarLlevaAdjuntos(plantilla: PlantillaListado, valor: boolean) {
@@ -1279,6 +1298,21 @@
 													title={`Mail propio de esta plantilla: ${plantilla.correoEnvio}`}
 												>Mail propio</span>
 											{/if}
+											<button
+												type="button"
+												class="chip chip-envio"
+												class:no={plantilla.envioFactura === 'NUNCA'}
+												title={plantilla.envioFactura === 'NUNCA'
+													? 'No se envía por mail (DGI directo). Clic para enviar.'
+													: 'Se envía por mail a los mails de facturación. Clic para no enviar (DGI).'}
+												onclick={() =>
+													cambiarEnvioFactura(
+														plantilla,
+														plantilla.envioFactura === 'NUNCA' ? 'SIEMPRE' : 'NUNCA'
+													)}
+											>
+												{plantilla.envioFactura === 'NUNCA' ? 'No enviar por mail' : 'Enviar por mail'}
+											</button>
 											<ChipAuxiliar
 												etiqueta="ID Compra"
 												valor={plantilla.idCompra}
@@ -2109,6 +2143,8 @@
 	}
 	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
 	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
+	.chip-envio { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-fuerte); cursor: pointer; }
+	.chip-envio.no { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.lista-omitidos { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow: auto; }
 	.lista-omitidos li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem .55rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .55rem; font-size: .72rem; }

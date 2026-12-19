@@ -49,6 +49,8 @@ export interface FacturaListado {
 	idCliente: number | null;
 	fecha: string | null;
 	estado: EstadoFactura;
+	/** ¿Se envía esta factura por mail? Snapshot de la plantilla; editable por factura. */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 	/** La plantilla exige al menos un adjunto manual marcado para enviar. */
 	llevaAdjuntos: boolean;
 	motivoPendiente: string | null;
@@ -131,6 +133,7 @@ export async function actualizarFactura(
 		uteVencimiento?: string | null;
 		informacionAdicional?: string | null;
 		etiquetaId?: number | null;
+		envioFactura?: 'SIEMPRE' | 'NUNCA';
 	}
 ): Promise<void> {
 	const res = await fetch(`/api/facturas/${id}`, {

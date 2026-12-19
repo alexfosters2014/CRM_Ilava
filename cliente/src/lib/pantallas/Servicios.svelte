@@ -63,7 +63,8 @@
 		grupoCobranzaId: '' as number | '',
 		cantidadDiasVencimiento: 30,
 		celular: '',
-		comentarioGestionFacturacion: ''
+		comentarioGestionFacturacion: '',
+		envioFactura: 'SIEMPRE' as 'SIEMPRE' | 'NUNCA'
 	});
 
 	// Emails del servicio: se guardan al instante, no con el botón Guardar.
@@ -235,7 +236,8 @@
 			grupoCobranzaId: servicio.grupoCobranzaId ?? '',
 			cantidadDiasVencimiento: servicio.cantidadDiasVencimiento ?? 30,
 			celular: servicio.celular ?? '',
-			comentarioGestionFacturacion: servicio.comentarioGestionFacturacion ?? ''
+			comentarioGestionFacturacion: servicio.comentarioGestionFacturacion ?? '',
+			envioFactura: servicio.envioFactura ?? 'SIEMPRE'
 		};
 	}
 
@@ -253,7 +255,8 @@
 				grupoCobranzaId: edicion.grupoCobranzaId === '' ? null : Number(edicion.grupoCobranzaId),
 				cantidadDiasVencimiento: Math.min(365, Math.max(0, Math.trunc(Number(edicion.cantidadDiasVencimiento) || 0))),
 				celular: edicion.celular.trim() || null,
-				comentarioGestionFacturacion: edicion.comentarioGestionFacturacion.trim() || null
+				comentarioGestionFacturacion: edicion.comentarioGestionFacturacion.trim() || null,
+				envioFactura: edicion.envioFactura
 			});
 			editando = null;
 			await cargar(true);
@@ -712,6 +715,25 @@
 						<span>Comentario de gestión de facturación</span>
 						<textarea rows="2" bind:value={edicion.comentarioGestionFacturacion} placeholder="Opcional"></textarea>
 					</label>
+					<div class="campo">
+						<span>Envío de comprobantes por mail</span>
+						<label class="fila-switch">
+							<span class="switch">
+								<input
+									type="checkbox"
+									checked={edicion.envioFactura === 'SIEMPRE'}
+									onchange={(evento) =>
+										(edicion.envioFactura = evento.currentTarget.checked ? 'SIEMPRE' : 'NUNCA')}
+									aria-label="Enviar comprobantes por mail"
+								/>
+								<span class="pista"></span>
+							</span>
+							<strong class="valor-switch">
+								{edicion.envioFactura === 'SIEMPRE' ? 'Enviar por mail' : 'No enviar por mail (DGI)'}
+							</strong>
+						</label>
+						<small>Default para nuevas plantillas; las existentes conservan su propia decisión.</small>
+					</div>
 
 					<div class="seccion-emails">
 						<div class="emails-cabecera">
@@ -984,6 +1006,9 @@
 	.campo { display: grid; gap: 1px; }
 	.campo span { color: var(--texto-suave); font-size: .6rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 	.campo input, .campo select, .campo textarea { padding: .55rem .65rem; border: 1px solid var(--borde); border-radius: .7rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .74rem; }
+	.campo small { color: var(--texto-suave); font-size: .62rem; }
+	.fila-switch { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; }
+	.valor-switch { color: var(--texto); font-size: .74rem; font-weight: 600; }
 	.campo select { min-height: 2.5rem; appearance: none; padding-right: 2rem; background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right .7rem center; background-size: .65rem; }
 	.campos-en-linea { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 	.modal-pie { display: flex; justify-content: flex-end; gap: .55rem; padding: 1rem 1.25rem; border-top: 1px solid var(--borde-suave); }

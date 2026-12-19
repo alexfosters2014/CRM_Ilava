@@ -217,6 +217,8 @@ export interface FacturaEmisionResumen {
 	estado: string;
 	/** La factura exige un adjunto manual marcado. */
 	llevaAdjuntos: boolean;
+	/** SIEMPRE = se envía por mail; NUNCA = no se envía (DGI directo). */
+	envioFactura: 'SIEMPRE' | 'NUNCA';
 	fecha: string | null;
 	items: number;
 	neto: number;
@@ -231,6 +233,7 @@ export const facturaEmisionSchema = z.object({
 	numero: z.string().nullable(),
 	estado: z.string(),
 	llevaAdjuntos: z.boolean().default(false),
+	envioFactura: z.enum(['SIEMPRE', 'NUNCA']).default('SIEMPRE'),
 	fecha: z.string().nullable(),
 	items: z.number(),
 	neto: z.number()

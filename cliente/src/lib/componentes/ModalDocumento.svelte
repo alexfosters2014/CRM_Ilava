@@ -541,6 +541,18 @@
 						</label>
 					{/if}
 
+					<label class="campo">
+						<span>Envío por mail</span>
+						<select
+							value={documento.envioFactura}
+							disabled={soloLectura}
+							onchange={(evento) => aplicarCabecera('envioFactura', evento.currentTarget.value)}
+						>
+							<option value="SIEMPRE">Enviar por mail</option>
+							<option value="NUNCA">No enviar por mail (DGI)</option>
+						</select>
+					</label>
+
 					{#if mostrarFecha}
 						<label class="campo">
 							<span>Fecha</span>
