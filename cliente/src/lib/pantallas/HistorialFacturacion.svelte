@@ -257,9 +257,9 @@
 	.selector select:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 
 	.barra-herramientas { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.15rem; padding: 1rem 1.15rem; border: 1px solid var(--borde); border-radius: 1rem; background: var(--superficie-panel); }
-	.filtros { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; min-width: 0; }
-	.selector.fecha { min-width: 10.5rem; }
-	.buscador { display: flex; align-items: center; gap: .65rem; width: min(24rem, 100%); height: 2.25rem; padding: 0 .8rem; border: 1px solid var(--borde); border-radius: .7rem; background: var(--superficie-alta); color: var(--texto); }
+	.filtros { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: nowrap; min-width: 0; }
+	.selector.fecha { flex: 0 0 auto; min-width: 10.5rem; }
+	.buscador { display: flex; align-items: center; gap: .65rem; flex: 0 1 24rem; width: min(24rem, 100%); min-width: 0; height: 2.25rem; padding: 0 .8rem; border: 1px solid var(--borde); border-radius: .7rem; background: var(--superficie-alta); color: var(--texto); }
 	.buscador span { display: grid; width: 1rem; place-items: center; font-size: .8rem; }
 	.buscador input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--texto); font: inherit; font-size: .75rem; }
 	.resumen { color: var(--texto-suave); font-size: .68rem; white-space: nowrap; }
@@ -295,8 +295,8 @@
 		.encabezado, .barra-herramientas { align-items: stretch; flex-direction: column; }
 		.periodo-info { justify-content: flex-start; }
 		.ultimo-periodo { text-align: left; }
-		.filtros { align-items: stretch; flex-direction: column; gap: .5rem; }
-		.buscador { width: 100%; }
+		.filtros { align-items: flex-end; flex-direction: row; gap: .5rem; flex-wrap: nowrap; }
+		.buscador { flex: 1 1 auto; width: auto; max-width: none; }
 		.tabla { overflow-x: auto; }
 		.cabecera-tabla, .fila { min-width: 62rem; }
 		.pie-tabla { min-width: 0; }
