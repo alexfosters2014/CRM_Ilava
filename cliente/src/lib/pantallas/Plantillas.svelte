@@ -707,6 +707,32 @@
 		borradorIdCliente = plantilla.idCliente === null ? '' : String(plantilla.idCliente);
 	}
 
+	async function alternarEnvioFactura(plantilla: PlantillaListado) {
+		const destino = plantilla.envioFactura === 'NUNCA' ? 'SIEMPRE' : 'NUNCA';
+		const enviar = destino === 'SIEMPRE';
+		const confirmado = await confirmar({
+			titulo: enviar ? 'Enviar por mail' : 'No enviar por mail',
+			mensaje: enviar
+				? `¿Marcar ${plantilla.contactoFacturacion} para enviar por mail?`
+				: `¿Marcar ${plantilla.contactoFacturacion} para NO enviar por mail?`,
+			detalle: enviar
+				? 'La plantilla pasa a "Enviar por mail". Aplica a las facturas que se generen de ahora en más.'
+				: 'La plantilla pasa a "No enviar por mail (DGI directo)". Aplica a las facturas que se generen de ahora en más.',
+			etiquetaConfirmar: enviar ? 'Enviar por mail' : 'No enviar por mail'
+		});
+		if (!confirmado) return;
+
+		const anterior = plantilla.envioFactura;
+		error = null;
+		aplicarCambioLocal(plantilla.id, { envioFactura: destino });
+		try {
+			await actualizarPlantilla(plantilla.id, { envioFactura: destino });
+		} catch (e) {
+			aplicarCambioLocal(plantilla.id, { envioFactura: anterior });
+			error = (e as Error).message;
+		}
+	}
+
 	async function cambiarLlevaAdjuntos(plantilla: PlantillaListado, valor: boolean) {
 		const anterior = plantilla.llevaAdjuntos;
 		error = null;
@@ -1458,7 +1484,11 @@
 										>
 											{@html iconos.clip}
 										</button>
-										<IndicadorEnvio envioFactura={plantilla.envioFactura} />
+										<IndicadorEnvio
+											envioFactura={plantilla.envioFactura}
+											alcance="solo facturas nuevas"
+											onToggle={() => void alternarEnvioFactura(plantilla)}
+										/>
 										<button
 											type="button"
 											class="btn-icono"

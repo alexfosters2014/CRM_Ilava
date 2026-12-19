@@ -511,6 +511,33 @@
 		facturas = facturas.map((factura) => (factura.id === id ? { ...factura, ...cambios } : factura));
 	}
 
+	async function alternarEnvioFactura(factura: FacturaListado) {
+		if (vista !== 'facturador') return;
+		const destino = factura.envioFactura === 'NUNCA' ? 'SIEMPRE' : 'NUNCA';
+		const enviar = destino === 'SIEMPRE';
+		const confirmado = await confirmar({
+			titulo: enviar ? 'Enviar por mail' : 'No enviar por mail',
+			mensaje: enviar
+				? `¿Marcar la factura de ${factura.contactoFacturacion} para enviar por mail?`
+				: `¿Marcar la factura de ${factura.contactoFacturacion} para NO enviar por mail?`,
+			detalle: enviar
+				? 'Solo cambia esta factura: pasa a "Enviar por mail".'
+				: 'Solo cambia esta factura: pasa a "No enviar por mail (DGI directo)" y no se enviará.',
+			etiquetaConfirmar: enviar ? 'Enviar por mail' : 'No enviar por mail'
+		});
+		if (!confirmado) return;
+
+		const anterior = factura.envioFactura;
+		error = null;
+		aplicarCambioFactura(factura.id, { envioFactura: destino });
+		try {
+			await actualizarFactura(factura.id, { envioFactura: destino });
+		} catch (e) {
+			aplicarCambioFactura(factura.id, { envioFactura: anterior });
+			error = (e as Error).message;
+		}
+	}
+
 	async function guardarNovedadLinea(facturaId: number, lineaId: number, novedad: string | null) {
 		const resultado = await actualizarLineaFactura(facturaId, lineaId, { novedad });
 		facturas = facturas.map((factura) =>
@@ -1833,7 +1860,11 @@
 										<span class="sin-archivos">—</span>
 									{/if}
 								</span>
-								<IndicadorEnvio envioFactura={factura.envioFactura} />
+								<IndicadorEnvio
+									envioFactura={factura.envioFactura}
+									alcance={vista === 'facturador' ? 'solo esta factura' : undefined}
+									onToggle={vista === 'facturador' ? () => void alternarEnvioFactura(factura) : undefined}
+								/>
 								<button
 									type="button"
 									class="btn-icono"
