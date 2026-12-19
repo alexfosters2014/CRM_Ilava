@@ -18,3 +18,4 @@ export { default as Captura } from './Captura.svelte';
 export { default as Cobranza } from './Cobranza.svelte';
 export { default as Tickets } from './Tickets.svelte';
 export { default as Seguimientos } from './Seguimientos.svelte';
+export { default as HistorialFacturacion } from './HistorialFacturacion.svelte';

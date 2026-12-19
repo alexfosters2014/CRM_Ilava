@@ -69,6 +69,14 @@ export const PERMISOS: readonly PantallaDef[] = [
 		orden: 25
 	},
 	{
+		clave: 'historial-facturacion',
+		etiqueta: 'Historial de facturación',
+		ruta: '/historial-facturacion',
+		icono: 'historial',
+		api: ['/api/historial-facturacion'],
+		orden: 28
+	},
+	{
 		clave: 'cobranza',
 		etiqueta: 'Cobranza',
 		ruta: '/cobranza',
