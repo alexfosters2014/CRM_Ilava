@@ -32,12 +32,14 @@
 	import { formatearNumero } from '#lib/servicios/numeros.ts';
 	import { etiquetasPropias, esEtiquetaGeneral } from '#lib/servicios/etiquetas.ts';
 	import { fondoGrupo } from '#lib/servicios/grupos.ts';
+	import { tieneCamposAuxiliares } from '#lib/servicios/auxiliares.ts';
 	import { descargarPlanilla, nombreArchivo } from '#lib/servicios/multifacturacion.ts';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import BotonNovedad from '#lib/componentes/BotonNovedad.svelte';
+	import PuntoAuxiliar from '#lib/componentes/PuntoAuxiliar.svelte';
 	import IndicadorEnvio from '#lib/componentes/IndicadorEnvio.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
@@ -74,6 +76,7 @@
 	let filtroAdjuntos = $state<'todos' | 'obligatorios' | 'con_archivos'>('todos');
 	let filtroNovedades = $state(false);
 	let gruposCerrados = $state<number[]>([]);
+	let gruposCerradosPendientes = $state<number[]>([]);
 	let seleccionadas = $state<number[]>([]);
 
 	let facturas = $state<FacturaListado[]>([]);
@@ -263,17 +266,22 @@
 		return { total, obligatorios, conArchivos };
 	});
 
+	interface GrupoFacturas {
+		id: number;
+		nombre: string;
+		colorFondo: string;
+		colorTexto: string;
+		facturas: FacturaListado[];
+	}
+
 	/** Facturas agrupadas por grupo de facturación, igual que en Plantillas. */
-	let grupos = $derived.by(() => {
-		const mapa = new Map<
-			number,
-			{ id: number; nombre: string; colorFondo: string; colorTexto: string; facturas: FacturaListado[] }
-		>();
+	function agruparFacturas(lista: FacturaListado[], conPrioridad: boolean): GrupoFacturas[] {
+		const mapa = new Map<number, GrupoFacturas>();
 
 		// En la Bandeja, las facturas con orden manual forman el bloque "Prioridad"
 		// arriba de todo. Las demás siguen en el orden actual, por grupo.
-		if (vista === 'bandeja') {
-			const prioritarias = visibles
+		if (conPrioridad) {
+			const prioritarias = lista
 				.filter((factura) => factura.ordenManual !== null)
 				.sort(
 					(a, b) =>
@@ -291,8 +299,8 @@
 			}
 		}
 
-		for (const factura of visibles) {
-			if (vista === 'bandeja' && factura.ordenManual !== null) continue;
+		for (const factura of lista) {
+			if (conPrioridad && factura.ordenManual !== null) continue;
 
 			const grupo = mapa.get(factura.grupoId);
 			if (grupo) {
@@ -308,24 +316,76 @@
 			}
 		}
 		return [...mapa.values()];
+	}
+
+	interface TablaFacturas {
+		id: 'proceso' | 'pendientes' | 'bandeja';
+		pendiente: boolean;
+		grupos: GrupoFacturas[];
+	}
+
+	/**
+	 * En el Facturador las facturas en proceso van en la tabla principal y las
+	 * pendientes en una segunda tabla debajo. En la Bandeja hay una sola tabla.
+	 */
+	let tablas = $derived.by((): TablaFacturas[] => {
+		if (vista === 'bandeja') {
+			const agrupadas = agruparFacturas(visibles, true);
+			return agrupadas.length > 0
+				? [{ id: 'bandeja', pendiente: false, grupos: agrupadas }]
+				: [];
+		}
+
+		const enProceso = agruparFacturas(
+			visibles.filter((factura) => factura.estado !== 'PENDIENTE'),
+			false
+		);
+		const pendientes = agruparFacturas(
+			visibles.filter((factura) => factura.estado === 'PENDIENTE'),
+			false
+		);
+		const resultado: TablaFacturas[] = [];
+		if (enProceso.length > 0) {
+			resultado.push({ id: 'proceso', pendiente: false, grupos: enProceso });
+		}
+		if (pendientes.length > 0) {
+			resultado.push({ id: 'pendientes', pendiente: true, grupos: pendientes });
+		}
+		return resultado;
 	});
+
+	/** Lista plana de grupos en el orden visible (para lotes y compatibilidad). */
+	let grupos = $derived(tablas.flatMap((tabla) => tabla.grupos));
 
 	let paridad = $derived.by(() => {
 		const mapa = new Map<number, boolean>();
-		let indice = 0;
-		for (const grupo of grupos) {
-			for (const factura of grupo.facturas) {
-				mapa.set(factura.id, indice % 2 === 1);
-				indice++;
+		for (const tabla of tablas) {
+			let indice = 0;
+			for (const grupo of tabla.grupos) {
+				for (const factura of grupo.facturas) {
+					mapa.set(factura.id, indice % 2 === 1);
+					indice++;
+				}
 			}
 		}
 		return mapa;
 	});
 
-	function alternarGrupo(id: number) {
-		gruposCerrados = gruposCerrados.includes(id)
-			? gruposCerrados.filter((grupoId) => grupoId !== id)
-			: [...gruposCerrados, id];
+	function estaGrupoCerrado(tablaId: TablaFacturas['id'], grupoId: number): boolean {
+		const lista = tablaId === 'pendientes' ? gruposCerradosPendientes : gruposCerrados;
+		return lista.includes(grupoId);
+	}
+
+	function alternarGrupo(tablaId: TablaFacturas['id'], grupoId: number) {
+		if (tablaId === 'pendientes') {
+			gruposCerradosPendientes = gruposCerradosPendientes.includes(grupoId)
+				? gruposCerradosPendientes.filter((id) => id !== grupoId)
+				: [...gruposCerradosPendientes, grupoId];
+			return;
+		}
+		gruposCerrados = gruposCerrados.includes(grupoId)
+			? gruposCerrados.filter((id) => id !== grupoId)
+			: [...gruposCerrados, grupoId];
 	}
 
 	function alternarSeleccion(id: number) {
@@ -621,19 +681,28 @@
 		aviso = null;
 
 		try {
-			if (!serie.trim()) throw new Error('Configurá la serie en Configuración → Facturación');
 			const sinLineas = ordenadas.filter((factura) => factura.lineas.length === 0);
 			if (sinLineas.length > 0) {
-				throw new Error(`Hay ${sinLineas.length} factura(s) sin líneas para exportar`);
+				throw new Error(`Hay ${sinLineas.length} factura(s) sin líneas`);
 			}
 
-			const archivo = nombreArchivo(ordenadas, hoyIso());
-			const resumen = descargarPlanilla(ordenadas, { serie }, archivo);
+			const manuales = ordenadas.filter((factura) => factura.facturadoManual);
+			const exportables = ordenadas.filter((factura) => !factura.facturadoManual);
+			let resumen: { filas: number; facturas: number } | null = null;
+			if (exportables.length > 0) {
+				if (!serie.trim()) throw new Error('Configurá la serie en Configuración → Facturación');
+				const archivo = nombreArchivo(exportables, hoyIso());
+				resumen = descargarPlanilla(exportables, { serie }, archivo);
+			}
 			const marcadas = await marcarFacturadas(ids);
 
 			facturas = facturas.filter((factura) => !ids.includes(factura.id));
 			seleccionadas = [];
-			aviso = `${resumen.facturas} factura(s) y ${resumen.filas} línea(s) exportadas. ${marcadas} marcada(s) como FACTURADO.`;
+			const detalle: string[] = [];
+			if (resumen) detalle.push(`${resumen.facturas} factura(s) y ${resumen.filas} línea(s) exportadas`);
+			if (manuales.length > 0) detalle.push(`${manuales.length} factura(s) manual(es) sin exportar`);
+			detalle.push(`${marcadas} marcada(s) como FACTURADO`);
+			aviso = `${detalle.join('. ')}.`;
 			await refrescarSinSalto();
 		} catch (e) {
 			error = (e as Error).message;
@@ -1034,6 +1103,24 @@
 		}
 	}
 
+	async function marcarFacturadoManual() {
+		if (!modalFactura || vista !== 'facturador') return;
+		const factura = modalFactura;
+		const valores: Record<string, string> = {};
+		for (const variable of variables) {
+			const valor = (variable.valor ?? '').trim();
+			if (valor) valores[variable.nombre] = valor;
+		}
+		await cambiarEstadoFactura(factura.id, {
+			estado: 'BANDEJA',
+			facturadoManual: true,
+			variables: valores
+		});
+		cerrarModales();
+		aviso = `${factura.contactoFacturacion} marcada como facturada manualmente y enviada a Bandeja`;
+		await cargar();
+	}
+
 	async function eliminarSeleccionadas() {
 		if (seleccionadas.length === 0) return;
 		const cantidad = seleccionadas.length;
@@ -1311,9 +1398,6 @@
 		return etiquetas[estado] ?? estado;
 	}
 
-	function claseEstado(estado: EstadoFactura): string {
-		return `estado-${estado.toLowerCase()}`;
-	}
 </script>
 
 <svelte:head>
@@ -1395,7 +1479,7 @@
 
 {#if cargando}
 	<div class="estado-vacio"><p>Cargando facturas…</p></div>
-{:else if grupos.length === 0}
+{:else if tablas.length === 0}
 	<div class="estado-vacio">
 		<span class="estado-icono">{@html iconos.factura}</span>
 		{#if facturas.length > 0}
@@ -1411,49 +1495,59 @@
 		{/if}
 	</div>
 {:else}
-	<div class="tabla" role="table" aria-label={vista === 'facturador' ? 'Facturas en proceso' : 'Bandeja de facturas'}>
-		<div class="cabecera-tabla" class:con-orden={vista === 'bandeja'} role="row">
-			<span><input type="checkbox" aria-label="Seleccionar todas las facturas" /></span>
-			{#if vista === 'bandeja'}<span>Orden</span>{/if}
-			<span>Contacto</span>
-			<span>Adenda / comentario general</span>
-			<span>Código</span>
-			<span>Artículo detalle</span>
-			<span>Cantidad</span>
-			<span>Importe unitario</span>
-			<span>Fecha</span>
-			<span>Estado</span>
-			<span aria-hidden="true"></span>
-		</div>
+	{#each tablas as tabla (tabla.id)}
+		<div
+			class="tabla"
+			class:tabla-pendientes={tabla.pendiente}
+			role="table"
+			aria-label={tabla.pendiente
+				? 'Facturas pendientes'
+				: vista === 'facturador'
+					? 'Facturas en proceso'
+					: 'Bandeja de facturas'}
+		>
+			<div class="cabecera-tabla" class:con-orden={vista === 'bandeja'} role="row">
+				<span><input type="checkbox" aria-label="Seleccionar todas las facturas" /></span>
+				{#if vista === 'bandeja'}<span>Orden</span>{/if}
+				<span>Contacto</span>
+				<span>Adenda / comentario general</span>
+				<span>Código</span>
+				<span>Artículo detalle</span>
+				<span>Cantidad</span>
+				<span>Importe unitario</span>
+				<span>Fecha</span>
+				<span aria-hidden="true"></span>
+			</div>
 
-		{#each grupos as grupo (grupo.id)}
-			<div class="grupo">
-				<div
-					class="cabecera-grupo"
-					style="background: {fondoGrupo(grupo.colorFondo)}; color: {grupo.colorTexto}"
-				>
-					<input
-						type="checkbox"
-						checked={grupoSeleccionado(grupo.facturas)}
-						onchange={() => seleccionarGrupo(grupo.facturas)}
-						aria-label={`Seleccionar grupo ${grupo.nombre}`}
-					/>
-					<BotonColapsar
-						abierto={!gruposCerrados.includes(grupo.id)}
-						etiqueta={`grupo ${grupo.nombre}`}
-						onclick={() => alternarGrupo(grupo.id)}
-					/>
-					<span class="etiqueta-grupo">{grupo.nombre}</span>
-					<span class="resumen-grupo">
-						{grupo.facturas.length} {grupo.facturas.length === 1 ? 'factura' : 'facturas'} ·
-						{grupo.facturas.reduce((total, factura) => total + factura.lineas.length, 0)}
-						{grupo.facturas.reduce((total, factura) => total + factura.lineas.length, 0) === 1 ? ' línea' : ' líneas'}
-					</span>
-				</div>
+			{#each tabla.grupos as grupo (grupo.id)}
+				<div class="grupo">
+					<div
+						class="cabecera-grupo"
+						style="background: {fondoGrupo(grupo.colorFondo)}; color: {grupo.colorTexto}"
+					>
+						<input
+							type="checkbox"
+							checked={grupoSeleccionado(grupo.facturas)}
+							onchange={() => seleccionarGrupo(grupo.facturas)}
+							aria-label={`Seleccionar grupo ${grupo.nombre}`}
+						/>
+						<BotonColapsar
+							abierto={!estaGrupoCerrado(tabla.id, grupo.id)}
+							etiqueta={`grupo ${grupo.nombre}`}
+							onclick={() => alternarGrupo(tabla.id, grupo.id)}
+						/>
+						<span class="etiqueta-grupo">{grupo.nombre}</span>
+						<span class="resumen-grupo">
+							{grupo.facturas.length} {grupo.facturas.length === 1 ? 'factura' : 'facturas'} ·
+							{grupo.facturas.reduce((total, factura) => total + factura.lineas.length, 0)}
+							{grupo.facturas.reduce((total, factura) => total + factura.lineas.length, 0) === 1 ? ' línea' : ' líneas'}
+						</span>
+					</div>
 
-				{#if !gruposCerrados.includes(grupo.id)}
+					{#if !estaGrupoCerrado(tabla.id, grupo.id)}
 					{#each grupo.facturas as factura (factura.id)}
 						{@const conteo = conteosDocumentos[factura.id]}
+						{@const conAuxiliares = tieneCamposAuxiliares(factura)}
 						<div
 							class="fila"
 							class:con-orden={vista === 'bandeja'}
@@ -1500,7 +1594,11 @@
 							{/if}
 
 							<span class="celda">
-								<strong class="contacto">{factura.contactoFacturacion}</strong>
+								<strong
+									class="contacto"
+									class:tachado={factura.facturadoManual}
+									title={factura.facturadoManual ? 'Facturada manualmente' : undefined}
+								>{factura.contactoFacturacion}</strong>
 								<span class="chips">
 									<ChipSelect
 										variante="comprobante"
@@ -1598,6 +1696,11 @@
 										onclick={() => abrirModal(factura)}
 									/>
 								</span>
+								{#if factura.estado === 'PENDIENTE' && factura.motivoPendiente}
+									<span class="meta motivo-pendiente" title={`Motivo pendiente: ${factura.motivoPendiente}`}>
+										{factura.motivoPendiente}
+									</span>
+								{/if}
 							</span>
 
 							<span class="celda comentario">
@@ -1805,13 +1908,6 @@
 								{/if}
 							</span>
 
-							<span class="celda">
-								<span class="insignia {claseEstado(factura.estado)}">{etiquetaEstado(factura.estado)}</span>
-								{#if factura.estado === 'PENDIENTE' && factura.motivoPendiente}
-									<span class="meta" title={factura.motivoPendiente}>{factura.motivoPendiente}</span>
-								{/if}
-							</span>
-
 							<span class="celda acciones-agrupadas">
 								<BotonNovedad
 									novedad={factura.novedad}
@@ -1852,11 +1948,13 @@
 								<button
 									type="button"
 									class="btn-icono"
+									class:con-auxiliares={conAuxiliares}
 									aria-label={`Editar ${factura.contactoFacturacion}`}
 									title="Editar factura"
 									onclick={() => abrirModal(factura)}
 								>
 									{@html iconos.lapiz}
+									{#if conAuxiliares}<PuntoAuxiliar />{/if}
 								</button>
 							</span>
 						</div>
@@ -1864,7 +1962,8 @@
 				{/if}
 			</div>
 		{/each}
-	</div>
+		</div>
+	{/each}
 {/if}
 
 {#if seleccionadas.length > 0}
@@ -1957,7 +2056,9 @@
 		onMarcarPendiente={vista === 'facturador' && modalFactura?.estado !== 'PENDIENTE'
 			? marcarPendienteDesdeModal
 			: undefined}
+		onFacturadoManual={vista === 'facturador' ? marcarFacturadoManual : undefined}
 		onEliminarDocumento={vista === 'facturador' ? eliminarDesdeModal : undefined}
+		tituloTachado={modalFactura?.facturadoManual === true}
 	/>
 {/if}
 
@@ -2246,8 +2347,10 @@
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 10.5rem; align-items: center; }
-	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 6.5rem 10.5rem; }
+	/* Segunda tabla (pendientes): debajo de la principal, separadas por 20px y con altura automática según su contenido. */
+	.tabla + .tabla { margin-top: 20px; height: auto; }
+	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 10.5rem; align-items: center; }
+	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 10.5rem; }
 	.celda.orden { display: flex; align-items: center; gap: .1rem; }
 	.entrada-orden { width: 2rem; padding: .18rem .2rem; border: 1px solid var(--borde-suave); border-radius: .35rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .68rem; text-align: center; }
 	.entrada-orden::placeholder { color: var(--texto-tenue); }
@@ -2267,6 +2370,7 @@
 	   color alternado y un anillo interior, así la fila conserva su color. */
 	.fila.seleccionada-fila { background-image: linear-gradient(rgba(80,72,245,.14), rgba(80,72,245,.14)); box-shadow: inset 0 0 0 2px var(--primario); }
 	.contacto { display: block; font-weight: 700; font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.contacto.tachado { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 	/* Chips editables: comprobante, moneda, precio e ID de cliente. */
 	.chips { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; margin-top: .3rem; }
 	.chip {
@@ -2287,6 +2391,7 @@
 
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.meta { display: block; color: var(--texto-suave); font-size: .62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.motivo-pendiente { margin-top: .25rem; color: var(--alerta-texto); }
 	.comentario { color: var(--texto-suave); font-size: .68rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }
 	.col-lineas { display: flex; flex-direction: column; justify-content: center; }
 	.sub { display: block; padding: 2px 0; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2302,31 +2407,6 @@
 	.popover button { display: grid; gap: .1rem; padding: .35rem .45rem; border: 0; border-radius: .4rem; background: transparent; color: var(--texto); text-align: left; font: inherit; font-size: .66rem; cursor: pointer; }
 	.popover button:hover { background: var(--primario-tenue); }
 	.popover button span { color: var(--texto-suave); }
-	/* Estado como píldora con punto, igual que la maqueta. */
-	.insignia {
-		display: inline-flex;
-		align-items: center;
-		gap: .35rem;
-		padding: .28rem .65rem;
-		border: 1px solid;
-		border-radius: 999px;
-		font-size: .62rem;
-		font-weight: 700;
-		white-space: nowrap;
-	}
-	.insignia::before {
-		content: '';
-		width: .38rem;
-		height: .38rem;
-		border-radius: 50%;
-		background: currentColor;
-	}
-	.estado-proceso { border-color: var(--info-borde); background: var(--info-tenue); color: var(--info-texto); }
-	.estado-pendiente { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
-	.estado-bandeja { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
-	.estado-facturado { border-color: var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
-	.estado-cobrado { border-color: var(--teal-borde); background: var(--teal-tenue); color: var(--teal-texto); }
-	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
 	.acciones-agrupadas { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding-left: .45rem; }
 	.switch-novedades { display: inline-flex; align-items: center; gap: .38rem; color: var(--texto-suave); font-size: .66rem; font-weight: 700; cursor: pointer; user-select: none; white-space: nowrap; }
@@ -2345,7 +2425,7 @@
 	.badge-archivos { display: inline-flex; align-items: center; gap: .25rem; padding: .22rem .45rem; border-radius: 999px; background: var(--superficie-suave); color: var(--texto-suave); font-size: .62rem; font-weight: 750; }
 	.sin-archivos { color: var(--texto-tenue); font-size: .65rem; }
 	.alerta-adjunto { display: grid; place-items: center; width: .9rem; height: .9rem; border-radius: 50%; background: var(--alerta-texto); color: var(--superficie); font-size: .6rem; font-weight: 900; }
-	.btn-icono { display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border: 1px solid var(--borde); border-radius: .65rem; background: transparent; color: var(--texto-suave); font-size: .95rem; cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease; }
+	.btn-icono { position: relative; display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border: 1px solid var(--borde); border-radius: .65rem; background: transparent; color: var(--texto-suave); font-size: .95rem; cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease; }
 	.btn-icono:hover { background: var(--primario-tenue); border-color: var(--borde-fuerte); color: var(--primario-texto); }
 	.btn-icono:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 
@@ -2371,13 +2451,11 @@
 	.campo span { color: var(--texto-suave); font-size: .66rem; font-weight: 700; text-transform: uppercase; }
 	.campo textarea { padding: .55rem .65rem; border: 1px solid var(--borde); border-radius: .6rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .74rem; }
 	.campo.ancho { grid-column: 1 / -1; }
-	.campos-fila { display: flex; flex-wrap: wrap; gap: .4rem; }
 	.chip { padding: .3rem .55rem; border: 1px solid var(--borde-suave); border-radius: .5rem; background: var(--superficie-alta); color: var(--texto-suave); font-size: .62rem; }
 	.modal-pie { display: flex; justify-content: flex-end; gap: .55rem; padding: 1rem 1.25rem; border-top: 1px solid var(--borde-suave); }
 	.btn-primario { border: 0; border-radius: .7rem; padding: .62rem 1rem; background: var(--primario); color: var(--texto-inverso); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
 	.btn-secundario { border: 1px solid var(--borde); border-radius: .7rem; padding: .62rem 1rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
-	.btn-peligro { border: 1px solid var(--peligro-borde); border-radius: .7rem; padding: .62rem 1rem; background: var(--peligro-tenue); color: var(--peligro-texto); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
-	.btn-primario:disabled, .btn-secundario:disabled, .btn-peligro:disabled { opacity: .55; cursor: progress; }
+	.btn-primario:disabled, .btn-secundario:disabled { opacity: .55; cursor: progress; }
 	.btn-agregar-variable { width: 100%; }
 	.modal-variable { display: grid; gap: .7rem; }
 	.modal-variable code { padding: .05rem .25rem; border-radius: .3rem; background: var(--superficie-alta); color: var(--texto); font-size: .68rem; }
@@ -2430,5 +2508,5 @@
 	.lista-variables-lote { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; }
 	.lista-variables-lote li { display: flex; justify-content: space-between; gap: .6rem; padding: .35rem .5rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .5rem; font-size: .7rem; }
 
-	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 86rem; } }
+	@media (max-width: 60rem) { .barra-herramientas { align-items: stretch; flex-direction: column; } .controles { justify-content: space-between; flex-wrap: wrap; } .tabla { overflow-x: auto; } .cabecera-tabla, .fila { min-width: 79.5rem; } }
 </style>

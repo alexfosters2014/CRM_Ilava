@@ -31,6 +31,7 @@ FRONTEND_FILES="-f compose-frontend.yml -f compose-frontend.prod.yml"
 $DOCKER network inspect crm-net >/dev/null 2>&1 || $DOCKER network create crm-net
 
 if [ "${1:-}" = "--build" ] || ! $DOCKER image inspect crm-backend:latest >/dev/null 2>&1 || ! $DOCKER image inspect crm-frontend:latest >/dev/null 2>&1; then
+	bash ./asegurar-bases.sh
 	echo "--- build backend ---"
 	$DOCKER compose --env-file ../servidor/.env $BACKEND_FILES build
 	echo "--- build frontend ---"

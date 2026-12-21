@@ -19,16 +19,9 @@ COPY . .
 RUN npm run build
 
 # --- runtime: PostgreSQL + Node + Chromium (identico en dev y produccion) --
-FROM postgres:17-bookworm AS runtime
-
-# Node.js para ejecutar la API; Chromium y fuentes para exportar la carta a PDF.
-RUN apt-get update \
-	&& apt-get install -y --no-install-recommends curl ca-certificates gnupg \
-	&& curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-	&& apt-get install -y --no-install-recommends nodejs chromium fonts-liberation \
-	&& rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
+# La base vive en una imagen local persistente (servidor/Dockerfile.base):
+# se construye una sola vez y evita volver a descargar Chromium en cada build.
+FROM crm-backend-base:local AS runtime
 
 ENV NODE_ENV=production
 # La BD esta en el propio contenedor: se conecta por localhost

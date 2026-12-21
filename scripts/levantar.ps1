@@ -102,6 +102,28 @@ function Esperar-MotorDocker {
     return $null
 }
 
+function Imagen-Existe {
+    param([string]$Nombre)
+    & docker image inspect $Nombre 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+}
+
+# Las imagenes base guardan Node/Chromium y Python/Playwright/Chromium.
+# Se construyen una sola vez y quedan como imagenes locales persistentes:
+# aunque Docker Desktop limpie su cache de build, no se vuelven a descargar.
+function Asegurar-ImagenBase {
+    param([string]$Nombre, [string]$Dockerfile, [string]$Contexto)
+
+    if (Imagen-Existe $Nombre) {
+        Ok "Imagen base $Nombre ya existe"
+        return
+    }
+    Aviso "Imagen base $Nombre no existe: se construye una sola vez (puede tardar varios minutos)..."
+    & docker build -t $Nombre -f $Dockerfile $Contexto
+    if ($LASTEXITCODE -ne 0) { throw "Fallo la construccion de la imagen base $Nombre." }
+    Ok "Imagen base $Nombre lista"
+}
+
 # Parada normal: NO elimina nada. Los contenedores quedan detenidos y el
 # siguiente arranque los reutiliza; los volumenes conservan los datos.
 function Detener-Todo {
@@ -187,6 +209,10 @@ try {
         Ok 'Modo: PRODUCCION (artefacto compilado, imagen inmutable)'
     }
 
+    Paso 'Revisando imagenes base persistentes'
+    Asegurar-ImagenBase -Nombre 'crm-backend-base:local' -Dockerfile (Join-Path $raiz 'servidor\Dockerfile.base') -Contexto (Join-Path $raiz 'servidor')
+    Asegurar-ImagenBase -Nombre 'crm-worker-base:local' -Dockerfile (Join-Path $raiz 'worker-zureo\Dockerfile.base') -Contexto (Join-Path $raiz 'worker-zureo')
+
     # Red compartida por los dos proyectos de compose. Es externa para que
     # bajar uno no corte la red del otro.
     & docker network inspect crm-net 2>$null | Out-Null
@@ -235,8 +261,13 @@ try {
         Ok 'Imagenes reconstruidas'
     }
 
+    # En desarrollo el codigo va montado y las imagenes se reutilizan si ya
+    # existen: no se reconstruyen en cada arranque. Con -Build se fuerzan.
+    $imagenBackend = if ($Dev) { 'crm-backend-dev' } else { 'crm-backend' }
+    $reconstruirBackend = $Build -or (-not $Dev) -or (-not (Imagen-Existe $imagenBackend)) -or (-not (Imagen-Existe 'crm-worker-zureo'))
     Paso 'Levantando el backend (API + PostgreSQL en un contenedor)'
-    $argsBackend = $cmdBackend + @('up', '-d', '--build')
+    $argsBackend = $cmdBackend + @('up', '-d')
+    if ($reconstruirBackend) { $argsBackend += '--build' }
     if ($recrearPorEnv) { $argsBackend += '--force-recreate' }
     & docker @argsBackend
     if ($LASTEXITCODE -ne 0) { throw 'Fallo el arranque del backend.' }
@@ -253,8 +284,12 @@ try {
     if (-not $r) { throw 'La API o PostgreSQL no respondieron en 8080. Revisa: docker logs crm-backend' }
     Ok 'Web API + PostgreSQL respondiendo en http://127.0.0.1:8080'
 
+    $imagenFrontend = if ($Dev) { 'crm-frontend-dev' } else { 'crm-frontend' }
+    $reconstruirFrontend = $Build -or (-not $Dev) -or (-not (Imagen-Existe $imagenFrontend))
     Paso 'Levantando el frontend'
-    & docker @cmdFrontend up -d --build
+    $argsFrontend = $cmdFrontend + @('up', '-d')
+    if ($reconstruirFrontend) { $argsFrontend += '--build' }
+    & docker @argsFrontend
     if ($LASTEXITCODE -ne 0) { throw 'Fallo el arranque del frontend.' }
     Ok "Contenedor $contFrontend creado"
 
