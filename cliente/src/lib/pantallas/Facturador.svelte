@@ -43,6 +43,7 @@
 	import IndicadorEnvio from '#lib/componentes/IndicadorEnvio.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
+	import ModalDetallesAutomaticos from '#lib/componentes/ModalDetallesAutomaticos.svelte';
 	import ModalEnviadosFacturar from '#lib/componentes/ModalEnviadosFacturar.svelte';
 	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
 	import type {
@@ -75,6 +76,7 @@
 	let filtroEstado = $state<'todos' | EstadoFactura>('todos');
 	let filtroAdjuntos = $state<'todos' | 'obligatorios' | 'con_archivos'>('todos');
 	let filtroNovedades = $state(false);
+	let filtroAdjuntosObligatorios = $state(false);
 	let gruposCerrados = $state<number[]>([]);
 	let gruposCerradosPendientes = $state<number[]>([]);
 	let seleccionadas = $state<number[]>([]);
@@ -123,6 +125,7 @@
 	let archivosFactura = $state<FacturaListado | null>(null);
 	let conteosDocumentos = $state<Record<number, ConteoDocumentos>>({});
 	let modalEnviados = $state(false);
+	let modalDetallesAutomaticos = $state(false);
 	let modalEnvio = $state(false);
 	let modalPendiente = $state<FacturaListado | null>(null);
 	let motivo = $state('');
@@ -237,8 +240,24 @@
 		return !filtroNovedades || Boolean(factura.novedad?.trim());
 	}
 
+	/** Facturas que exigen adjunto obligatorio y todavía no tienen ningún archivo subido. */
+	function pasaAdjuntosObligatorios(factura: FacturaListado): boolean {
+		if (!filtroAdjuntosObligatorios) return true;
+		return factura.llevaAdjuntos && (conteosDocumentos[factura.id]?.total ?? 0) === 0;
+	}
+
 	let visibles = $derived(
-		facturas.filter(pasaEstado).filter(pasaAdjuntos).filter(pasaBusqueda).filter(pasaNovedades)
+		facturas
+			.filter(pasaEstado)
+			.filter(pasaAdjuntos)
+			.filter(pasaBusqueda)
+			.filter(pasaNovedades)
+			.filter(pasaAdjuntosObligatorios)
+	);
+
+	/** Facturas del Facturador que todavía no tienen ningún adjunto subido. */
+	let facturasSinAdjunto = $derived(
+		facturas.filter((factura) => (conteosDocumentos[factura.id]?.total ?? 0) === 0).length
 	);
 
 	/** Conteos por estado: aplican el filtro de adjuntos y la búsqueda, no el estado. */
@@ -1121,6 +1140,14 @@
 		await cargar();
 	}
 
+	async function alSubirDetallesAutomaticos(resultado: { subidos: number; errores: string[] }) {
+		if (resultado.errores.length === 0) {
+			modalDetallesAutomaticos = false;
+			aviso = `${resultado.subidos} archivo(s) subidos a Drive desde Detalles automáticos.`;
+		}
+		await cargar(true);
+	}
+
 	async function eliminarSeleccionadas() {
 		if (seleccionadas.length === 0) return;
 		const cantidad = seleccionadas.length;
@@ -1451,6 +1478,23 @@
 			<span class="pista"></span>
 			<span>Ver solo novedades</span>
 		</label>
+		<label class="switch-novedades">
+			<input type="checkbox" bind:checked={filtroAdjuntosObligatorios} />
+			<span class="pista"></span>
+			<span>Solo adjuntos obligatorios</span>
+		</label>
+		{#if vista === 'facturador'}
+			<button
+				type="button"
+				class="btn-suave detalles-automaticos-boton"
+				title={`Facturas sin adjunto: ${facturasSinAdjunto}`}
+				onclick={() => (modalDetallesAutomaticos = true)}
+			>
+				<span class="detalles-icono" aria-hidden="true">{@html iconos.clip}</span>
+				Detalles automáticos
+				<span class="conteo-sin-adjunto">{facturasSinAdjunto} sin adjunto</span>
+			</button>
+		{/if}
 		{#if vista === 'facturador'}
 			<button
 				type="button"
@@ -2076,6 +2120,15 @@
 	/>
 {/if}
 
+{#if vista === 'facturador' && modalDetallesAutomaticos}
+	<ModalDetallesAutomaticos
+		{facturas}
+		{conteosDocumentos}
+		onCerrar={() => (modalDetallesAutomaticos = false)}
+		onSubido={alSubirDetallesAutomaticos}
+	/>
+{/if}
+
 <!-- Modal de envío a Bandeja -->
 {#if modalEnvio}
 	<div
@@ -2477,6 +2530,10 @@
 	.periodo-banner.sin-configurar { background: var(--tabla-gradiente-aviso); box-shadow: 0 10px 24px rgba(180, 83, 9, .18); }
 
 	.variables-boton { display: inline-flex; align-items: center; gap: .45rem; }
+	.detalles-automaticos-boton { display: inline-flex; align-items: center; gap: .38rem; }
+	.detalles-icono { display: grid; place-items: center; }
+	.detalles-icono :global(svg) { width: .85rem; height: .85rem; }
+	.conteo-sin-adjunto { padding: .1rem .38rem; border-radius: 999px; background: var(--alerta-tenue); color: var(--alerta-texto); font-size: .58rem; font-weight: 800; }
 	.punto-cambios { width: .5rem; height: .5rem; border-radius: 50%; background: var(--alerta); }
 
 	/* Panel flotante de variables */
