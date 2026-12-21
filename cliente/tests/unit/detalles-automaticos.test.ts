@@ -71,4 +71,26 @@ describe('detalles automáticos: asociación', () => {
 
 		expect(asignados.get(1)).toHaveLength(2);
 	});
+
+	it('prioriza las facturas obligatorias cuando el archivo coincide con ambas', () => {
+		const conPrioridad: FacturaParaDetalles[] = [
+			{ id: 1, contactoFacturacion: 'ANEP CEIP', nombreFantasia: null, llevaAdjuntos: false },
+			{ id: 2, contactoFacturacion: 'ANEP CEIP', nombreFantasia: null, llevaAdjuntos: true }
+		];
+
+		const { asignados } = asociarArchivos(conPrioridad, [archivo('ANEP CEIP.pdf')]);
+
+		expect(asignados.has(1)).toBe(false);
+		expect(asignados.get(2)?.map((item) => item.nombre)).toEqual(['ANEP CEIP.pdf']);
+	});
+
+	it('asigna a una factura no obligatoria si no hay ninguna obligatoria que coincida', () => {
+		const noObligatoria: FacturaParaDetalles[] = [
+			{ id: 1, contactoFacturacion: 'ANEP CEIP', nombreFantasia: null, llevaAdjuntos: false }
+		];
+
+		const { asignados } = asociarArchivos(noObligatoria, [archivo('ANEP CEIP.pdf')]);
+
+		expect(asignados.get(1)).toHaveLength(1);
+	});
 });

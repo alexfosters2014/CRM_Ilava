@@ -126,6 +126,8 @@ export interface FacturaParaDetalles {
 	id: number;
 	contactoFacturacion: string;
 	nombreFantasia: string | null;
+	/** Las obligatorias tienen prioridad en el reconocimiento y en la lista. */
+	llevaAdjuntos?: boolean;
 }
 
 export interface ArchivoParaDetalles {
@@ -171,34 +173,45 @@ export function puntajeCoincidencia(
 	return mejor;
 }
 
-/** Asigna cada archivo a la factura con mejor coincidencia; el resto no se asigna. */
+/**
+ * Asigna cada archivo a la factura con mejor coincidencia. Primero intenta
+ * con las facturas obligatorias y, con los archivos que no encontraron
+ * obligatoria, prueba con el resto de las facturas.
+ */
 export function asociarArchivos<T extends ArchivoParaDetalles>(
 	facturas: FacturaParaDetalles[],
 	archivos: T[]
 ): { asignados: Map<number, T[]>; sinCoincidencia: T[] } {
 	const asignados = new Map<number, T[]>();
-	const sinCoincidencia: T[] = [];
+	const prioridad = facturas.filter((factura) => factura.llevaAdjuntos === true);
+	const resto = facturas.filter((factura) => factura.llevaAdjuntos !== true);
 
-	for (const archivo of archivos) {
-		let mejorFactura: FacturaParaDetalles | null = null;
-		let mejorPuntaje = 0;
-		for (const factura of facturas) {
-			const puntaje = puntajeCoincidencia(archivo.nombre, factura);
-			if (puntaje > mejorPuntaje) {
-				mejorPuntaje = puntaje;
-				mejorFactura = factura;
+	let pendientes = [...archivos];
+	for (const grupo of [prioridad, resto]) {
+		if (grupo.length === 0 || pendientes.length === 0) continue;
+		const siguientes: T[] = [];
+		for (const archivo of pendientes) {
+			let mejorFactura: FacturaParaDetalles | null = null;
+			let mejorPuntaje = 0;
+			for (const factura of grupo) {
+				const puntaje = puntajeCoincidencia(archivo.nombre, factura);
+				if (puntaje > mejorPuntaje) {
+					mejorPuntaje = puntaje;
+					mejorFactura = factura;
+				}
 			}
+			if (!mejorFactura) {
+				siguientes.push(archivo);
+				continue;
+			}
+			const lista = asignados.get(mejorFactura.id) ?? [];
+			lista.push(archivo);
+			asignados.set(mejorFactura.id, lista);
 		}
-		if (!mejorFactura) {
-			sinCoincidencia.push(archivo);
-			continue;
-		}
-		const lista = asignados.get(mejorFactura.id) ?? [];
-		lista.push(archivo);
-		asignados.set(mejorFactura.id, lista);
+		pendientes = siguientes;
 	}
 
-	return { asignados, sinCoincidencia };
+	return { asignados, sinCoincidencia: pendientes };
 }
 
 // ---------- Selector de carpeta local (File System Access API) ----------
