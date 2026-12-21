@@ -74,9 +74,10 @@
 
 	let busqueda = $state('');
 	let filtroEstado = $state<'todos' | EstadoFactura>('todos');
-	let filtroAdjuntos = $state<'todos' | 'obligatorios' | 'con_archivos'>('todos');
+	let filtroAdjuntos = $state<
+		'todos' | 'obligatorios_sin_adjuntos' | 'obligatorios' | 'con_archivos'
+	>('todos');
 	let filtroNovedades = $state(false);
-	let filtroAdjuntosObligatorios = $state(false);
 	let gruposCerrados = $state<number[]>([]);
 	let gruposCerradosPendientes = $state<number[]>([]);
 	let seleccionadas = $state<number[]>([]);
@@ -222,6 +223,9 @@
 	}
 
 	function pasaAdjuntos(factura: FacturaListado): boolean {
+		if (filtroAdjuntos === 'obligatorios_sin_adjuntos') {
+			return factura.llevaAdjuntos && (conteosDocumentos[factura.id]?.total ?? 0) === 0;
+		}
 		if (filtroAdjuntos === 'obligatorios') return factura.llevaAdjuntos;
 		if (filtroAdjuntos === 'con_archivos') {
 			return (conteosDocumentos[factura.id]?.total ?? 0) > 0;
@@ -240,19 +244,12 @@
 		return !filtroNovedades || Boolean(factura.novedad?.trim());
 	}
 
-	/** Facturas que exigen adjunto obligatorio y todavía no tienen ningún archivo subido. */
-	function pasaAdjuntosObligatorios(factura: FacturaListado): boolean {
-		if (!filtroAdjuntosObligatorios) return true;
-		return factura.llevaAdjuntos && (conteosDocumentos[factura.id]?.total ?? 0) === 0;
-	}
-
 	let visibles = $derived(
 		facturas
 			.filter(pasaEstado)
 			.filter(pasaAdjuntos)
 			.filter(pasaBusqueda)
 			.filter(pasaNovedades)
-			.filter(pasaAdjuntosObligatorios)
 	);
 
 	/** Facturas del Facturador que todavía no tienen ningún adjunto subido. */
@@ -269,20 +266,6 @@
 			conteos[factura.estado] = (conteos[factura.estado] ?? 0) + 1;
 		}
 		return conteos;
-	});
-
-	/** Conteos por adjuntos: aplican el estado y la búsqueda, no el filtro de adjuntos. */
-	let conteosAdjuntos = $derived.by(() => {
-		let total = 0;
-		let obligatorios = 0;
-		let conArchivos = 0;
-		for (const factura of facturas) {
-			if (!pasaEstado(factura) || !pasaBusqueda(factura)) continue;
-			total += 1;
-			if (factura.llevaAdjuntos) obligatorios += 1;
-			if ((conteosDocumentos[factura.id]?.total ?? 0) > 0) conArchivos += 1;
-		}
-		return { total, obligatorios, conArchivos };
 	});
 
 	interface GrupoFacturas {
@@ -1468,20 +1451,16 @@
 		<label class="selector">
 			<span class="etiqueta">Adjuntos</span>
 			<select bind:value={filtroAdjuntos} aria-label="Filtrar por adjuntos">
-				<option value="todos">Todos ({conteosAdjuntos.total})</option>
-				<option value="obligatorios">Solo obligatorios ({conteosAdjuntos.obligatorios})</option>
-				<option value="con_archivos">Con 1+ archivos ({conteosAdjuntos.conArchivos})</option>
+				<option value="obligatorios_sin_adjuntos">Obligatorios sin adjuntos</option>
+				<option value="todos">Todos</option>
+				<option value="obligatorios">Solo obligatorios</option>
+				<option value="con_archivos">Con 1+ archivos</option>
 			</select>
 		</label>
 		<label class="switch-novedades">
 			<input type="checkbox" bind:checked={filtroNovedades} />
 			<span class="pista"></span>
 			<span>Ver solo novedades</span>
-		</label>
-		<label class="switch-novedades">
-			<input type="checkbox" bind:checked={filtroAdjuntosObligatorios} />
-			<span class="pista"></span>
-			<span>Solo adjuntos obligatorios</span>
 		</label>
 		{#if vista === 'facturador'}
 			<button
