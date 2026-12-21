@@ -2,21 +2,29 @@
 	/**
 	 * Componente: BotonNovedad.
 	 *
-	 * Ícono de globo de diálogo por línea. Sin novedad se ve como contorno gris;
-	 * con novedad guardada queda relleno dorado con un brillo animado. Al hacer
-	 * clic abre una burbuja anclada para ver, editar, guardar o eliminar la nota.
+	 * Ícono de globo de diálogo para la novedad del documento (plantilla o
+	 * factura). Sin novedad se ve como contorno gris; con novedad guardada queda
+	 * relleno dorado con un brillo animado. Al hacer clic abre una burbuja
+	 * anclada para ver, editar, guardar o eliminar la nota.
 	 */
 	import { tick } from 'svelte';
 	import { notificar } from './notificaciones.svelte.ts';
 
 	interface Props {
 		novedad: string | null;
+		titulo?: string;
 		referencia?: string;
 		soloLectura?: boolean;
 		onGuardar: (novedad: string | null) => Promise<void> | void;
 	}
 
-	let { novedad, referencia = '', soloLectura = false, onGuardar }: Props = $props();
+	let {
+		novedad,
+		titulo = 'Novedad',
+		referencia = '',
+		soloLectura = false,
+		onGuardar
+	}: Props = $props();
 
 	let abierta = $state(false);
 	let borrador = $state('');
@@ -71,7 +79,7 @@
 		try {
 			await onGuardar(limpio === '' ? null : limpio);
 			abierta = false;
-			notificar(limpio === '' ? 'Novedad eliminada.' : 'Novedades guardadas.', 'exito', 4000);
+			notificar(limpio === '' ? 'Novedad eliminada.' : 'Novedad guardada.', 'exito', 4000);
 		} catch (e) {
 			error = (e as Error).message || 'No se pudo guardar la novedad';
 		} finally {
@@ -148,12 +156,12 @@
 			class:arriba
 			style={estiloBurbuja}
 			role="dialog"
-			aria-label="Novedades de la línea"
+			aria-label={titulo}
 		>
 			<header class="burbuja-cab">
 				<span class="burbuja-kicker">NOTA INTERNA</span>
-				<h3>Novedades de la línea</h3>
-				{#if referencia}<p class="linea-ref">{referencia}</p>{/if}
+				<h3>{titulo}</h3>
+				{#if referencia}<p class="doc-ref">{referencia}</p>{/if}
 			</header>
 			<div class="burbuja-cuerpo">
 				{#if error}<p class="burbuja-error" role="alert">{error}</p>{/if}
@@ -164,7 +172,7 @@
 					maxlength="1000"
 					readonly={soloLectura || guardando}
 					placeholder="Ej: comienza el 01/12, atención especial, vence OC, baja del servicio…"
-					aria-label="Novedades de la línea"
+					aria-label={titulo}
 				></textarea>
 				<p class="ayuda">Uso interno: no se imprime ni se envía al cliente.</p>
 			</div>
@@ -321,7 +329,7 @@
 		font-size: 0.86rem;
 	}
 
-	.linea-ref {
+	.doc-ref {
 		margin: 0.15rem 0 0;
 		color: var(--texto-suave);
 		font-size: 0.66rem;

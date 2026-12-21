@@ -34,7 +34,6 @@ export interface LineaListado {
 	cantidad: string;
 	importeUnitario: string;
 	comentario: string | null;
-	novedad: string | null;
 }
 
 /** No se pudo aplicar la operación pedida sobre la plantilla. */
@@ -63,6 +62,8 @@ export interface PlantillaListado {
 	tipoPrecio: string | null;
 	idCliente: number | null;
 	comentarioGeneral: string | null;
+	/** Nota interna operativa de la plantilla; no se imprime ni se envía. */
+	novedad: string | null;
 	idCompra: string | null;
 	detalleAuxiliar: string | null;
 	uteVencimiento: string | null;
@@ -134,6 +135,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			fecha: plantillas.fecha,
 			serie: plantillas.serie,
 			comentarioGeneral: plantillas.comentarioGeneral,
+			novedad: plantillas.novedad,
 			idCompra: plantillas.idCompra,
 			detalleAuxiliar: plantillas.detalleAuxiliar,
 			uteVencimiento: plantillas.uteVencimiento,
@@ -181,8 +183,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			detalle: plantillasLineas.detalle,
 			cantidad: plantillasLineas.cantidad,
 			importeUnitario: plantillasLineas.importeUnitario,
-			comentario: plantillasLineas.comentario,
-			novedad: plantillasLineas.novedad
+			comentario: plantillasLineas.comentario
 		})
 		.from(plantillasLineas)
 		.innerJoin(articulos, eq(plantillasLineas.articuloId, articulos.id))
@@ -205,8 +206,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			detalle: linea.detalle,
 			cantidad: linea.cantidad,
 			importeUnitario: linea.importeUnitario,
-			comentario: linea.comentario,
-			novedad: linea.novedad
+			comentario: linea.comentario
 		});
 		lineasPorPlantilla.set(linea.plantillaId, lista);
 	}
@@ -250,6 +250,7 @@ export async function listarPlantillas(): Promise<GrupoListado[]> {
 			tipoPrecio: fila.tipoPrecio,
 			idCliente: fila.idCliente,
 			comentarioGeneral: fila.comentarioGeneral,
+			novedad: fila.novedad,
 			idCompra: fila.idCompra,
 			detalleAuxiliar: fila.detalleAuxiliar,
 			uteVencimiento: fila.uteVencimiento,
@@ -648,8 +649,8 @@ function valorComparacion(valor: unknown): string {
  * - En la cabecera se actualizan las celdas que cambiaron; los campos que no
  *   están en la planilla (etiqueta, correo, adjuntos) no se tocan.
  * - Las líneas existentes se actualizan en su lugar por posición dentro de la
- *   plantilla, conservando `id`, `comentario` y `novedad`. Las filas extra se
- *   insertan como líneas nuevas y ninguna línea existente se borra.
+ *   plantilla, conservando `id` y `comentario`. Las filas extra se insertan
+ *   como líneas nuevas y ninguna línea existente se borra.
  * - Si hay cualquier error de validación no se aplica nada (`aplicar=false` o
  *   `errores.length > 0`). La aplicación corre en la misma transacción.
  */
@@ -734,8 +735,7 @@ export async function actualizarPlantillasMasiva(
 					cantidad: plantillasLineas.cantidad,
 					importeUnitario: plantillasLineas.importeUnitario,
 					comentario: plantillasLineas.comentario,
-					detalle: plantillasLineas.detalle,
-					novedad: plantillasLineas.novedad
+					detalle: plantillasLineas.detalle
 				})
 				.from(plantillasLineas)
 				.innerJoin(articulos, eq(plantillasLineas.articuloId, articulos.id))
@@ -1257,6 +1257,7 @@ export async function actualizarPlantilla(
 		tipoPrecioId?: number | null;
 		idCliente?: number | null;
 		comentarioGeneral?: string | null;
+		novedad?: string | null;
 		fecha?: string | null;
 		serie?: string | null;
 		idCompra?: string | null;
@@ -1319,7 +1320,6 @@ async function lineaListado(linea: {
 	cantidad: string;
 	importeUnitario: string;
 	comentario: string | null;
-	novedad: string | null;
 }): Promise<LineaListado> {
 	const articulo = await resolverArticuloPorId(linea.articuloId);
 	return {
@@ -1330,8 +1330,7 @@ async function lineaListado(linea: {
 		detalle: linea.detalle,
 		cantidad: linea.cantidad,
 		importeUnitario: linea.importeUnitario,
-		comentario: linea.comentario,
-		novedad: linea.novedad
+		comentario: linea.comentario
 	};
 }
 
@@ -1356,7 +1355,6 @@ export async function agregarLineaPlantilla(
 		importeUnitario: number;
 		detalle?: string | null;
 		comentario?: string | null;
-		novedad?: string | null;
 	}
 ): Promise<LineaListado> {
 	const [plantilla] = await db
@@ -1376,8 +1374,7 @@ export async function agregarLineaPlantilla(
 			cantidad: String(datos.cantidad),
 			importeUnitario: String(datos.importeUnitario),
 			detalle: datos.detalle ?? null,
-			comentario: datos.comentario ?? null,
-			novedad: datos.novedad ?? null
+			comentario: datos.comentario ?? null
 		})
 		.returning();
 
@@ -1423,7 +1420,6 @@ export async function actualizarLineaPlantilla(
 		importeUnitario?: number;
 		detalle?: string | null;
 		comentario?: string | null;
-		novedad?: string | null;
 	}
 ): Promise<LineaListado | undefined> {
 	const cambiosDb: Partial<typeof plantillasLineas.$inferInsert> = {};
@@ -1436,7 +1432,6 @@ export async function actualizarLineaPlantilla(
 	if (cambios.importeUnitario !== undefined) cambiosDb.importeUnitario = String(cambios.importeUnitario);
 	if (cambios.detalle !== undefined) cambiosDb.detalle = cambios.detalle;
 	if (cambios.comentario !== undefined) cambiosDb.comentario = cambios.comentario;
-	if (cambios.novedad !== undefined) cambiosDb.novedad = cambios.novedad;
 
 	if (Object.keys(cambiosDb).length === 0) return undefined;
 

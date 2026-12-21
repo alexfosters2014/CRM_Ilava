@@ -21,7 +21,6 @@ export interface LineaPlantilla {
 	cantidad: string;
 	importeUnitario: string;
 	comentario: string | null;
-	novedad: string | null;
 }
 
 export interface PlantillaListado {
@@ -39,6 +38,8 @@ export interface PlantillaListado {
 	tipoPrecio: string | null;
 	idCliente: number | null;
 	comentarioGeneral: string | null;
+	/** Nota interna operativa de la plantilla; no se imprime ni se envía. */
+	novedad: string | null;
 	idCompra: string | null;
 	detalleAuxiliar: string | null;
 	uteVencimiento: string | null;
@@ -206,6 +207,7 @@ export async function actualizarPlantilla(
 		tipoPrecioId?: number | null;
 		idCliente?: number | null;
 		comentarioGeneral?: string | null;
+		novedad?: string | null;
 		fecha?: string | null;
 		serie?: string | null;
 		idCompra?: string | null;
@@ -239,7 +241,6 @@ export async function actualizarLineaPlantilla(
 		importeUnitario?: number;
 		detalle?: string | null;
 		comentario?: string | null;
-		novedad?: string | null;
 	}
 ): Promise<LineaPlantilla> {
 	const res = await fetch(`/api/plantillas/${plantillaId}/lineas/${lineaId}`, {
@@ -262,7 +263,6 @@ export async function agregarLineaPlantilla(
 		importeUnitario: number;
 		detalle?: string | null;
 		comentario?: string | null;
-		novedad?: string | null;
 	}
 ): Promise<LineaPlantilla> {
 	const res = await fetch(`/api/plantillas/${plantillaId}/lineas`, {

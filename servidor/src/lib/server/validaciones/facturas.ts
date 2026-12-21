@@ -38,6 +38,8 @@ export const crearFacturasSchema = z.object({
 export const actualizarFacturaSchema = z
 	.object({
 		comentarioGeneral: z.string().nullish(),
+		/** Nota interna operativa de la factura; no se imprime ni se envía. */
+		novedad: z.string().max(1000).nullish(),
 		moneda: monedaSchema.optional(),
 		tipoComprobante: z.string().trim().max(120).nullish(),
 		tipoPrecio: z.string().trim().max(80).nullish(),
@@ -64,8 +66,7 @@ export const crearLineaFacturaSchema = z.object({
 	cantidad: z.number().finite().min(0).default(1),
 	importeUnitario: z.number().finite().min(0).default(0),
 	detalle: z.string().nullish(),
-	comentario: z.string().nullish(),
-	novedad: z.string().max(1000).nullish()
+	comentario: z.string().nullish()
 });
 
 /** Body de PATCH /api/facturas/[id]/lineas/[lineaId]. */
@@ -75,8 +76,7 @@ export const actualizarLineaSchema = z
 		cantidad: z.number().finite().min(0).optional(),
 		importeUnitario: z.number().finite().min(0).optional(),
 		detalle: z.string().nullish(),
-		comentario: z.string().nullish(),
-		novedad: z.string().max(1000).nullish()
+		comentario: z.string().nullish()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

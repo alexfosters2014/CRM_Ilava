@@ -224,14 +224,14 @@
 	}
 
 	function pasaBusqueda(factura: FacturaListado): boolean {
-		const texto = `${factura.contactoFacturacion} ${factura.comentarioGeneral ?? ''} ${factura.periodo} ${factura.idCompra ?? ''} ${factura.detalleAuxiliar ?? ''} ${factura.informacionAdicional ?? ''} ${factura.lineas
+		const texto = `${factura.contactoFacturacion} ${factura.comentarioGeneral ?? ''} ${factura.novedad ?? ''} ${factura.periodo} ${factura.idCompra ?? ''} ${factura.detalleAuxiliar ?? ''} ${factura.informacionAdicional ?? ''} ${factura.lineas
 			.map((linea) => `${linea.codigo} ${linea.descripcion} ${linea.detalle ?? ''} ${linea.comentario ?? ''}`)
 			.join(' ')}`.toLowerCase();
 		return texto.includes(busqueda.trim().toLowerCase());
 	}
 
 	function pasaNovedades(factura: FacturaListado): boolean {
-		return !filtroNovedades || factura.lineas.some((linea) => Boolean(linea.novedad?.trim()));
+		return !filtroNovedades || Boolean(factura.novedad?.trim());
 	}
 
 	let visibles = $derived(
@@ -538,18 +538,9 @@
 		}
 	}
 
-	async function guardarNovedadLinea(facturaId: number, lineaId: number, novedad: string | null) {
-		const resultado = await actualizarLineaFactura(facturaId, lineaId, { novedad });
-		facturas = facturas.map((factura) =>
-			factura.id === facturaId
-				? {
-						...factura,
-						lineas: factura.lineas.map((linea) =>
-							linea.id === lineaId ? { ...linea, novedad: resultado.novedad ?? null } : linea
-						)
-					}
-				: factura
-		);
+	async function guardarNovedadFactura(facturaId: number, novedad: string | null) {
+		await actualizarFactura(facturaId, { novedad });
+		aplicarCambioFactura(facturaId, { novedad });
 	}
 
 	/** Recarga sin desmontar la tabla y devuelve el scroll a donde estaba. */
@@ -1822,20 +1813,13 @@
 							</span>
 
 							<span class="celda acciones-agrupadas">
-								<span class="col-novedades">
-									{#each factura.lineas as linea (linea.id)}
-										<span class="novedad-slot">
-											<BotonNovedad
-												novedad={linea.novedad}
-												referencia={`${linea.codigo} · ${linea.detalle ?? linea.descripcion}`}
-												soloLectura={vista !== 'facturador'}
-												onGuardar={(texto) =>
-													guardarNovedadLinea(factura.id, linea.id, texto)}
-											/>
-										</span>
-									{/each}
-									{#if factura.lineas.length === 0}<span class="sub">—</span>{/if}
-								</span>
+								<BotonNovedad
+									novedad={factura.novedad}
+									titulo="Novedad de la factura"
+									referencia={factura.contactoFacturacion}
+									soloLectura={vista !== 'facturador'}
+									onGuardar={(texto) => guardarNovedadFactura(factura.id, texto)}
+								/>
 								<span class="archivos-fila">
 									{#if factura.llevaAdjuntos}
 										<button
@@ -2345,8 +2329,6 @@
 	.estado-eliminado { border-color: var(--borde); background: var(--superficie-suave); color: var(--texto-suave); }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
 	.acciones-agrupadas { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding-left: .45rem; }
-	.col-novedades { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-	.novedad-slot { display: flex; align-items: center; justify-content: center; }
 	.switch-novedades { display: inline-flex; align-items: center; gap: .38rem; color: var(--texto-suave); font-size: .66rem; font-weight: 700; cursor: pointer; user-select: none; white-space: nowrap; }
 	.switch-novedades input { position: absolute; opacity: 0; pointer-events: none; }
 	.switch-novedades .pista { position: relative; width: 1.8rem; height: 1rem; border-radius: 999px; background: var(--borde); transition: background 160ms ease; flex: 0 0 auto; }
