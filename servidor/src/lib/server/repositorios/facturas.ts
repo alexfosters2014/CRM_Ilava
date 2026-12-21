@@ -49,7 +49,6 @@ export interface LineaFacturaListado {
 	importeUnitario: string;
 	detalle: string | null;
 	comentario: string | null;
-	novedad: string | null;
 }
 
 export interface FacturaListado {
@@ -92,6 +91,8 @@ export interface FacturaListado {
 	serie: string | null;
 	numero: string | null;
 	comentarioGeneral: string | null;
+	/** Nota interna operativa de la factura; no se imprime ni se envía. */
+	novedad: string | null;
 	ordenManual: number | null;
 	idCompra: string | null;
 	detalleAuxiliar: string | null;
@@ -172,8 +173,7 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 			cantidad: linea.cantidad,
 			importeUnitario: linea.importeUnitario,
 			detalle: linea.detalle,
-			comentario: linea.comentario,
-			novedad: linea.novedad
+			comentario: linea.comentario
 		});
 		lineasPorFactura.set(linea.facturaId, lista);
 	}
@@ -215,6 +215,7 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 		serie: fila.serie,
 		numero: fila.numero,
 		comentarioGeneral: fila.comentarioGeneral,
+		novedad: fila.novedad,
 		ordenManual: fila.ordenManual,
 		idCompra: fila.idCompra,
 		detalleAuxiliar: fila.detalleAuxiliar,
@@ -261,6 +262,7 @@ export async function crearDesdePlantillas(
 				correoEnvio: plantillas.correoEnvio,
 				envioFactura: plantillas.envioFactura,
 				comentarioGeneral: plantillas.comentarioGeneral,
+				novedad: plantillas.novedad,
 				idCompra: plantillas.idCompra,
 				detalleAuxiliar: plantillas.detalleAuxiliar,
 				uteVencimiento: plantillas.uteVencimiento,
@@ -293,8 +295,7 @@ export async function crearDesdePlantillas(
 				cantidad: plantillasLineas.cantidad,
 				importeUnitario: plantillasLineas.importeUnitario,
 				detalle: plantillasLineas.detalle,
-				comentario: plantillasLineas.comentario,
-				novedad: plantillasLineas.novedad
+				comentario: plantillasLineas.comentario
 			})
 			.from(plantillasLineas)
 			.innerJoin(articulos, eq(plantillasLineas.articuloId, articulos.id))
@@ -345,6 +346,7 @@ export async function crearDesdePlantillas(
 					correoEnvio: cabecera.correoEnvio,
 					envioFactura: cabecera.envioFactura ?? 'SIEMPRE',
 					comentarioGeneral: cabecera.comentarioGeneral,
+					novedad: cabecera.novedad,
 					idCompra: cabecera.idCompra,
 					detalleAuxiliar: cabecera.detalleAuxiliar,
 					uteVencimiento: cabecera.uteVencimiento,
@@ -364,8 +366,7 @@ export async function crearDesdePlantillas(
 						cantidad: linea.cantidad,
 						importeUnitario: linea.importeUnitario,
 						detalle: linea.detalle,
-						comentario: linea.comentario,
-						novedad: linea.novedad
+						comentario: linea.comentario
 					}))
 				);
 			}
@@ -382,6 +383,7 @@ export async function actualizarFactura(
 	id: number,
 	cambios: {
 		comentarioGeneral?: string | null;
+		novedad?: string | null;
 		moneda?: '$' | 'USD';
 		tipoComprobante?: string | null;
 		tipoPrecio?: string | null;
@@ -452,7 +454,6 @@ export async function actualizarLinea(
 		importeUnitario?: number;
 		detalle?: string | null;
 		comentario?: string | null;
-		novedad?: string | null;
 	}
 ): Promise<LineaFacturaListado | undefined> {
 	const cambiosDb: Partial<typeof facturaLineas.$inferInsert> = {};
@@ -476,7 +477,6 @@ export async function actualizarLinea(
 	if (cambios.importeUnitario !== undefined) cambiosDb.importeUnitario = String(cambios.importeUnitario);
 	if (cambios.detalle !== undefined) cambiosDb.detalle = cambios.detalle;
 	if (cambios.comentario !== undefined) cambiosDb.comentario = cambios.comentario;
-	if (cambios.novedad !== undefined) cambiosDb.novedad = cambios.novedad;
 
 	if (Object.keys(cambiosDb).length === 0) return undefined;
 
@@ -501,8 +501,7 @@ export async function actualizarLinea(
 		cantidad: actualizada.cantidad,
 		importeUnitario: actualizada.importeUnitario,
 		detalle: actualizada.detalle,
-		comentario: actualizada.comentario,
-		novedad: actualizada.novedad
+		comentario: actualizada.comentario
 	};
 }
 
@@ -535,7 +534,6 @@ export async function agregarLinea(
 		importeUnitario: number;
 		detalle?: string | null;
 		comentario?: string | null;
-		novedad?: string | null;
 	}
 ): Promise<LineaFacturaListado> {
 	await facturaEditable(facturaId);
@@ -552,8 +550,7 @@ export async function agregarLinea(
 			cantidad: String(datos.cantidad),
 			importeUnitario: String(datos.importeUnitario),
 			detalle: datos.detalle ?? null,
-			comentario: datos.comentario ?? null,
-			novedad: datos.novedad ?? null
+			comentario: datos.comentario ?? null
 		})
 		.returning();
 
@@ -567,8 +564,7 @@ export async function agregarLinea(
 		cantidad: creada.cantidad,
 		importeUnitario: creada.importeUnitario,
 		detalle: creada.detalle,
-		comentario: creada.comentario,
-		novedad: creada.novedad
+		comentario: creada.comentario
 	};
 }
 

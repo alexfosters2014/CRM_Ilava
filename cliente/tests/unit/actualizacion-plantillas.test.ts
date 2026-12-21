@@ -24,6 +24,7 @@ function plantilla(parcial: Partial<PlantillaListado> & { id: number }): Plantil
 		tipoPrecio: '30 dias',
 		idCliente: 200,
 		comentarioGeneral: null,
+		novedad: null,
 		idCompra: null,
 		detalleAuxiliar: null,
 		uteVencimiento: null,
@@ -46,8 +47,7 @@ const linea = (id: number, codigo: string, cantidad: string, importe: string, de
 	detalle,
 	cantidad,
 	importeUnitario: importe,
-	comentario: null,
-	novedad: null
+	comentario: null
 });
 
 const GRUPOS: GrupoPlantillas[] = [

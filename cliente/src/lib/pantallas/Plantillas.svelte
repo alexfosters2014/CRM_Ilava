@@ -770,13 +770,10 @@
 			.map((grupo) => ({
 				...grupo,
 				plantillas: grupo.plantillas.filter((plantilla) => {
-					if (
-						filtroNovedades &&
-						!plantilla.lineas.some((linea) => Boolean(linea.novedad?.trim()))
-					) {
+					if (filtroNovedades && !plantilla.novedad?.trim()) {
 						return false;
 					}
-					const texto = `${plantilla.contactoFacturacion} ${plantilla.comentarioGeneral ?? ''} ${plantilla.agrupador} ${plantilla.idCompra ?? ''} ${plantilla.detalleAuxiliar ?? ''} ${plantilla.informacionAdicional ?? ''} ${plantilla.lineas
+					const texto = `${plantilla.contactoFacturacion} ${plantilla.comentarioGeneral ?? ''} ${plantilla.novedad ?? ''} ${plantilla.agrupador} ${plantilla.idCompra ?? ''} ${plantilla.detalleAuxiliar ?? ''} ${plantilla.informacionAdicional ?? ''} ${plantilla.lineas
 						.map((linea) => `${linea.codigo} ${linea.articulo} ${linea.detalle ?? ''}`)
 						.join(' ')}`.toLowerCase();
 					return texto.includes(busqueda.trim().toLowerCase());
@@ -830,9 +827,9 @@
 		notificar(`${accion}: funcionalidad prevista para la siguiente iteración.`, 'info');
 	}
 
-	async function guardarNovedadLinea(plantillaId: number, lineaId: number, novedad: string | null) {
-		const resultado = await actualizarLineaPlantilla(plantillaId, lineaId, { novedad });
-		aplicarCambioLinea(plantillaId, lineaId, { novedad: resultado.novedad ?? null });
+	async function guardarNovedadPlantilla(plantillaId: number, novedad: string | null) {
+		await actualizarPlantilla(plantillaId, { novedad });
+		aplicarCambioLocal(plantillaId, { novedad });
 	}
 
 	function registrarVariableCreada(creada: Variable) {
@@ -1455,19 +1452,12 @@
 									</div>
 
 									<span class="celda acciones-agrupadas">
-										<span class="col-novedades">
-											{#each lineas as linea (linea.id)}
-												<span class="novedad-slot">
-													<BotonNovedad
-														novedad={linea.novedad}
-														referencia={`${linea.codigo} · ${linea.detalle ?? linea.articulo}`}
-														onGuardar={(texto) =>
-															guardarNovedadLinea(plantilla.id, linea.id, texto)}
-													/>
-												</span>
-											{/each}
-											{#if lineas.length === 0}<span class="sub">—</span>{/if}
-										</span>
+										<BotonNovedad
+											novedad={plantilla.novedad}
+											titulo="Novedad de la plantilla"
+											referencia={plantilla.contactoFacturacion}
+											onGuardar={(texto) => guardarNovedadPlantilla(plantilla.id, texto)}
+										/>
 										<button
 											type="button"
 											class="adjuntos-toggle"
@@ -2173,8 +2163,6 @@
 	.entrada.numero { text-align: right; }
 	input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--foco); cursor: pointer; }
 	.acciones-agrupadas { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding-left: .45rem; }
-	.col-novedades { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-	.novedad-slot { display: flex; align-items: center; justify-content: center; }
 	.switch-novedades { display: inline-flex; align-items: center; gap: .38rem; color: var(--texto-suave); font-size: .66rem; font-weight: 700; cursor: pointer; user-select: none; }
 	.switch-novedades input { position: absolute; opacity: 0; pointer-events: none; }
 	.switch-novedades .pista { position: relative; width: 1.8rem; height: 1rem; border-radius: 999px; background: var(--borde); transition: background 160ms ease; flex: 0 0 auto; }

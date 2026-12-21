@@ -515,8 +515,8 @@ La actualización es parcial y por ID: solo se tocan las plantillas presentes en
 el archivo y únicamente los valores que cambiaron. Los campos que no están en la
 planilla (`etiqueta`, correo de envío, lleva adjuntos) no se modifican. Las
 líneas existentes se actualizan en su lugar por posición dentro de la plantilla
-y conservan su `comentario` interno y su `novedad`; las filas extra se agregan
-como líneas nuevas y ninguna línea existente se borra. `Artículo: nombre` y
+y conservan su `comentario` interno; las filas extra se agregan como líneas
+nuevas y ninguna línea existente se borra. `Artículo: nombre` y
 `Porcentaje de Descuento` se ignoran al actualizar. En la columna `Detalle` se
 lee el detalle auxiliar del documento.
 
@@ -613,6 +613,12 @@ rojo y se muestran las coincidencias con su descripción.
 **del documento**, no de la línea: viven en `plantillas` y en `facturas`, se
 copian al enviar al Facturador y se ven como chips en la fila (solo si tienen
 valor). Se editan en el modal, en el bloque **Campos auxiliares**.
+
+La **novedad** también es **del documento**: una por plantilla, que se copia a
+la factura al enviarla al Facturador y se puede editar por factura desde el
+Facturador (en Bandeja es solo lectura). Es una nota interna que no se imprime
+ni se envía, separada del comentario de facturación; el interruptor **Ver solo
+novedades** filtra por la novedad del documento.
 
 ### Modal de documento
 

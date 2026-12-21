@@ -114,6 +114,8 @@ export const facturas = pgTable(
 		/** Nota de crédito que anula el comprobante (ej. `A-3486`). */
 		anuladaPorNota: varchar('anulada_por_nota', { length: 30 }),
 		comentarioGeneral: text('comentario_general'),
+		/** Nota interna operativa de la factura; no se imprime ni se envía. */
+		novedad: text('novedad'),
 		/** Orden manual SOLO para la Bandeja: null = sin prioridad (va al final,
 		 * en el orden natural). Se numera a mano desde la tabla. */
 		ordenManual: integer('orden_manual'),
@@ -159,8 +161,6 @@ export const facturaLineas = pgTable(
 		importeUnitario: numeric('importe_unitario', { precision: 14, scale: 2 }).notNull().default('0'),
 		detalle: text('detalle'),
 		comentario: text('comentario'),
-		/** Nota interna operativa de la línea; no se imprime ni se envía. */
-		novedad: text('novedad'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [index('factura_lineas_factura_idx').on(t.facturaId)]

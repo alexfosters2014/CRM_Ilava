@@ -117,6 +117,8 @@ export const actualizarPlantillaSchema = z
 		tipoPrecioId: z.number().int().positive().nullish(),
 		idCliente: z.number().int().positive().nullish(),
 		comentarioGeneral: z.string().nullish(),
+		/** Nota interna operativa de la plantilla; no se imprime ni se envía. */
+		novedad: z.string().max(1000).nullish(),
 		fecha: fechaIso.nullish(),
 		serie: z.string().trim().max(20).nullish(),
 		// Campos auxiliares de EFactura: son del documento, no de la línea.
@@ -139,8 +141,7 @@ export const crearLineaPlantillaSchema = z.object({
 	cantidad: z.number().finite().min(0).default(1),
 	importeUnitario: z.number().finite().min(0).default(0),
 	detalle: z.string().nullish(),
-	comentario: z.string().nullish(),
-	novedad: z.string().max(1000).nullish()
+	comentario: z.string().nullish()
 });
 
 /** Body de PATCH /api/plantillas/[id]/lineas/[lineaId]: edición rápida de la línea. */
@@ -150,8 +151,7 @@ export const actualizarLineaPlantillaSchema = z
 		cantidad: z.number().finite().min(0).optional(),
 		importeUnitario: z.number().finite().min(0).optional(),
 		detalle: z.string().nullish(),
-		comentario: z.string().nullish(),
-		novedad: z.string().max(1000).nullish()
+		comentario: z.string().nullish()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

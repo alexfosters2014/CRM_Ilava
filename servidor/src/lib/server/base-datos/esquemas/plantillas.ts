@@ -62,6 +62,8 @@ export const plantillas = pgTable(
 		tipoPrecioId: integer('tipo_precio_id').references(() => tiposPrecios.id),
 		idCliente: integer('id_cliente'),
 		comentarioGeneral: text('comentario_general'),
+		/** Nota interna operativa de la plantilla; no se imprime ni se envía. */
+		novedad: text('novedad'),
 		// --- Campos auxiliares de EFactura (del documento, no de la línea) ---
 		idCompra: varchar('id_compra', { length: 80 }),
 		detalleAuxiliar: text('detalle_auxiliar'),
@@ -117,8 +119,6 @@ export const plantillasLineas = pgTable(
 		importeUnitario: numeric('importe_unitario', { precision: 14, scale: 2 }).notNull().default('0'),
 		comentario: text('comentario'),
 		detalle: text('detalle'),
-		/** Nota interna operativa de la línea; no se imprime ni se envía. */
-		novedad: text('novedad'),
 		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [index('plantillas_lineas_plantilla_idx').on(t.plantillaId)]
