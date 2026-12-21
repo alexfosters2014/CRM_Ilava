@@ -71,6 +71,10 @@ export function construirFilas(
 	const filas: CeldaMultifacturacion[][] = [];
 
 	for (const factura of facturas) {
+		// Facturada manualmente: pasa por la Bandeja/captura, pero no se exporta
+		// al facturador externo.
+		if (factura.facturadoManual) continue;
+
 		const filaBase = {
 			contacto: texto(factura.contactoFacturacion),
 			fecha: formatearFecha(factura.fecha),
@@ -294,9 +298,10 @@ export function descargarPlanilla(
 	opciones: OpcionesMultifacturacion,
 	archivo: string
 ): { filas: number; facturas: number } {
-	if (facturas.length === 0) throw new Error('No hay facturas para exportar');
+	const exportables = facturas.filter((factura) => !factura.facturadoManual);
+	if (exportables.length === 0) throw new Error('No hay facturas para exportar');
 
-	const filas = construirFilas(facturas, opciones);
+	const filas = construirFilas(exportables, opciones);
 	if (filas.length === 0) {
 		throw new Error('Las facturas seleccionadas no tienen líneas para exportar');
 	}
@@ -304,5 +309,5 @@ export function descargarPlanilla(
 	const libro = construirLibro(filas);
 	descargarLibro(libro, archivo);
 
-	return { filas: filas.length, facturas: facturas.length };
+	return { filas: filas.length, facturas: exportables.length };
 }

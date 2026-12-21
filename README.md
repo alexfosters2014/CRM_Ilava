@@ -111,8 +111,14 @@ registrar las redirect URIs exactas es
    - Queda en primer plano: **Ctrl+C o cerrar la consola detiene los contenedores
      (no los elimina ni borra los volúmenes)**.
 
-Docker reutiliza las capas de build: solo recompila lo que cambió. `-Build` fuerza
-una reconstrucción completa sin caché.
+Las dependencias pesadas (Node + Chromium del backend y Python + Playwright +
+Chromium del worker) viven en dos **imágenes base locales persistentes**
+(`crm-backend-base:local` y `crm-worker-base:local`): se construyen una sola vez
+y los rebuilds de la aplicación no vuelven a descargar Chromium aunque Docker
+Desktop limpie el caché de build. En modo desarrollo (`-Dev` o
+`desarrollar.bat`), si las imágenes de la app ya existen no se reconstruyen en
+cada arranque porque el código va montado; `-Build` fuerza una reconstrucción
+completa sin caché.
 
 Opciones (desde una terminal):
 
@@ -620,6 +626,17 @@ Facturador (en Bandeja es solo lectura). Es una nota interna que no se imprime
 ni se envía, separada del comentario de facturación; el interruptor **Ver solo
 novedades** filtra por la novedad del documento.
 
+### Facturado manual
+
+En el modal de una factura del Facturador, al lado de **Marcar pendiente**, está
+el botón **Facturado manual**. Primero muestra una advertencia para verificar que
+cantidades, montos y demás datos coincidan con la factura hecha manualmente;
+**Debo fijarme primero** solo cierra el aviso y **Ya lo hice, proseguir** pasa la
+factura a `BANDEJA` con la bandera `facturas.facturado_manual`. El nombre del
+servicio de esas facturas se muestra tachado en Facturador y Bandeja. Al
+generar la planilla, sus líneas se omiten y la emisión de captura sale con vía
+`MANUAL`. **Devolver a Facturador** limpia la bandera.
+
 ### Modal de documento
 
 Plantillas, Facturador y Bandeja comparten `ModalDocumento`: cabecera (moneda,
@@ -644,7 +661,10 @@ Es la cola de lo que falta facturar, con dos salidas:
   pestaña Facturador y desaparecen de la Bandeja (`POST /api/facturas/devolver`).
 - **Generar Multifacturación**: arma el `.xlsx` con el formato de la planilla
   modelo, lo descarga y marca las facturas como `FACTURADO`
-  (`POST /api/facturas/facturado`), así salen de la cola.
+  (`POST /api/facturas/facturado`), así salen de la cola. Las facturas
+  marcadas como **Facturado manual** no se incluyen en la planilla, pero sí
+  pasan a `FACTURADO` y a la emisión de captura para encontrar su numeración y
+  PDF (vía `MANUAL`).
 - **Facturar API** está visible pero deshabilitada: la integración todavía no
   existe.
 

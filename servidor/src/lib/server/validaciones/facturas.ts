@@ -85,7 +85,9 @@ export const cambioEstadoSchema = z.object({
 	estado: estadoDestinoSchema,
 	motivo: z.string().trim().max(2000).nullish(),
 	fecha: fechaIso.nullish(),
-	variables: z.record(z.string().trim().max(60), z.string().max(500)).optional()
+	variables: z.record(z.string().trim().max(60), z.string().max(500)).optional(),
+	/** Al pasar a BANDEJA: se facturó manualmente (no va a la planilla). */
+	facturadoManual: z.boolean().optional()
 });
 
 /** Body de POST /api/facturas/eliminar (borrado lógico por lote). */

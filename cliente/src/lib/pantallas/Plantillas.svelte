@@ -39,6 +39,7 @@
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import BotonNovedad from '#lib/componentes/BotonNovedad.svelte';
+	import PuntoAuxiliar from '#lib/componentes/PuntoAuxiliar.svelte';
 	import IndicadorEnvio from '#lib/componentes/IndicadorEnvio.svelte';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
@@ -54,6 +55,7 @@
 	import { descargarPlantillaModelo } from '#lib/servicios/multifacturacion.ts';
 	import { etiquetasPropias, nombreDestinoPropio } from '#lib/servicios/etiquetas.ts';
 	import { fondoGrupo } from '#lib/servicios/grupos.ts';
+	import { tieneCamposAuxiliares } from '#lib/servicios/auxiliares.ts';
 
 	type Pestaña = 'plantillas' | 'facturador' | 'bandeja';
 
@@ -1211,6 +1213,7 @@
 						{#if !gruposCerrados.includes(grupo.id)}
 							{#each grupo.plantillas as plantilla (plantilla.id)}
 								{@const lineas = plantilla.lineas}
+								{@const conAuxiliares = tieneCamposAuxiliares(plantilla)}
 								<div
 									class="fila"
 									class:seleccionada-fila={seleccionadas.includes(plantilla.id)}
@@ -1482,11 +1485,13 @@
 										<button
 											type="button"
 											class="btn-icono"
+											class:con-auxiliares={conAuxiliares}
 											aria-label={`Editar ${plantilla.contactoFacturacion}`}
 											title="Editar plantilla"
 											onclick={() => abrirModal(plantilla)}
 										>
 											{@html iconos.lapiz}
+											{#if conAuxiliares}<PuntoAuxiliar />{/if}
 										</button>
 									</span>
 								</div>
@@ -2185,9 +2190,40 @@
 		transition: background 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease;
 	}
 	.adjuntos-toggle:hover { border-color: var(--primario-borde); color: var(--primario-texto); opacity: 1; }
-	.adjuntos-toggle.activo { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); opacity: 1; }
+	.adjuntos-toggle.activo {
+		border-color: var(--primario-borde);
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+		opacity: 1;
+		/* Adjunto obligatorio: brillo blanco suave y pulso infinito del borde. */
+		animation: brilloAdjunto 1.6s ease-in-out infinite;
+	}
+	.adjuntos-toggle.activo :global(svg) {
+		animation: engrosarIconoAdjunto 1.6s ease-in-out infinite;
+	}
+	@keyframes brilloAdjunto {
+		0%, 100% {
+			border-color: var(--primario-borde);
+			box-shadow: 0 0 0 0 rgba(255, 255, 255, 0), inset 0 0 0 0 rgba(255, 255, 255, 0);
+		}
+		50% {
+			border-color: rgba(255, 255, 255, .85);
+			box-shadow: 0 0 4px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .5);
+		}
+	}
+	@keyframes engrosarIconoAdjunto {
+		0%, 100% {
+			stroke-width: 2;
+			filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0));
+		}
+		50% {
+			stroke-width: 2.5;
+			filter: drop-shadow(0 0 2.5px rgba(255, 255, 255, .9));
+		}
+	}
 	/* Botón de edición (lápiz): única acción por plantilla y por grupo. */
 	.btn-icono {
+		position: relative;
 		display: grid;
 		place-items: center;
 		width: 2.15rem;

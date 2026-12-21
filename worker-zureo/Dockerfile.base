@@ -1,0 +1,24 @@
+# Imagen base persistente del worker de captura Zureo.
+#
+# Incluye Python, Playwright y Chromium propios (no depende del navegador del
+# host). Se construye una sola vez (la asegura scripts/levantar.ps1 en local e
+# infra/asegurar-bases.sh en produccion) y queda guardada como imagen local:
+# los rebuilds de la aplicacion no vuelven a descargar Chromium aunque Docker
+# Desktop limpie su cache de build.
+
+FROM python:3.12-slim
+
+WORKDIR /worker
+
+# Playwright 1.65+ embebe Node 26, que en Linux requiere libatomic.so.1.
+# Las imagenes *-slim no lo traen y `playwright install --with-deps` no puede
+# instalarlo si el driver no arranca: se instala ANTES.
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends libatomic1 \
+	&& rm -rf /var/lib/apt/lists/*
+
+# Dependencias del worker. `playwright install --with-deps chromium` instala el
+# navegador y las librerias del sistema que necesita.
+RUN pip install --no-cache-dir playwright pypdf openpyxl \
+	&& playwright install --with-deps chromium \
+	&& rm -rf /var/lib/apt/lists/*

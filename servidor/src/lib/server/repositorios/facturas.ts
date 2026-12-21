@@ -84,6 +84,8 @@ export interface FacturaListado {
 	correoEnvio: string | null;
 	/** ¿Se envía esta factura por mail? Copia de la plantilla; editable por factura. */
 	envioFactura: 'SIEMPRE' | 'NUNCA';
+	/** Facturada manualmente: pasa por Bandeja pero no se exporta en la planilla. */
+	facturadoManual: boolean;
 	motivoPendiente: string | null;
 	facturadoEn: string | null;
 	facturadoPor: string | null;
@@ -208,6 +210,7 @@ export async function listarFacturas(estados?: string[]): Promise<FacturaListado
 		etiquetaNombre,
 		correoEnvio: fila.correoEnvio,
 		envioFactura: fila.envioFactura,
+		facturadoManual: fila.facturadoManual,
 		motivoPendiente: fila.motivoPendiente,
 		facturadoEn: fila.facturadoEn ? fila.facturadoEn.toISOString() : null,
 		facturadoPor: fila.facturadoPor,
@@ -608,6 +611,7 @@ export async function cambiarEstado(
 		motivo?: string | null;
 		fecha?: string | null;
 		variables?: Record<string, string>;
+		facturadoManual?: boolean;
 	}
 ): Promise<void> {
 	const [factura] = await db
@@ -681,6 +685,7 @@ export async function cambiarEstado(
 				estado: 'BANDEJA',
 				fecha,
 				motivoPendiente: null,
+				facturadoManual: cambio.facturadoManual === true,
 				comentarioGeneral: sustituirVariables(factura.comentarioGeneral, valores),
 				detalleAuxiliar: sustituirVariables(factura.detalleAuxiliar, valores),
 				informacionAdicional: sustituirVariables(factura.informacionAdicional, valores),
@@ -729,6 +734,7 @@ export async function devolverAFacturador(ids: number[]): Promise<number> {
 				.set({
 					estado: 'PROCESO',
 					motivoPendiente: null,
+					facturadoManual: false,
 					ordenManual: null,
 					...(textos
 						? {
@@ -777,38 +783,68 @@ export async function marcarFacturadas(
 	const ahora = new Date();
 
 	return db.transaction(async (tx) => {
-		const marcadas = await tx
-			.update(facturas)
-			.set({
-				estado: 'FACTURADO',
-				motivoPendiente: null,
-				facturadoEn: ahora,
-				facturadoPor: canal,
-				facturadoVisto: false,
-				actualizadoEn: ahora
-			})
+		const enBandeja = await tx
+			.select({ id: facturas.id, facturadoManual: facturas.facturadoManual })
+			.from(facturas)
 			.where(
 				and(inArray(facturas.id, ids), eq(facturas.estado, 'BANDEJA'), isNull(facturas.eliminadoEn))
-			)
-			.returning({ id: facturas.id });
+			);
+		if (enBandeja.length === 0) return 0;
 
-		if (marcadas.length === 0) return 0;
+		// Las facturadas manualmente salen por su propia vía (MANUAL) y el
+		// resto por el canal del lote; cada grupo genera su emisión.
+		const gruposBase: { via: 'MULTIFACTURACION' | 'API' | 'MANUAL'; ids: number[] }[] = [
+			{
+				via: canal,
+				ids: enBandeja.filter((fila) => !fila.facturadoManual).map((fila) => fila.id)
+			},
+			{
+				via: 'MANUAL',
+				ids: enBandeja.filter((fila) => fila.facturadoManual).map((fila) => fila.id)
+			}
+		];
+		const grupos = gruposBase.filter((grupo) => grupo.ids.length > 0);
 
-		// La emisión nace acá: define qué facturas (y en qué orden) salieron.
-		const [emision] = await tx
-			.insert(emisiones)
-			.values({ cantidad: marcadas.length, via: canal })
-			.returning({ id: emisiones.id });
+		let total = 0;
+		for (const grupo of grupos) {
+			const marcadas = await tx
+				.update(facturas)
+				.set({
+					estado: 'FACTURADO',
+					motivoPendiente: null,
+					facturadoEn: ahora,
+					facturadoPor: grupo.via,
+					facturadoVisto: false,
+					actualizadoEn: ahora
+				})
+				.where(
+					and(
+						inArray(facturas.id, grupo.ids),
+						eq(facturas.estado, 'BANDEJA'),
+						isNull(facturas.eliminadoEn)
+					)
+				)
+				.returning({ id: facturas.id });
 
-		await tx.insert(emisionFacturas).values(
-			marcadas.map((fila, indice) => ({
-				emisionId: emision.id,
-				facturaId: fila.id,
-				orden: indice + 1
-			}))
-		);
+			if (marcadas.length === 0) continue;
 
-		return marcadas.length;
+			// La emisión nace acá: define qué facturas (y en qué orden) salieron.
+			const [emision] = await tx
+				.insert(emisiones)
+				.values({ cantidad: marcadas.length, via: grupo.via })
+				.returning({ id: emisiones.id });
+
+			await tx.insert(emisionFacturas).values(
+				marcadas.map((fila, indice) => ({
+					emisionId: emision.id,
+					facturaId: fila.id,
+					orden: indice + 1
+				}))
+			);
+			total += marcadas.length;
+		}
+
+		return total;
 	});
 }
 

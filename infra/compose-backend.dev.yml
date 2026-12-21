@@ -23,3 +23,10 @@ services:
       # Volumen anonimo: evita que el mount de arriba tape el node_modules de
       # la imagen (sino Vite no encuentra ni sus propias dependencias).
       - /app/node_modules
+
+  worker:
+    volumes:
+      # En desarrollo el codigo del worker tambien sale del anfitrion: no hace
+      # falta reconstruir la imagen (Chromium/Playwright viven en la base).
+      - ../worker-zureo/captura.py:/worker/captura.py
+      - ../worker-zureo/vigilar.py:/worker/vigilar.py

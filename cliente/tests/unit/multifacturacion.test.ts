@@ -38,6 +38,7 @@ function factura(parcial: Partial<FacturaListado> & { id: number }): FacturaList
 		idCliente: null,
 		fecha: '2026-10-01',
 		estado: 'BANDEJA',
+		facturadoManual: false,
 		motivoPendiente: null,
 		serie: null,
 		numero: null,
@@ -84,6 +85,21 @@ describe('construirFilas', () => {
 
 		expect(filas).toHaveLength(3);
 		expect(filas.map((fila) => fila[3])).toEqual([1, 1, 2]);
+	});
+
+	it('omite las facturas marcadas como facturadas manualmente', () => {
+		const filas = construirFilas(
+			[
+				factura({ id: 10, lineas: [linea(1, '1001', 'UNO')] }),
+				factura({ id: 11, facturadoManual: true, lineas: [linea(2, '1002', 'DOS')] }),
+				factura({ id: 12, lineas: [linea(3, '1003', 'TRES')] })
+			],
+			{ serie: 'A' }
+		);
+
+		expect(filas).toHaveLength(2);
+		expect(filas.map((fila) => fila[3])).toEqual([1, 2]);
+		expect(filas.map((fila) => fila[8])).toEqual(['UNO', 'TRES']);
 	});
 
 	it('repite en cada línea los datos del documento', () => {

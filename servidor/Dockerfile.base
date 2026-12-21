@@ -1,0 +1,16 @@
+# Imagen base persistente del backend: PostgreSQL + Node + Chromium.
+#
+# Se construye una sola vez (la asegura scripts/levantar.ps1 en local e
+# infra/asegurar-bases.sh en produccion) y queda guardada como imagen local.
+# Los rebuilds de la aplicacion parten de esta imagen, asi que no vuelven a
+# descargar Chromium ni Node aunque Docker Desktop limpie su cache de build.
+
+FROM postgres:17-bookworm
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends curl ca-certificates gnupg \
+	&& curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+	&& apt-get install -y --no-install-recommends nodejs chromium fonts-liberation \
+	&& rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app

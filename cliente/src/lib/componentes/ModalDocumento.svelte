@@ -68,7 +68,10 @@
 		mostrarFecha?: boolean;
 		/** Acciones extra del pie (solo en el Facturador). */
 		onMarcarPendiente?: () => void;
+		onFacturadoManual?: () => Promise<void> | void;
 		onEliminarDocumento?: () => void;
+		/** Muestra el título tachado (factura facturada manualmente). */
+		tituloTachado?: boolean;
 	}
 
 	let {
@@ -91,7 +94,9 @@
 		etiquetas = [],
 		mostrarFecha = true,
 		onMarcarPendiente,
+		onFacturadoManual,
 		onEliminarDocumento,
+		tituloTachado = false,
 		documentosEntidad
 	}: Props = $props();
 
@@ -122,6 +127,9 @@
 	let cerrando = $state(false);
 	let huboCambios = $state(false);
 	let errorAlta = $state<string | null>(null);
+	let modalFacturadoManual = $state(false);
+	let errorFacturadoManual = $state<string | null>(null);
+	let procesandoFacturadoManual = $state(false);
 
 	/** Marca que el documento cambió y delega el guardado granular al padre. */
 	function aplicarCabecera(campo: CampoDocumento, valor: string | number | null) {
@@ -402,7 +410,7 @@
 
 	/** Valida y, si todo está bien, persiste borradores y cierra el modal. */
 	async function intentarCerrar() {
-		if (cerrando) return;
+		if (cerrando || modalFacturadoManual || procesandoFacturadoManual) return;
 		if (soloLectura) {
 			onCerrar();
 			return;
@@ -442,6 +450,56 @@
 		}
 	}
 
+	// ---------- Facturado manual ----------
+
+	function abrirModalFacturadoManual() {
+		if (!onFacturadoManual || procesandoFacturadoManual) return;
+		errorFacturadoManual = null;
+		modalFacturadoManual = true;
+	}
+
+	function cerrarModalFacturadoManual() {
+		if (procesandoFacturadoManual) return;
+		modalFacturadoManual = false;
+		errorFacturadoManual = null;
+	}
+
+	/**
+	 * Valida y guarda las líneas nuevas pendientes antes de avisar al padre
+	 * que la factura se facturó manualmente. Si algo falla, el aviso queda
+	 * abierto con el error para corregir y reintentar.
+	 */
+	async function proseguirFacturadoManual() {
+		if (!onFacturadoManual || procesandoFacturadoManual) return;
+		errorFacturadoManual = null;
+
+		const problema = validarDocumento();
+		if (problema) {
+			errorFacturadoManual = problema;
+			return;
+		}
+
+		procesandoFacturadoManual = true;
+		try {
+			for (const borrador of [...borradores]) {
+				await onAgregar({
+					codigo: borrador.codigo.trim(),
+					cantidad: Number(borrador.cantidad.replace(',', '.')),
+					importeUnitario: Number(borrador.importeUnitario.replace(',', '.')),
+					detalle: borrador.detalle.trim()
+				});
+				borradores = borradores.filter((item) => item.key !== borrador.key);
+			}
+			await onFacturadoManual();
+			modalFacturadoManual = false;
+		} catch (e) {
+			errorFacturadoManual =
+				(e as Error).message || 'No se pudo marcar la factura como facturada manualmente';
+		} finally {
+			procesandoFacturadoManual = false;
+		}
+	}
+
 	async function confirmarBaja(linea: LineaDocumento) {
 		if (soloLectura) return;
 		if (documento.lineas.length <= 1) {
@@ -465,6 +523,10 @@
 	onkeydown={(evento) => {
 		if (evento.key === 'Escape') {
 			evento.preventDefault();
+			if (modalFacturadoManual) {
+				cerrarModalFacturadoManual();
+				return;
+			}
 			if (modalVariableAbierta) cerrarModalVariable();
 			else void intentarCerrar();
 		}
@@ -489,6 +551,10 @@
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') {
 				evento.stopPropagation();
+				if (modalFacturadoManual) {
+					cerrarModalFacturadoManual();
+					return;
+				}
 				if (modalVariableAbierta) cerrarModalVariable();
 				else void intentarCerrar();
 			}
@@ -496,7 +562,7 @@
 	>
 		<header class="modal-cabecera">
 			<div>
-				<h2>{documento.titulo}</h2>
+				<h2 class:tachado={tituloTachado}>{documento.titulo}</h2>
 				<p class="subtitulo">{documento.subtitulo}</p>
 			</div>
 			<button type="button" class="btn-cerrar" aria-label="Cerrar" onclick={() => void intentarCerrar()}>×</button>
@@ -901,6 +967,16 @@
 		<footer class="modal-pie">
 			<span class="total">Total: <strong>{formatearImporte(total)}</strong></span>
 			<div class="acciones-pie">
+				{#if onFacturadoManual}
+					<button
+						type="button"
+						class="btn-pie"
+						disabled={ocupado || cerrando}
+						onclick={abrirModalFacturadoManual}
+					>
+						Facturado manual
+					</button>
+				{/if}
 				{#if onMarcarPendiente}
 					<button type="button" class="btn-pie" disabled={ocupado} onclick={onMarcarPendiente}>
 						Marcar pendiente
@@ -923,6 +999,78 @@
 		</footer>
 	</div>
 </div>
+
+{#if modalFacturadoManual}
+	<div
+		class="fondo-confirmacion"
+		role="presentation"
+		tabindex="-1"
+		onclick={(evento) => {
+			if (evento.target === evento.currentTarget) cerrarModalFacturadoManual();
+		}}
+		onkeydown={(evento) => {
+			if (evento.key === 'Escape') {
+				evento.preventDefault();
+				evento.stopPropagation();
+				cerrarModalFacturadoManual();
+			}
+		}}
+	>
+		<div
+			class="modal-confirmacion"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Facturado manual"
+			tabindex="-1"
+			onclick={(evento) => evento.stopPropagation()}
+			onkeydown={(evento) => evento.stopPropagation()}
+		>
+			<header class="modal-confirmacion-cabecera">
+				<div>
+					<span class="confirmacion-kicker">ADVERTENCIA</span>
+					<h2>Facturado manual</h2>
+				</div>
+				<button
+					type="button"
+					class="btn-cerrar"
+					aria-label="Cerrar"
+					disabled={procesandoFacturadoManual}
+					onclick={cerrarModalFacturadoManual}
+				>
+					×
+				</button>
+			</header>
+			<div class="modal-confirmacion-cuerpo">
+				<p>
+					Antes de continuar, asegurate de que las cantidades, montos y demás datos de esta factura
+					estén completos e iguales a la factura realizada manualmente.
+				</p>
+				<p>Así el sistema podrá encontrar la numeración y la factura en PDF.</p>
+				{#if errorFacturadoManual}
+					<p class="mensaje error" role="alert">{errorFacturadoManual}</p>
+				{/if}
+			</div>
+			<footer class="modal-confirmacion-pie">
+				<button
+					type="button"
+					class="btn-pie"
+					disabled={procesandoFacturadoManual}
+					onclick={cerrarModalFacturadoManual}
+				>
+					Debo fijarme primero
+				</button>
+				<button
+					type="button"
+					class="btn-pie primario"
+					disabled={procesandoFacturadoManual || ocupado}
+					onclick={() => void proseguirFacturadoManual()}
+				>
+					{procesandoFacturadoManual ? 'Procesando…' : 'Ya lo hice, proseguir'}
+				</button>
+			</footer>
+		</div>
+	</div>
+{/if}
 
 {#if modalVariableAbierta}
 	<div
@@ -1468,6 +1616,79 @@
 		border-color: var(--peligro-borde);
 		background: var(--peligro-tenue);
 		color: var(--peligro-texto);
+	}
+
+	.btn-pie.primario {
+		border-color: var(--primario);
+		background: var(--primario);
+		color: var(--texto-inverso);
+	}
+
+	h2.tachado {
+		text-decoration: line-through;
+		text-decoration-thickness: 1.5px;
+	}
+
+	.fondo-confirmacion {
+		position: fixed;
+		inset: 0;
+		z-index: 95;
+		display: grid;
+		place-items: center;
+		padding: 1.2rem;
+		background: var(--velo-modal);
+	}
+
+	.modal-confirmacion {
+		display: grid;
+		width: min(32rem, 100%);
+		border-radius: 1rem;
+		background: var(--modal-fondo);
+		box-shadow: var(--sombra-modal);
+		overflow: hidden;
+	}
+
+	.modal-confirmacion-cabecera {
+		display: flex;
+		align-items: start;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 1.1rem 1.25rem;
+		border-bottom: 1px solid var(--borde-suave);
+	}
+
+	.confirmacion-kicker {
+		display: block;
+		color: var(--alerta-texto);
+		font-size: 0.56rem;
+		font-weight: 800;
+		letter-spacing: 0.08em;
+	}
+
+	.modal-confirmacion h2 {
+		margin: 0.15rem 0 0;
+		font-size: 0.95rem;
+	}
+
+	.modal-confirmacion-cuerpo {
+		display: grid;
+		gap: 0.6rem;
+		padding: 1rem 1.25rem;
+	}
+
+	.modal-confirmacion-cuerpo p {
+		margin: 0;
+		color: var(--texto-suave);
+		font-size: 0.76rem;
+		line-height: 1.5;
+	}
+
+	.modal-confirmacion-pie {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		padding: 0.85rem 1.25rem;
+		border-top: 1px solid var(--borde-suave);
 	}
 
 	.btn-pie:disabled,

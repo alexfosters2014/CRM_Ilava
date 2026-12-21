@@ -99,6 +99,11 @@ export const facturas = pgTable(
 			.$type<'SIEMPRE' | 'NUNCA'>()
 			.notNull()
 			.default('SIEMPRE'),
+		/**
+		 * Facturada manualmente fuera del facturador externo: pasa por la
+		 * Bandeja para capturar numeración/PDF, pero no se exporta en la planilla.
+		 */
+		facturadoManual: boolean('facturado_manual').notNull().default(false),
 		motivoPendiente: text('motivo_pendiente'),
 		// Cuándo y por qué vía salió a facturar: MULTIFACTURACION | API | MANUAL.
 		facturadoEn: timestamp('facturado_en', { withTimezone: true }),

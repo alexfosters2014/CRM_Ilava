@@ -50,6 +50,8 @@ export interface FacturaListado {
 	estado: EstadoFactura;
 	/** ¿Se envía esta factura por mail? Snapshot de la plantilla; editable por factura. */
 	envioFactura: 'SIEMPRE' | 'NUNCA';
+	/** Facturada manualmente: pasa por Bandeja pero no se exporta en la planilla. */
+	facturadoManual: boolean;
 	/** La plantilla exige al menos un adjunto manual marcado para enviar. */
 	llevaAdjuntos: boolean;
 	motivoPendiente: string | null;
@@ -242,6 +244,7 @@ export async function cambiarEstadoFactura(	id: number,
 		motivo?: string | null;
 		fecha?: string | null;
 		variables?: Record<string, string>;
+		facturadoManual?: boolean;
 	}
 ): Promise<void> {
 	const res = await fetch(`/api/facturas/${id}/estado`, {
