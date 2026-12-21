@@ -51,12 +51,22 @@
 		facturas.filter((factura) => (conteosDocumentos[factura.id]?.total ?? 0) === 0)
 	);
 
-	let reconocidas = $derived(
-		facturasSinAdjunto.filter((factura) => (asignaciones[factura.id]?.length ?? 0) > 0)
-	);
+	let reconocidas = $derived.by(() => {
+		const conArchivo = facturasSinAdjunto.filter(
+			(factura) => (asignaciones[factura.id]?.length ?? 0) > 0
+		);
+		// Primero las que exigen adjunto obligatorio; después el resto de las reconocidas.
+		return [
+			...conArchivo.filter((factura) => factura.llevaAdjuntos),
+			...conArchivo.filter((factura) => !factura.llevaAdjuntos)
+		];
+	});
 
+	/** Solo las facturas con adjunto obligatorio que quedaron sin archivo. */
 	let noReconocidas = $derived(
-		facturasSinAdjunto.filter((factura) => (asignaciones[factura.id]?.length ?? 0) === 0)
+		facturasSinAdjunto.filter(
+			(factura) => factura.llevaAdjuntos && (asignaciones[factura.id]?.length ?? 0) === 0
+		)
 	);
 
 	let totalArchivos = $derived(
@@ -220,7 +230,8 @@
 			<p>
 				Se abre el diálogo de carpetas de Windows en tu laptop. Se leerán los archivos de la
 				carpeta elegida y se cruzarán con los servicios de las facturas para asociarlos
-				automáticamente.
+				automáticamente. Se priorizan las facturas con adjunto obligatorio; las demás también
+				se reconocen si coinciden.
 			</p>
 			<span class="chip alerta">
 				{facturasSinAdjunto.length}
@@ -250,7 +261,7 @@
 				{facturasSinAdjunto.length === 1 ? 'sin adjunto' : 'sin adjunto'}
 			</span>
 			<span class="chip ok">{reconocidas.length} reconocidas</span>
-			<span class="chip">{noReconocidas.length} sin archivo</span>
+			<span class="chip">{noReconocidas.length} obligatorias sin archivo</span>
 			<button
 				type="button"
 				class="btn-cambiar"
@@ -309,7 +320,7 @@
 			<section class="bloque">
 				<div class="bloque-cab">
 					<h4>Sin archivo reconocido</h4>
-					<span class="cantidad">clic en el clip para elegir otro archivo</span>
+					<span class="cantidad">solo obligatorias · clic en el clip para elegir otro archivo</span>
 				</div>
 				<div class="cards">
 					{#each noReconocidas as factura (factura.id)}
@@ -337,12 +348,28 @@
 		{/if}
 
 		{#if archivosSinCoincidencia.length > 0}
-			<p class="sin-coincidencia">
-				{archivosSinCoincidencia.length}
-				{archivosSinCoincidencia.length === 1
-					? 'archivo de la carpeta no coincidió con ninguna factura y no se va a subir.'
-					: 'archivos de la carpeta no coincidieron con ninguna factura y no se van a subir.'}
-			</p>
+			<section class="bloque">
+				<div class="bloque-cab">
+					<h4>Archivos sin reconocer</h4>
+					<span class="cantidad">
+						{archivosSinCoincidencia.length}
+						{archivosSinCoincidencia.length === 1 ? 'archivo' : 'archivos'} · no se
+						{archivosSinCoincidencia.length === 1 ? 'va' : 'van'} a subir
+					</span>
+				</div>
+				<ul class="lista-sin-reconocer">
+					{#each archivosSinCoincidencia as archivo (archivo.rutaRelativa ?? archivo.nombre)}
+						<li>
+							<span class="archivo-nombre">{archivo.nombre}</span>
+							{#if archivo.rutaRelativa && archivo.rutaRelativa !== archivo.nombre}
+								<span class="archivo-ruta" title={archivo.rutaRelativa}>
+									{archivo.rutaRelativa}
+								</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
 		{/if}
 		{#if ignorados > 0}
 			<p class="sin-coincidencia">
@@ -427,6 +454,10 @@
 	.clip .badge { position: absolute; top: -0.42rem; right: -0.42rem; display: grid; place-items: center; min-width: 1.05rem; height: 1.05rem; padding: 0 0.25rem; border-radius: 999px; background: #fbbf24; color: #201a04; font-size: 0.58rem; font-weight: 900; }
 
 	.sin-coincidencia { margin: 0.7rem 0 0; padding: 0.5rem 0.65rem; border: 1px dashed var(--borde); border-radius: 0.6rem; color: var(--texto-suave); font-size: 0.68rem; }
+	.lista-sin-reconocer { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+	.lista-sin-reconocer li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.75rem; padding: 0.48rem 0.65rem; border: 1px dashed var(--borde); border-radius: 0.55rem; background: rgba(255, 255, 255, 0.015); font-size: 0.68rem; }
+	.archivo-nombre { color: var(--texto); font-weight: 700; overflow-wrap: anywhere; }
+	.archivo-ruta { color: var(--texto-tenue); font-size: 0.62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 	.ayuda-pie { margin-right: auto; color: var(--texto-tenue); font-size: 0.66rem; }
 	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.9rem; border: 1px solid var(--borde); border-radius: 0.65rem; background: var(--superficie); color: var(--texto-suave); font: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer; }

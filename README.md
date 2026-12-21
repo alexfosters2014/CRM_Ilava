@@ -643,12 +643,17 @@ En la barra de filtros del Facturador, el botón **Detalles automáticos** (con 
 cantidad de facturas sin adjunto) abre un modal para asociar archivos desde una
 carpeta local de la laptop. Con Chrome/Edge usa el selector nativo de carpetas
 (File System Access API); lee los archivos, cruza el nombre de cada uno con el
-nombre del servicio y el nombre de fantasía, y muestra primero las facturas
-**Reconocidas** y abajo las que quedaron **Sin archivo reconocido**. El nombre
-del archivo reconocido se resalta en amarillo. Cada card tiene el botón de clip
-para elegir o reemplazar un archivo manualmente. Al confirmar se suben en lote a
-Drive los archivos asignados (como documentos `MANUAL` de cada factura) y se
-refrescan los contadores de adjuntos; los archivos no reconocidos no se suben.
+nombre del servicio y el nombre de fantasía y primero intenta con las facturas
+que llevan adjunto obligatorio; con los archivos que sobran reconoce también al
+resto de las facturas. Muestra primero las **Reconocidas** (obligatorias
+primero) y abajo las **Sin archivo reconocido**, que son solo las facturas con
+adjunto obligatorio. El nombre del archivo reconocido se resalta en amarillo.
+Cada card tiene el botón de clip para elegir o reemplazar un archivo
+manualmente. Al final se muestra el listado informativo **Archivos sin
+reconocer** con los archivos de la carpeta que no coincidieron con ninguna
+factura. Al confirmar se suben en lote a Drive los archivos asignados (como
+documentos `MANUAL` de cada factura) y se refrescan los contadores de adjuntos;
+los archivos no reconocidos no se suben.
 
 ### Modal de documento
 
