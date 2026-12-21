@@ -637,6 +637,19 @@ servicio de esas facturas se muestra tachado en Facturador y Bandeja. Al
 generar la planilla, sus líneas se omiten y la emisión de captura sale con vía
 `MANUAL`. **Devolver a Facturador** limpia la bandera.
 
+### Detalles automáticos
+
+En la barra de filtros del Facturador, el botón **Detalles automáticos** (con la
+cantidad de facturas sin adjunto) abre un modal para asociar archivos desde una
+carpeta local de la laptop. Con Chrome/Edge usa el selector nativo de carpetas
+(File System Access API); lee los archivos, cruza el nombre de cada uno con el
+nombre del servicio y el nombre de fantasía, y muestra primero las facturas
+**Reconocidas** y abajo las que quedaron **Sin archivo reconocido**. El nombre
+del archivo reconocido se resalta en amarillo. Cada card tiene el botón de clip
+para elegir o reemplazar un archivo manualmente. Al confirmar se suben en lote a
+Drive los archivos asignados (como documentos `MANUAL` de cada factura) y se
+refrescan los contadores de adjuntos; los archivos no reconocidos no se suben.
+
 ### Modal de documento
 
 Plantillas, Facturador y Bandeja comparten `ModalDocumento`: cabecera (moneda,

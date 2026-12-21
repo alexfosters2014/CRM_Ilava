@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Mockup · Detalles automáticos</title>
+		<style>
+			:root {
+				--fondo: #0b1220;
+				--panel: #121c31;
+				--panel-alto: #17233d;
+				--borde: #2b3b5f;
+				--borde-fuerte: #44577f;
+				--texto: #e7edf8;
+				--texto-suave: #96a5c0;
+				--texto-tenue: #66758f;
+				--primario: #5048f5;
+				--primario-tenue: rgba(80, 72, 245, 0.16);
+				--primario-borde: #7069ff;
+				--primario-texto: #c9c6ff;
+				--amarillo: #fbbf24;
+				--alerta-borde: #7c5a1d;
+				--alerta-tenue: rgba(251, 191, 36, 0.12);
+				--alerta-texto: #fcd34d;
+				--exito-borde: #1f6c52;
+				--exito-tenue: rgba(35, 148, 104, 0.16);
+				--exito-texto: #7de2b8;
+			}
+
+			* { box-sizing: border-box; }
+
+			body {
+				margin: 0;
+				padding: 28px;
+				background: var(--fondo);
+				color: var(--texto);
+				font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+			}
+
+			h1 { margin: 0 0 6px; font-size: 1.15rem; }
+			.intro { margin: 0 0 22px; color: var(--texto-suave); font-size: 0.85rem; line-height: 1.45; }
+
+			.layout {
+				display: grid;
+				grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+				gap: 22px;
+				max-width: 1320px;
+			}
+
+			@media (max-width: 980px) {
+				.layout { grid-template-columns: 1fr; }
+			}
+
+			.fase {
+				padding: 18px;
+				border: 1px solid var(--borde);
+				border-radius: 14px;
+				background: var(--panel);
+			}
+
+			.fase h2 { margin: 0 0 4px; font-size: 0.92rem; }
+			.fase > p { margin: 0 0 16px; color: var(--texto-suave); font-size: 0.76rem; line-height: 1.45; }
+
+			.barra {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+				margin-bottom: 16px;
+				padding: 12px;
+				border: 1px solid var(--borde);
+				border-radius: 10px;
+				background: var(--panel-alto);
+			}
+
+			.btn {
+				display: inline-flex;
+				align-items: center;
+				gap: 7px;
+				min-height: 34px;
+				padding: 0 12px;
+				border: 1px solid var(--borde);
+				border-radius: 8px;
+				background: var(--panel);
+				color: var(--texto-suave);
+				font: inherit;
+				font-size: 0.7rem;
+				font-weight: 700;
+				cursor: pointer;
+				white-space: nowrap;
+			}
+
+			.btn svg { width: 14px; height: 14px; }
+
+			.btn-destacado {
+				border-color: var(--primario-borde);
+				background: var(--primario-tenue);
+				color: var(--primario-texto);
+			}
+
+			.modal {
+				border: 1px solid var(--borde);
+				border-radius: 16px;
+				background: var(--panel-alto);
+				box-shadow: 0 22px 50px rgba(0, 0, 0, 0.35);
+				overflow: hidden;
+			}
+
+			.modal-cab {
+				display: flex;
+				align-items: flex-start;
+				justify-content: space-between;
+				gap: 12px;
+				padding: 16px 18px 12px;
+				border-bottom: 1px solid var(--borde);
+			}
+
+			.kicker {
+				display: block;
+				margin-bottom: 2px;
+				color: var(--primario-texto);
+				font-size: 0.56rem;
+				font-weight: 800;
+				letter-spacing: 0.09em;
+			}
+
+			.modal-cab h3 { margin: 0; font-size: 1rem; }
+			.modal-cab p { margin: 4px 0 0; color: var(--texto-suave); font-size: 0.7rem; }
+			.cerrar { border: 0; background: transparent; color: var(--texto-suave); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+
+			.modal-cuerpo { padding: 18px; }
+
+			.inicio {
+				display: grid;
+				justify-items: center;
+				gap: 12px;
+				padding: 26px 18px 30px;
+				border: 1px dashed var(--borde);
+				border-radius: 12px;
+				background: rgba(255, 255, 255, 0.015);
+				text-align: center;
+			}
+
+			.inicio .icono-carpeta {
+				display: grid;
+				place-items: center;
+				width: 58px;
+				height: 58px;
+				border: 1px solid var(--primario-borde);
+				border-radius: 16px;
+				background: var(--primario-tenue);
+				color: var(--primario-texto);
+			}
+
+			.inicio .icono-carpeta svg { width: 28px; height: 28px; }
+			.inicio h4 { margin: 0; font-size: 0.9rem; }
+			.inicio p { max-width: 32rem; margin: 0; color: var(--texto-suave); font-size: 0.74rem; line-height: 1.5; }
+
+			.btn-central {
+				margin-top: 4px;
+				padding: 0 18px;
+				min-height: 38px;
+				border-color: var(--primario);
+				background: var(--primario);
+				color: white;
+			}
+
+			.nota-api {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				margin-top: 4px;
+				color: var(--texto-tenue);
+				font-size: 0.66rem;
+			}
+
+			.resumen {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+				margin-bottom: 14px;
+			}
+
+			.chip {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				padding: 5px 9px;
+				border: 1px solid var(--borde);
+				border-radius: 999px;
+				background: var(--panel);
+				color: var(--texto-suave);
+				font-size: 0.66rem;
+				font-weight: 700;
+			}
+
+			.chip.carpeta { border-color: var(--primario-borde); color: var(--primario-texto); }
+			.chip.ok { border-color: var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
+			.chip.alerta { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
+
+			.bloque { margin-top: 16px; }
+			.bloque:first-child { margin-top: 0; }
+
+			.bloque-cab {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 10px;
+				margin-bottom: 8px;
+			}
+
+			.bloque-cab h4 { margin: 0; font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texto-suave); }
+			.bloque-cab .cantidad { color: var(--texto-tenue); font-size: 0.66rem; font-weight: 700; }
+
+			.cards {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+				gap: 8px;
+			}
+
+			.card {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) auto;
+				align-items: center;
+				gap: 10px;
+				padding: 10px 11px;
+				border: 1px solid var(--borde);
+				border-radius: 10px;
+				background: var(--panel);
+			}
+
+			.card.reconocido { border-color: var(--alerta-borde); background: linear-gradient(180deg, rgba(251, 191, 36, 0.06), rgba(18, 28, 49, 0.85)); }
+			.card .textos { min-width: 0; display: grid; gap: 2px; }
+			.card .servicio { font-size: 0.74rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			.card .fantasia { font-size: 0.64rem; color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			.card .archivo { margin-top: 2px; color: #fcd34d; font-size: 0.65rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+			.clip {
+				position: relative;
+				display: grid;
+				place-items: center;
+				width: 30px;
+				height: 30px;
+				border: 1px solid var(--borde);
+				border-radius: 9px;
+				color: var(--texto-tenue);
+				background: transparent;
+			}
+
+			.clip svg { width: 15px; height: 15px; }
+
+			.card.reconocido .clip {
+				border-color: var(--alerta-borde);
+				background: var(--alerta-tenue);
+				color: var(--amarillo);
+			}
+
+			.clip .badge {
+				position: absolute;
+				top: -7px;
+				right: -7px;
+				display: grid;
+				place-items: center;
+				min-width: 17px;
+				height: 17px;
+				padding: 0 4px;
+				border-radius: 999px;
+				background: var(--amarillo);
+				color: #201a04;
+				font-size: 0.58rem;
+				font-weight: 900;
+			}
+
+			.sin-coincidencia {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				margin-top: 14px;
+				padding: 8px 10px;
+				border: 1px dashed var(--borde);
+				border-radius: 9px;
+				color: var(--texto-suave);
+				font-size: 0.67rem;
+			}
+
+			.modal-pie {
+				display: flex;
+				align-items: center;
+				justify-content: flex-end;
+				gap: 8px;
+				padding: 13px 18px;
+				border-top: 1px solid var(--borde);
+				background: rgba(0, 0, 0, 0.08);
+			}
+
+			.btn-primario {
+				padding: 0 14px;
+				min-height: 36px;
+				border-color: var(--primario);
+				background: var(--primario);
+				color: white;
+			}
+
+			.ayuda-pie { margin-right: auto; color: var(--texto-tenue); font-size: 0.65rem; }
+		</style>
+	</head>
+	<body>
+		<h1>Mockup previo · “Detalles automáticos” en Facturador</h1>
+		<p class="intro">
+			Idea: un botón en los filtros abre el selector de carpetas de Windows en la laptop del usuario.
+			Se cruzan los archivos contra nombre de servicio y nombre de fantasía; las facturas reconocidas se
+			muestran primero y se suben a Drive, y las no reconocidas quedan en un bloque aparte.
+		</p>
+
+		<div class="layout">
+			<section class="fase">
+				<h2>1) Botón en filtros y modal inicial</h2>
+				<p>El botón vive junto a los demás filtros del Facturador. Al abrirlo aparece un botón central para elegir la carpeta local.</p>
+
+				<div class="barra" aria-label="Filtros del Facturador">
+					<button class="btn" type="button">Ver solo novedades</button>
+					<button class="btn" type="button">Solo adjuntos obligatorios</button>
+					<button class="btn btn-destacado" type="button">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+							<path d="m9 13 2 2 4-4" />
+						</svg>
+						Detalles automáticos
+					</button>
+				</div>
+
+				<div class="modal">
+					<header class="modal-cab">
+						<div>
+							<span class="kicker">ADJUNTOS · ESTE EQUIPO</span>
+							<h3>Detalles automáticos</h3>
+							<p>Elegí una carpeta para reconocer sus archivos por servicio.</p>
+						</div>
+						<button class="cerrar" type="button" aria-label="Cerrar">×</button>
+					</header>
+					<div class="modal-cuerpo">
+						<div class="inicio">
+							<div class="icono-carpeta" aria-hidden="true">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+									<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+								</svg>
+							</div>
+							<h4>Seleccionar carpeta de archivos</h4>
+							<p>
+								Se abre el diálogo de carpetas de Windows en tu laptop. Se van a leer los archivos
+								elegidos y se cruzarán con los servicios de las facturas para asociarlos automáticamente.
+							</p>
+							<button class="btn btn-central" type="button">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+								</svg>
+								Abrir carpeta
+							</button>
+							<span class="nota-api">Se usa el selector nativo de Chrome/Edge (File System Access API).</span>
+						</div>
+					</div>
+					<footer class="modal-pie">
+						<button class="btn" type="button">Cancelar</button>
+					</footer>
+				</div>
+			</section>
+
+			<section class="fase">
+				<h2>2) Después de elegir la carpeta</h2>
+				<p>Se muestran primero las facturas con archivo reconocido y abajo las que no tuvieron coincidencia. El usuario revisa antes de subir.</p>
+
+				<div class="modal">
+					<header class="modal-cab">
+						<div>
+							<span class="kicker">ADJUNTOS · ESTE EQUIPO</span>
+							<h3>Detalles automáticos</h3>
+							<p>Resultado del cruce entre archivos y facturas.</p>
+						</div>
+						<button class="cerrar" type="button" aria-label="Cerrar">×</button>
+					</header>
+					<div class="modal-cuerpo">
+						<div class="resumen">
+							<span class="chip carpeta">Carpeta: C:\Facturas\Noviembre</span>
+							<span class="chip ok">4 facturas reconocidas</span>
+							<span class="chip alerta">2 sin archivo</span>
+						</div>
+
+						<div class="bloque">
+							<div class="bloque-cab">
+								<h4>Reconocidos</h4>
+								<span class="cantidad">se suben a Drive como adjunto de la factura</span>
+							</div>
+							<div class="cards">
+								<article class="card reconocido">
+									<div class="textos">
+										<span class="servicio">ANEP CEIP</span>
+										<span class="fantasia">Escuelas Públicas</span>
+										<span class="archivo">ANEP CEIP - Noviembre.pdf</span>
+									</div>
+									<div class="clip" title="2 archivos reconocidos">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+										</svg>
+										<span class="badge">1</span>
+									</div>
+								</article>
+								<article class="card reconocido">
+									<div class="textos">
+										<span class="servicio">CONSTRUCTORA EJEMPLO S.A.</span>
+										<span class="fantasia">Constructora del Sur</span>
+										<span class="archivo">Constructora Ejemplo - factura.pdf</span>
+									</div>
+									<div class="clip" title="1 archivo reconocido">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+										</svg>
+										<span class="badge">1</span>
+									</div>
+								</article>
+								<article class="card reconocido">
+									<div class="textos">
+										<span class="servicio">MAXIMO PINHEIRO LIMA NETTO</span>
+										<span class="fantasia">Sin nombre de fantasía</span>
+										<span class="archivo">Maximo Pinheiro - servicio.pdf</span>
+									</div>
+									<div class="clip" title="1 archivo reconocido">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-8.5" />
+										</svg>
+										<span class="badge">1</span>
+									</div>
+								</article>
+								<article class="card reconocido">
+									<div class="textos">
+										<span class="servicio">SERVICIO UNO</span>
+										<span class="fantasia">Sin nombre de fantasía</span>
+										<span class="archivo">SERVICIO UNO - 11.pdf</span>
+									</div>
+									<div class="clip" title="1 archivo reconocido">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+										</svg>
+										<span class="badge">1</span>
+									</div>
+								</article>
+							</div>
+						</div>
+
+						<div class="bloque">
+							<div class="bloque-cab">
+								<h4>Sin archivo reconocido</h4>
+								<span class="cantidad">quedan sin cambios</span>
+							</div>
+							<div class="cards">
+								<article class="card">
+									<div class="textos">
+										<span class="servicio">OTRO SERVICIO</span>
+										<span class="fantasia">Sin nombre de fantasía</span>
+									</div>
+									<div class="clip" title="Sin archivo reconocido">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+										</svg>
+									</div>
+								</article>
+								<article class="card">
+									<div class="textos">
+										<span class="servicio">CLIENTE SIN ARCHIVO</span>
+										<span class="fantasia">Sin nombre de fantasía</span>
+									</div>
+									<div class="clip" title="Sin archivo reconocido">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M21.4 11.6 12.3 20.7a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+										</svg>
+									</div>
+								</article>
+							</div>
+						</div>
+
+						<div class="sin-coincidencia">
+							<span>1 archivo de la carpeta no coincidió con ninguna factura y no se va a subir.</span>
+						</div>
+					</div>
+					<footer class="modal-pie">
+						<span class="ayuda-pie">Se suben solo los archivos reconocidos.</span>
+						<button class="btn" type="button">Cancelar</button>
+						<button class="btn btn-primario" type="button">Subir 4 archivos a Drive</button>
+					</footer>
+				</div>
+			</section>
+		</div>
+	</body>
+</html>
