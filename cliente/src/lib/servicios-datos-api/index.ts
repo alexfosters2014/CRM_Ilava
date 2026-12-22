@@ -168,6 +168,20 @@ export {
 	guardarConfiguracionGoogle,
 	obtenerConfiguracionGoogle
 } from './google.ts';
+
+export { obtenerEstadoInicio, obtenerSaludSistema } from './inicio.ts';
+export type {
+	AccionInicio,
+	AvisoEstadoInicio,
+	EstadoInicio,
+	EstadoInicioAdmin,
+	EstadoInicioUsuario,
+	EstadoItemInicio,
+	IdItemInicio,
+	ItemEstadoInicio,
+	ResumenEstadoInicio,
+	SaludSistema
+} from './inicio.ts';
 export type {
 	ConfiguracionGoogle,
 	OrigenConfiguracionGoogle

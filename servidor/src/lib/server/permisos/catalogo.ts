@@ -41,6 +41,8 @@ export const PERMISOS: readonly PantallaDef[] = [
 		etiqueta: 'Inicio / Resumen',
 		ruta: '/principal',
 		icono: 'inicio',
+		// Estado de puesta en marcha que se muestra debajo de la bienvenida.
+		api: ['/api/inicio'],
 		orden: 10
 	},
 	{
