@@ -11,6 +11,15 @@ import {
  * permiso del módulo y la subida a Drive se resuelven en los servicios.
  */
 
+/**
+ * Llega como texto desde multipart (`true`/`false`). Se acepta también un
+ * booleano para llamadas internas/tests. Ojo: no usar `z.coerce.boolean()`
+ * porque el string `"false"` se convertiría en `true`.
+ */
+const booleanoFormulario = z
+	.union([z.boolean(), z.enum(['true', 'false'])])
+	.transform((valor) => valor === true || valor === 'true');
+
 export const subirDocumentoSchema = z.object({
 	modulo: z.enum(MODULOS_DOCUMENTO),
 	entidadTipo: z.enum(ENTIDADES_DOCUMENTO),
@@ -19,7 +28,9 @@ export const subirDocumentoSchema = z.object({
 		.string()
 		.regex(/^\d{4}-\d{2}$/, 'El período debe tener el formato AAAA-MM')
 		.nullish(),
-	reemplazaA: z.coerce.number().int().positive().nullish()
+	reemplazaA: z.coerce.number().int().positive().nullish(),
+	// Bandera "Enviar por mail" del documento. Si no viene, el servicio usa false.
+	enviarPorCorreo: booleanoFormulario.optional()
 });
 
 export const actualizarEnvioDocumentoSchema = z.object({

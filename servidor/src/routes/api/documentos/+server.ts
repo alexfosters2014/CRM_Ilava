@@ -78,7 +78,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		entidadTipo: valor(form, 'entidadTipo'),
 		entidadId: valor(form, 'entidadId'),
 		periodo: valor(form, 'periodo') ?? null,
-		reemplazaA: valor(form, 'reemplazaA') ?? null
+		reemplazaA: valor(form, 'reemplazaA') ?? null,
+		enviarPorCorreo: valor(form, 'enviarPorCorreo')
 	});
 	if (!validacion.success) return respuestaValidacionDocumentos(validacion.error);
 
@@ -103,7 +104,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				entidadId: datos.entidadId,
 				periodo: datos.periodo ?? null,
 				usuarioId: usuario.id,
-				reemplazaA: datos.reemplazaA ?? null
+				reemplazaA: datos.reemplazaA ?? null,
+				enviarPorCorreo: datos.enviarPorCorreo ?? false
 			},
 			{
 				conexion,

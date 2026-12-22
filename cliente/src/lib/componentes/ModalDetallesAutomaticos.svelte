@@ -28,6 +28,8 @@
 		nombre: string;
 		rutaRelativa?: string;
 		manual?: boolean;
+		/** Bandera "Enviar por mail" del documento; arranca activada. */
+		enviarPorCorreo: boolean;
 	}
 
 	const ACEPTA_ARCHIVOS =
@@ -104,7 +106,8 @@
 				mapa[id] = lista.map((archivo) => ({
 					file: archivo.file,
 					nombre: archivo.nombre,
-					rutaRelativa: archivo.rutaRelativa
+					rutaRelativa: archivo.rutaRelativa,
+					enviarPorCorreo: true
 				}));
 			}
 
@@ -146,7 +149,7 @@
 		error = null;
 		asignaciones = {
 			...asignaciones,
-			[id]: [{ file: archivo, nombre: archivo.name, manual: true }]
+			[id]: [{ file: archivo, nombre: archivo.name, manual: true, enviarPorCorreo: true }]
 		};
 	}
 
@@ -180,7 +183,8 @@
 					modulo: 'FACTURACION',
 					entidadTipo: 'FACTURA',
 					entidadId: item.factura.id,
-					periodo: item.factura.periodo
+					periodo: item.factura.periodo,
+					enviarPorCorreo: item.archivo.enviarPorCorreo
 				});
 				subidos += 1;
 			} catch (e) {
@@ -293,10 +297,20 @@
 								{#if factura.nombreFantasia?.trim()}
 									<span class="fantasia" title={factura.nombreFantasia}>{factura.nombreFantasia}</span>
 								{/if}
-								{#each archivos as archivo (archivo.nombre + (archivo.rutaRelativa ?? ''))}
-									<span class="archivo" title={archivo.rutaRelativa ?? archivo.nombre}>
-										{archivo.nombre}{archivo.manual ? ' (elegido)' : ''}
-									</span>
+								{#each archivos as archivo, indice (archivo.nombre + (archivo.rutaRelativa ?? '') + ':' + indice)}
+									<div class="archivo-fila">
+										<span class="archivo" title={archivo.rutaRelativa ?? archivo.nombre}>
+											{archivo.nombre}{archivo.manual ? ' (elegido)' : ''}
+										</span>
+										<label class="envio" title="Enviar este archivo por mail junto con la factura">
+											<input
+												type="checkbox"
+												bind:checked={archivo.enviarPorCorreo}
+												disabled={subiendo}
+											/>
+											<span>Enviar por mail</span>
+										</label>
+									</div>
 								{/each}
 							</div>
 							<button
@@ -445,6 +459,17 @@
 	.card .servicio { color: var(--texto); font-size: 0.72rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.card .fantasia { color: var(--texto-suave); font-size: 0.63rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.card .archivo { color: #fcd34d; font-size: 0.68rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.archivo-fila { min-width: 0; display: grid; gap: 0.3rem; margin-top: 0.1rem; }
+	.envio { display: inline-flex; align-items: center; justify-self: start; gap: 0.35rem; padding: 0.18rem 0.45rem 0.18rem 0.3rem; border: 1px solid var(--primario-borde); border-radius: 0.45rem; background: var(--superficie); color: var(--texto); font-size: 0.63rem; font-weight: 700; cursor: pointer; user-select: none; transition: border-color 140ms ease, background 140ms ease, color 140ms ease; }
+	.envio:hover { border-color: var(--primario); }
+	.envio input { appearance: none; display: grid; place-items: center; width: 0.95rem; height: 0.95rem; margin: 0; border: 1.5px solid var(--primario); border-radius: 0.25rem; background: var(--superficie); cursor: pointer; }
+	.envio input::after { content: ''; width: 0.5rem; height: 0.28rem; border-left: 2px solid #ffffff; border-bottom: 2px solid #ffffff; transform: rotate(-45deg) translate(1px, -1px) scale(0); transition: transform 120ms ease; }
+	.envio input:checked { background: var(--primario); }
+	.envio input:checked::after { transform: rotate(-45deg) translate(1px, -1px) scale(1); }
+	.envio:has(input:not(:checked)) { border-color: var(--borde); background: transparent; color: var(--texto-tenue); }
+	.envio:has(input:not(:checked)) input { border-color: var(--texto-tenue); }
+	.envio input:disabled { opacity: 0.55; cursor: default; }
+	.envio:has(input:disabled) { cursor: default; opacity: 0.75; }
 
 	.clip { position: relative; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--borde); border-radius: 0.55rem; background: transparent; color: var(--texto-tenue); cursor: pointer; transition: border-color 150ms ease, background 150ms ease, color 150ms ease; }
 	.clip:hover:not(:disabled) { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
