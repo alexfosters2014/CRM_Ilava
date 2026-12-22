@@ -70,6 +70,12 @@ export interface OpcionesClienteDrive {
 	ahora?: () => number;
 	refrescarToken?: RefrescarToken;
 	alRefrescarToken?: (tokens: TokensDrive) => Promise<void>;
+	/** Se invoca si falla la renovación del token (p. ej. para persistir ultimoError). */
+	alFallarToken?: (error: unknown) => Promise<void> | void;
+	/** Se invoca si una operación de Drive falla (HTTP no ok o error de red). */
+	alFallarOperacion?: (error: Error) => Promise<void> | void;
+	/** Se invoca cuando una operación de Drive termina bien. */
+	alOperacionExitosa?: () => Promise<void> | void;
 }
 
 function escaparQ(valor: string): string {
@@ -151,6 +157,11 @@ export function crearClienteDrive(
 			}
 			return accessToken;
 		} catch (error) {
+			try {
+				await opciones.alFallarToken?.(error);
+			} catch (fallo) {
+				console.error('[drive] no se pudo guardar el error de renovación:', fallo);
+			}
 			throw new ErrorDrive(
 				`La autorización de Google Drive ya no es válida. Reconectá la cuenta. ${
 					error instanceof Error ? error.message : ''
@@ -161,17 +172,51 @@ export function crearClienteDrive(
 		}
 	}
 
+	async function notificarError(error: Error): Promise<void> {
+		try {
+			await opciones.alFallarOperacion?.(error);
+		} catch (fallo) {
+			console.error('[drive] no se pudo guardar el error de la conexión:', fallo);
+		}
+	}
+
+	async function notificarExito(): Promise<void> {
+		try {
+			await opciones.alOperacionExitosa?.();
+		} catch (fallo) {
+			console.error('[drive] no se pudo limpiar el error de la conexión:', fallo);
+		}
+	}
+
 	async function pedir(url: string, init: RequestInit = {}, reintentar = true): Promise<Response> {
 		const valor = await obtenerToken();
 		const headers = new Headers(init.headers);
 		headers.set('Authorization', `Bearer ${valor}`);
-		const respuesta = await fetchImpl(url, { ...init, headers });
+		let respuesta: Response;
+		try {
+			respuesta = await fetchImpl(url, { ...init, headers });
+		} catch (error) {
+			const fallo = new ErrorDrive(
+				`No se pudo conectar con Google Drive: ${
+					error instanceof Error ? error.message : 'error de red'
+				}`,
+				undefined,
+				'API'
+			);
+			await notificarError(fallo);
+			throw fallo;
+		}
 
 		if (respuesta.status === 401 && reintentar) {
 			accessToken = null;
 			return pedir(url, init, false);
 		}
-		if (!respuesta.ok) throw await errorDeRespuesta(respuesta, `Drive respondió ${respuesta.status}`);
+		if (!respuesta.ok) {
+			const fallo = await errorDeRespuesta(respuesta, `Drive respondió ${respuesta.status}`);
+			await notificarError(fallo);
+			throw fallo;
+		}
+		await notificarExito();
 		return respuesta;
 	}
 
@@ -192,7 +237,13 @@ export function crearClienteDrive(
 			);
 			const carpeta = await json<{ id: string; name: string; mimeType?: string }>(respuesta);
 			if (carpeta.mimeType !== TIPO_CARPETA) {
-				throw new ErrorDrive('La carpeta CRM ya no es una carpeta de Drive', 400, 'SIN_CARPETA');
+				const fallo = new ErrorDrive(
+					'La carpeta CRM ya no es una carpeta de Drive',
+					400,
+					'SIN_CARPETA'
+				);
+				await notificarError(fallo);
+				throw fallo;
 			}
 			return { unidad: 'Mi unidad', carpetaRaiz: carpeta.name };
 		},

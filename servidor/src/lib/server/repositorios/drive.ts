@@ -156,6 +156,13 @@ export async function marcarErrorConexionDrive(id: number, error: string): Promi
 		.where(eq(driveConexiones.id, id));
 }
 
+export async function limpiarErrorConexionDrive(id: number): Promise<void> {
+	await db
+		.update(driveConexiones)
+		.set({ ultimoError: null, actualizadoEn: new Date() })
+		.where(eq(driveConexiones.id, id));
+}
+
 export async function actualizarConexionDrive(
 	id: number,
 	cambios: { nombre?: string; activo?: boolean }

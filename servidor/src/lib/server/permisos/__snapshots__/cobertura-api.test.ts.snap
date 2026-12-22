@@ -302,6 +302,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/historial-facturacion/[id]": [
     "historial-facturacion",
   ],
+  "/api/inicio/estado": [
+    "inicio",
+  ],
   "/api/notificaciones": [
     "seguimientos",
     "tickets",

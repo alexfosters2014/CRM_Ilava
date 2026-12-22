@@ -78,8 +78,9 @@
 
 	function estado(conexion: DriveConexionVista): { texto: string; clase: string } {
 		if (!conexion.activo) return { texto: 'Inactiva', clase: 'apagada' };
-		if (conexion.verificadoEn) return { texto: 'Verificada', clase: 'ok' };
+		// Un error de token/refresh manda aunque la conexión se haya verificado antes.
 		if (conexion.ultimoError) return { texto: 'Con error', clase: 'error' };
+		if (conexion.verificadoEn) return { texto: 'Verificada', clase: 'ok' };
 		return { texto: 'Sin verificar', clase: '' };
 	}
 </script>

@@ -168,4 +168,47 @@ describe('crearClienteDrive (OAuth)', () => {
 		});
 		expect(refrescar).toHaveBeenCalled();
 	});
+
+	it('avisa cuando falla el refresh para persistir ultimoError', async () => {
+		const fetchFalso = vi.fn(async () => respuestaJson({ id: 'root-1' }));
+		const refrescar = vi.fn(async () => {
+			throw new Error('The OAuth client was deleted.');
+		});
+		const alFallarToken = vi.fn(async (_error: unknown) => undefined);
+
+		const cliente = crearClienteDrive(
+			credencial({ accessToken: null, accessTokenExpiraEn: null }),
+			{ fetch: fetchFalso, refrescarToken: refrescar, alFallarToken }
+		);
+		await expect(cliente.verificar()).rejects.toMatchObject({ codigo: 'REAUTENTICAR' });
+
+		expect(alFallarToken).toHaveBeenCalledTimes(1);
+		expect((alFallarToken.mock.calls[0][0] as Error).message).toContain(
+			'The OAuth client was deleted.'
+		);
+	});
+
+	it('avisa cuando una operación de Drive falla y cuando vuelve a funcionar', async () => {
+		const fetchFalso = vi.fn(
+			async (_url: string | URL | Request): Promise<Response> =>
+				respuestaJson({ error: { message: 'Backend Error' } }, 500)
+		);
+		const alFallarOperacion = vi.fn(async (_error: Error) => undefined);
+		const alOperacionExitosa = vi.fn(async () => undefined);
+
+		const cliente = crearClienteDrive(credencial(), {
+			fetch: fetchFalso,
+			alFallarOperacion,
+			alOperacionExitosa
+		});
+		await expect(cliente.obtenerArchivo('archivo-1')).rejects.toMatchObject({ codigo: 'API' });
+
+		expect(alFallarOperacion).toHaveBeenCalledTimes(1);
+		expect((alFallarOperacion.mock.calls[0][0] as Error).message).toContain('Backend Error');
+		expect(alOperacionExitosa).not.toHaveBeenCalled();
+
+		fetchFalso.mockResolvedValueOnce(respuestaJson({ id: 'archivo-1', name: 'factura.pdf' }));
+		await cliente.obtenerArchivo('archivo-1');
+		expect(alOperacionExitosa).toHaveBeenCalledTimes(1);
+	});
 });

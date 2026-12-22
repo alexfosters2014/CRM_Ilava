@@ -15,6 +15,8 @@ import {
 	actualizarTokensConexionDrive,
 	credencialDeConexion,
 	guardarConexionDriveOAuth,
+	limpiarErrorConexionDrive,
+	marcarErrorConexionDrive,
 	marcarVerificacionDrive,
 	obtenerConexionDrive,
 	obtenerConexionDriveActiva,
@@ -47,11 +49,41 @@ export function clienteDeConexion(
 ): ClienteDrive {
 	configuracion();
 	const credencial = credencialDeConexion(conexion);
+	let errorRegistrado: string | null = conexion.ultimoError;
+
+	async function registrarError(mensaje: string): Promise<void> {
+		const limpio = mensaje.trim().slice(0, 1000);
+		if (!limpio || limpio === errorRegistrado) return;
+		errorRegistrado = limpio;
+		conexion.ultimoError = limpio;
+		await marcarErrorConexionDrive(conexion.id, limpio);
+	}
+
 	return crearClienteDrive(credencial, {
 		...opciones,
 		refrescarToken: opciones.refrescarToken ?? refrescarTokenDrive,
 		alRefrescarToken: async (tokens) => {
-			await actualizarTokensConexionDrive(conexion.id, tokens);
+			if (opciones.alRefrescarToken) {
+				await opciones.alRefrescarToken(tokens);
+			} else {
+				await actualizarTokensConexionDrive(conexion.id, tokens);
+			}
+			errorRegistrado = null;
+			conexion.ultimoError = null;
+		},
+		alFallarToken: async (error) => {
+			const mensaje =
+				error instanceof Error ? error.message : String(error ?? 'No se pudo renovar el token.');
+			await registrarError(mensaje || 'No se pudo renovar el token de Google Drive.');
+		},
+		alFallarOperacion: async (error) => {
+			await registrarError(error.message || 'Error de Google Drive.');
+		},
+		alOperacionExitosa: async () => {
+			if (errorRegistrado === null) return;
+			errorRegistrado = null;
+			conexion.ultimoError = null;
+			await limpiarErrorConexionDrive(conexion.id);
 		}
 	});
 }

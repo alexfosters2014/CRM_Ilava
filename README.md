@@ -174,6 +174,7 @@ recreaciones.
 | Método | Ruta | Descripción |
 |---|---|---|
 | `GET` | `/api/salud` | Comprueba la API y la conexión a PostgreSQL |
+| `GET` | `/api/inicio/estado` | Estado de puesta en marcha: detalle para ADMIN y aviso escueto para el resto |
 | `GET` | `/api/catalogos` | Catálogos: grupos, artículos, tipos, monedas y cobranzas |
 | `GET/POST/DELETE` | `/api/cobranza` | Cartera mensual, importación de pendientes y borrado lógico auditado |
 | `GET/POST` | `/api/cobranza/plantillas` | Plantillas de email/carta de cobranza con variables válidas |
@@ -779,6 +780,26 @@ como variables CSS (`--fila-par-fondo`, `--fila-par-texto`,
 `--fila-impar-fondo`, `--fila-impar-texto`) desde el layout raíz, así que
 aplican a todas las tablas sin parpadeo.
 
+### Inicio: puesta en marcha
+
+Debajo de la tarjeta de bienvenida, `/principal` muestra el estado de lo que
+falta configurar o reconectar. El widget de **Sistema operativo** consulta
+`/api/salud` (API + base de datos) en lugar de mostrar un estado fijo.
+
+- **ADMIN**: cards accionables para credenciales OAuth de Google, Google Drive,
+  correo SMTP, facturación (período y fecha general), captura Zureo, Gmail API y
+  WhatsApp. Solo se muestran las pendientes o con error, ordenadas por severidad,
+  con un resumen de puntos listos y la opción de ver el estado completo. Si
+  Google rechaza el cliente OAuth (por ejemplo `The OAuth client was deleted`),
+  la card pide **actualizar credenciales** en lugar de reconectar.
+- **Usuarios comunes**: un aviso escueto con la cantidad de puntos que requieren
+  a un administrador, sin exponer detalles ni credenciales.
+
+Los errores de Drive (`drive_conexiones.ultimo_error`) ahora se guardan también
+cuando falla la renovación del token o una operación contra la API, y se limpian
+cuando la conexión vuelve a funcionar. Así el panel de Documentos y las cards de
+Inicio no siguen mostrando una conexión como válida si su token está vencido.
+
 Un valor **deshabilitado** deja de ofrecerse en los chips y la importación lo
 rechaza como faltante, pero los registros que ya lo usan se siguen mostrando.
 El par **moneda → tipo de precio** (`monedas_tipos_precio`) se edita desde el
@@ -931,7 +952,7 @@ Frontend en `cliente/src/lib/` (CSS propio, sin frameworks):
 | Capa | Piezas |
 |---|---|
 | `componentes/` | `Banner` (barra superior: marca, notificaciones, avatar) · `MenuLateral` (colapsable 88px⇄270px, fijo, ≤98vh) · `Boton`, `CampoTexto`, `iconos.ts` (SVG inline) |
-| `pantallas/` | `Login` (acceso OTP, card al 75% del alto, sin scroll) · `Inicio` (tarjeta de bienvenida + widget de estado) |
+| `pantallas/` | `Login` (acceso OTP, card al 75% del alto, sin scroll) · `Inicio` (tarjeta de bienvenida + widget de salud real + cards de puesta en marcha) |
 
 Rutas (`cliente/src/routes/`):
 
