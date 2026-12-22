@@ -5,6 +5,7 @@
 	import {
 		obtenerEstadoInicio,
 		obtenerSaludSistema,
+		verificarEstadoInicio,
 		type EstadoInicio,
 		type ItemEstadoInicio,
 		type SaludSistema
@@ -17,13 +18,15 @@
 	 * Tarjeta de bienvenida con fondo navy tecnológico, widget de salud real
 	 * (`/api/salud`) y panel de puesta en marcha: los ADMIN ven cards con lo
 	 * que falta configurar o reconectar; los demás usuarios solo un aviso
-	 * escueto para que lo deriven a un administrador.
+	 * escueto para que lo deriven a un administrador. La primera vez que un
+	 * ADMIN entra en el día se ejecuta una verificación real y liviana.
 	 */
 	interface Props {
 		usuario: Usuario | null;
+		admin?: boolean;
 	}
 
-	let { usuario }: Props = $props();
+	let { usuario, admin = false }: Props = $props();
 
 	// Nombre de pila para el saludo.
 	let nombre = $derived(() => {
@@ -59,6 +62,8 @@
 	let estado = $state<EstadoInicio | null>(null);
 	let estadoCargando = $state(true);
 	let estadoError = $state<string | null>(null);
+	let verificando = $state(false);
+	let verificacionError = $state<string | null>(null);
 	let mostrarTodo = $state(false);
 
 	let itemsAdmin = $derived(
@@ -102,9 +107,67 @@
 		}
 	}
 
+	/** Clave por usuario y día local: el chequeo automático corre una vez al día. */
+	function claveVerificacionHoy(): string {
+		const hoy = new Date();
+		const fecha = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(
+			hoy.getDate()
+		).padStart(2, '0')}`;
+		const identidad = usuario?.id ?? usuario?.email ?? 'admin';
+		return `crm:inicio:verificado:${identidad}:${fecha}`;
+	}
+
+	function yaVerificoHoy(): boolean {
+		try {
+			return window.localStorage.getItem(claveVerificacionHoy()) === '1';
+		} catch {
+			return false;
+		}
+	}
+
+	function marcarVerificadoHoy(): void {
+		try {
+			window.localStorage.setItem(claveVerificacionHoy(), '1');
+		} catch {
+			// Sin almacenamiento local el chequeo se repite en la próxima carga.
+		}
+	}
+
+	async function verificarAhora() {
+		if (verificando) return;
+		verificando = true;
+		verificacionError = null;
+		if (!estado) estadoCargando = true;
+		try {
+			estado = await verificarEstadoInicio();
+			estadoError = null;
+			marcarVerificadoHoy();
+		} catch (error) {
+			verificacionError = (error as Error).message;
+			if (!estado) {
+				// Si la verificación falla, mostrar al menos el último estado guardado.
+				try {
+					estado = await obtenerEstadoInicio();
+					estadoError = null;
+				} catch (errorLectura) {
+					estadoError = (errorLectura as Error).message;
+				}
+			}
+		} finally {
+			verificando = false;
+			estadoCargando = false;
+		}
+	}
+
+	function reintentarCarga() {
+		if (admin && !yaVerificoHoy()) void verificarAhora();
+		else void cargarEstado();
+	}
+
 	onMount(() => {
 		void cargarSalud();
-		void cargarEstado();
+		if (admin && !yaVerificoHoy()) void verificarAhora();
+		else void cargarEstado();
 	});
 
 	function etiquetaEstado(item: ItemEstadoInicio): string {
@@ -170,14 +233,16 @@
 
 {#if estadoCargando}
 	<section class="estado-panel estado-cargando" aria-live="polite">
-		<p>Revisando la configuración del sistema…</p>
+		<p>
+			{verificando
+				? 'Verificando credenciales y autorizaciones…'
+				: 'Revisando la configuración del sistema…'}
+		</p>
 	</section>
 {:else if estadoError}
 	<section class="estado-panel estado-error-carga">
 		<p>No se pudo consultar el estado de configuración.</p>
-		<button type="button" class="btn-reintentar" onclick={() => void cargarEstado()}>
-			Reintentar
-		</button>
+		<button type="button" class="btn-reintentar" onclick={reintentarCarga}>Reintentar</button>
 	</section>
 {:else if estado && estado.esAdmin}
 	<section class="estado-panel" aria-labelledby="titulo-puesta-en-marcha">
@@ -188,17 +253,36 @@
 				<p class="estado-bajada">Lo que falta configurar o reconectar para que todo funcione.</p>
 			</div>
 			<div class="estado-resumen">
-				{#if itemsPendientes.length === 0}
-					<span class="chip-estado chip-ok">{@html iconos.checkCirculo} Todo listo</span>
-				{:else}
-					<span class="chip-estado chip-pendiente">
-						{itemsPendientes.length}
-						{itemsPendientes.length === 1 ? 'punto por resolver' : 'puntos por resolver'}
-					</span>
-				{/if}
+				<div class="estado-resumen-top">
+					{#if itemsPendientes.length === 0}
+						<span class="chip-estado chip-ok">{@html iconos.checkCirculo} Todo listo</span>
+					{:else}
+						<span class="chip-estado chip-pendiente">
+							{itemsPendientes.length}
+							{itemsPendientes.length === 1 ? 'punto por resolver' : 'puntos por resolver'}
+						</span>
+					{/if}
+					<button
+						type="button"
+						class="btn-verificar"
+						onclick={() => void verificarAhora()}
+						disabled={verificando}
+					>
+						<span class="btn-verificar-icono" class:girando={verificando}>
+							{@html iconos.recargar}
+						</span>
+						{verificando ? 'Verificando…' : 'Verificar ahora'}
+					</button>
+				</div>
 				<small>{resumen?.listos ?? 0} de {resumen?.total ?? 0} puntos listos</small>
 			</div>
 		</header>
+
+		{#if verificacionError}
+			<div class="aviso-verificacion" role="alert">
+				No se pudo completar la verificación: {verificacionError}
+			</div>
+		{/if}
 
 		{#if itemsVisibles.length === 0}
 			<div class="todo-listo">
@@ -525,9 +609,68 @@
 		gap: 0.35rem;
 	}
 
+	.estado-resumen-top {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
 	.estado-resumen small {
 		color: var(--texto-suave);
 		font-size: 0.75rem;
+	}
+
+	.btn-verificar {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.32rem 0.65rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 999px;
+		background: var(--superficie-alta);
+		color: var(--primario-texto);
+		font: inherit;
+		font-size: 0.72rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-verificar:hover:not(:disabled) {
+		background: var(--superficie-hover);
+	}
+
+	.btn-verificar:disabled {
+		opacity: 0.65;
+		cursor: default;
+	}
+
+	.btn-verificar-icono {
+		display: grid;
+		place-items: center;
+		font-size: 0.85rem;
+	}
+
+	.btn-verificar-icono.girando {
+		animation: girar 900ms linear infinite;
+	}
+
+	@keyframes girar {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.aviso-verificacion {
+		margin-bottom: 0.9rem;
+		padding: 0.6rem 0.8rem;
+		border: 1px solid var(--alerta-borde);
+		border-radius: 0.65rem;
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+		font-size: 0.78rem;
+		font-weight: 600;
 	}
 
 	.chip-estado {
@@ -791,6 +934,10 @@
 
 		.estado-resumen {
 			align-items: flex-start;
+		}
+
+		.estado-resumen-top {
+			justify-content: flex-start;
 		}
 	}
 </style>

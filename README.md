@@ -175,6 +175,7 @@ recreaciones.
 |---|---|---|
 | `GET` | `/api/salud` | Comprueba la API y la conexión a PostgreSQL |
 | `GET` | `/api/inicio/estado` | Estado de puesta en marcha: detalle para ADMIN y aviso escueto para el resto |
+| `POST` | `/api/inicio/verificar` | Verificación real y liviana de Drive, Gmail y SMTP (solo ADMIN) |
 | `GET` | `/api/catalogos` | Catálogos: grupos, artículos, tipos, monedas y cobranzas |
 | `GET/POST/DELETE` | `/api/cobranza` | Cartera mensual, importación de pendientes y borrado lógico auditado |
 | `GET/POST` | `/api/cobranza/plantillas` | Plantillas de email/carta de cobranza con variables válidas |
@@ -794,6 +795,13 @@ falta configurar o reconectar. El widget de **Sistema operativo** consulta
   la card pide **actualizar credenciales** en lugar de reconectar.
 - **Usuarios comunes**: un aviso escueto con la cantidad de puntos que requieren
   a un administrador, sin exponer detalles ni credenciales.
+- **Verificación diaria**: la primera vez que un ADMIN entra en el día, Inicio
+  ejecuta `POST /api/inicio/verificar` (en el navegador se recuerda por usuario
+  y fecha local). Prueba la renovación de token y una lectura liviana de Drive
+  y Gmail, y `verify()` de las cuentas SMTP activas, en paralelo y con timeout
+  de 6 segundos. No sube archivos ni envía correos; los errores quedan
+  persistidos en las mismas columnas que usa la app. El botón **Verificar
+  ahora** repite el chequeo cuando se necesite.
 
 Los errores de Drive (`drive_conexiones.ultimo_error`) ahora se guardan también
 cuando falla la renovación del token o una operación contra la API, y se limpian

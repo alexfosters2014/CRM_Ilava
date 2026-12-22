@@ -9,4 +9,4 @@
 	<title>CRM — Inicio</title>
 </svelte:head>
 
-<Inicio usuario={data.usuario} />
+<Inicio usuario={data.usuario} admin={data.admin} />
