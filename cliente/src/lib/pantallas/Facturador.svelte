@@ -1529,6 +1529,9 @@
 					? 'Facturas en proceso'
 					: 'Bandeja de facturas'}
 		>
+			{#if tabla.pendiente}
+				<div class="titulo-tabla-pendientes">Pendientes</div>
+			{/if}
 			<div class="cabecera-tabla" class:con-orden={vista === 'bandeja'} role="row">
 				<span><input type="checkbox" aria-label="Seleccionar todas las facturas" /></span>
 				{#if vista === 'bandeja'}<span>Orden</span>{/if}
@@ -2379,8 +2382,10 @@
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
 	.tabla { overflow: visible; border: 1px solid var(--borde); border-radius: 1rem 1rem 0 0; background: var(--superficie-panel); box-shadow: 0 12px 30px rgba(49, 64, 129, .08); }
-	/* Segunda tabla (pendientes): debajo de la principal, separadas por 20px y con altura automática según su contenido. */
-	.tabla + .tabla { margin-top: 20px; height: auto; }
+	/* Segunda tabla (pendientes): debajo de la principal, separadas por 50px (20px + 30px extra) y con altura automática según su contenido. */
+	.tabla + .tabla { margin-top: 50px; height: auto; }
+	.titulo-tabla-pendientes { padding: .65rem .8rem; border-bottom: 1px solid var(--borde-suave); border-radius: 1rem 1rem 0 0; background: var(--superficie-alta); color: var(--texto); font-size: .78rem; font-weight: 800; }
+	.tabla-pendientes .cabecera-tabla { border-radius: 0; }
 	.cabecera-tabla, .fila { display: grid; grid-template-columns: 3.2rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 10.5rem; align-items: center; }
 	.cabecera-tabla.con-orden, .fila.con-orden { grid-template-columns: 3.2rem 3.4rem minmax(15rem, 1.35fr) minmax(15rem, 1.6fr) 5.5rem minmax(11rem, 1fr) 5.5rem 8.5rem 7.5rem 10.5rem; }
 	.celda.orden { display: flex; align-items: center; gap: .1rem; }
