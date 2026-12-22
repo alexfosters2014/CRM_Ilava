@@ -27,7 +27,12 @@ import {
 	verificarCuentaGmail
 } from '../repositorios/gmail.ts';
 import { verificarConexionDrive } from './drive.ts';
-import { obtenerEstadoInicio, type EstadoInicioAdmin } from './inicio-estado.ts';
+import {
+	obtenerEstadoInicio,
+	type EstadoInicio,
+	type EstadoInicioAdmin,
+	type EstadoInicioUsuario
+} from './inicio-estado.ts';
 import { conLimite, verificarIntegracionesYEstado } from './inicio-verificacion.ts';
 
 const ESTADO_ADMIN: EstadoInicioAdmin = {
@@ -35,6 +40,17 @@ const ESTADO_ADMIN: EstadoInicioAdmin = {
 	actualizadoEn: '2026-12-22T00:00:00.000Z',
 	items: [],
 	resumen: { total: 0, listos: 0, pendientes: 0, errores: 0, opcionales: 0 }
+};
+
+const ESTADO_USUARIO: EstadoInicioUsuario = {
+	esAdmin: false,
+	actualizadoEn: '2026-12-22T00:00:00.000Z',
+	aviso: {
+		requeridos: 2,
+		errores: 2,
+		pendientes: 0,
+		mensaje: 'Hay 2 puntos de configuración que requieren atención de un administrador.'
+	}
 };
 
 function configurarEscenario() {
@@ -54,7 +70,9 @@ function configurarEscenario() {
 		{ id: 21, email: 'viejo@vector.com.uy', activo: false } as never
 	]);
 	vi.mocked(verificarCuentaCorreo).mockResolvedValue({ ok: true });
-	vi.mocked(obtenerEstadoInicio).mockResolvedValue(ESTADO_ADMIN);
+	vi.mocked(obtenerEstadoInicio).mockImplementation(async (esAdmin) => {
+		return esAdmin ? ESTADO_ADMIN : ESTADO_USUARIO;
+	});
 }
 
 describe('verificarIntegracionesYEstado', () => {
@@ -69,8 +87,8 @@ describe('verificarIntegracionesYEstado', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('verifica solo conexiones y cuentas activas y devuelve el estado actualizado', async () => {
-		const estado = await verificarIntegracionesYEstado();
+	it('verifica solo conexiones y cuentas activas y devuelve el detalle del ADMIN', async () => {
+		const estado = await verificarIntegracionesYEstado(true);
 
 		expect(estado).toEqual(ESTADO_ADMIN);
 		expect(verificarConexionDrive).toHaveBeenCalledTimes(1);
@@ -82,12 +100,23 @@ describe('verificarIntegracionesYEstado', () => {
 		expect(obtenerEstadoInicio).toHaveBeenCalledWith(true);
 	});
 
+	it('para un usuario común ejecuta la verificación y devuelve solo el aviso escueto', async () => {
+		const estado = await verificarIntegracionesYEstado(false);
+
+		expect(estado).toEqual(ESTADO_USUARIO);
+		expect(estado.esAdmin).toBe(false);
+		expect(verificarConexionDrive).toHaveBeenCalledTimes(1);
+		expect(verificarCuentaGmail).toHaveBeenCalledTimes(1);
+		expect(verificarCuentaCorreo).toHaveBeenCalledTimes(1);
+		expect(obtenerEstadoInicio).toHaveBeenCalledWith(false);
+	});
+
 	it('omite las integraciones sin cuentas activas o sin configurar', async () => {
 		vi.mocked(listarConexionesDrive).mockResolvedValue([]);
 		vi.mocked(listarCuentasGmail).mockResolvedValue([]);
 		vi.mocked(listarCuentasCorreo).mockResolvedValue([]);
 
-		const estado = await verificarIntegracionesYEstado();
+		const estado = await verificarIntegracionesYEstado(true);
 
 		expect(estado).toEqual(ESTADO_ADMIN);
 		expect(verificarConexionDrive).not.toHaveBeenCalled();
@@ -99,7 +128,7 @@ describe('verificarIntegracionesYEstado', () => {
 	it('omite Gmail si la API no está configurada', async () => {
 		vi.mocked(gmailDisponible).mockReturnValue(false);
 
-		await verificarIntegracionesYEstado();
+		await verificarIntegracionesYEstado(true);
 
 		expect(verificarCuentaGmail).not.toHaveBeenCalled();
 	});
@@ -114,7 +143,7 @@ describe('verificarIntegracionesYEstado', () => {
 		});
 		vi.mocked(verificarCuentaCorreo).mockRejectedValue(new Error('sin conexión SMTP'));
 
-		const estado = await verificarIntegracionesYEstado();
+		const estado = await verificarIntegracionesYEstado(true);
 
 		expect(estado).toEqual(ESTADO_ADMIN);
 		expect(verificarConexionDrive).toHaveBeenCalledTimes(1);
@@ -122,22 +151,32 @@ describe('verificarIntegracionesYEstado', () => {
 		expect(verificarCuentaCorreo).toHaveBeenCalledTimes(1);
 	});
 
-	it('comparte una única verificación si se pide dos veces a la vez', async () => {
+	it('comparte una única verificación externa si se pide dos veces a la vez', async () => {
 		let resolver: () => void = () => {};
 		const pendiente = new Promise<{ unidad: string; carpetaRaiz: string }>((resolve) => {
 			resolver = () => resolve({ unidad: 'Mi unidad', carpetaRaiz: 'CRM' });
 		});
 		vi.mocked(verificarConexionDrive).mockReturnValue(pendiente);
 
-		const primera = verificarIntegracionesYEstado();
-		const segunda = verificarIntegracionesYEstado();
+		const primera = verificarIntegracionesYEstado(true);
+		const segunda = verificarIntegracionesYEstado(false);
 		resolver();
-		const [estadoA, estadoB] = await Promise.all([primera, segunda]);
+		const [estadoAdmin, estadoUsuario] = await Promise.all([primera, segunda]);
 
-		expect(estadoA).toEqual(ESTADO_ADMIN);
-		expect(estadoB).toEqual(ESTADO_ADMIN);
+		expect(estadoAdmin).toEqual(ESTADO_ADMIN);
+		expect(estadoUsuario).toEqual(ESTADO_USUARIO);
 		expect(verificarConexionDrive).toHaveBeenCalledTimes(1);
-		expect(obtenerEstadoInicio).toHaveBeenCalledTimes(1);
+		expect(obtenerEstadoInicio).toHaveBeenCalledWith(true);
+		expect(obtenerEstadoInicio).toHaveBeenCalledWith(false);
+	});
+
+	it('cada solicitante recibe la forma de estado que le corresponde', async () => {
+		const estado = await verificarIntegracionesYEstado(false);
+		expect(estado.esAdmin).toBe(false);
+
+		const estados: EstadoInicio[] = [estado, await verificarIntegracionesYEstado(true)];
+		expect(estados[0].esAdmin).toBe(false);
+		expect(estados[1].esAdmin).toBe(true);
 	});
 });
 

@@ -19,7 +19,7 @@
 	 * (`/api/salud`) y panel de puesta en marcha: los ADMIN ven cards con lo
 	 * que falta configurar o reconectar; los demás usuarios solo un aviso
 	 * escueto para que lo deriven a un administrador. La primera vez que un
-	 * ADMIN entra en el día se ejecuta una verificación real y liviana.
+	 * usuario entra en el día se ejecuta una verificación real y liviana.
 	 */
 	interface Props {
 		usuario: Usuario | null;
@@ -113,7 +113,7 @@
 		const fecha = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(
 			hoy.getDate()
 		).padStart(2, '0')}`;
-		const identidad = usuario?.id ?? usuario?.email ?? 'admin';
+		const identidad = usuario?.id ?? usuario?.email ?? 'usuario';
 		return `crm:inicio:verificado:${identidad}:${fecha}`;
 	}
 
@@ -160,13 +160,13 @@
 	}
 
 	function reintentarCarga() {
-		if (admin && !yaVerificoHoy()) void verificarAhora();
+		if (!yaVerificoHoy()) void verificarAhora();
 		else void cargarEstado();
 	}
 
 	onMount(() => {
 		void cargarSalud();
-		if (admin && !yaVerificoHoy()) void verificarAhora();
+		if (!yaVerificoHoy()) void verificarAhora();
 		else void cargarEstado();
 	});
 
@@ -235,7 +235,9 @@
 	<section class="estado-panel estado-cargando" aria-live="polite">
 		<p>
 			{verificando
-				? 'Verificando credenciales y autorizaciones…'
+				? admin
+					? 'Verificando credenciales y autorizaciones…'
+					: 'Verificando el estado del sistema…'
 				: 'Revisando la configuración del sistema…'}
 		</p>
 	</section>
