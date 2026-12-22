@@ -657,6 +657,12 @@ factura. Al confirmar se suben en lote a Drive los archivos asignados (como
 documentos `MANUAL` de cada factura) y se refrescan los contadores de adjuntos;
 los archivos no reconocidos no se suben.
 
+Cada archivo reconocido (o elegido con el clip) muestra debajo del nombre la
+casilla **Enviar por mail**, tildada por defecto. Al subir, ese valor se guarda
+en `documentos.enviar_por_correo`: si queda tildada, el adjunto se incluye en el
+envío por mail de la factura; si el usuario la destilda, el archivo se sube
+igual a Drive pero con la bandera en `false`.
+
 ### Modal de documento
 
 Plantillas, Facturador y Bandeja comparten `ModalDocumento`: cabecera (moneda,

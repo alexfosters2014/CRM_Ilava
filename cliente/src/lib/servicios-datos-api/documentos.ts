@@ -113,6 +113,8 @@ export async function subirDocumento(datos: {
 	entidadId: number;
 	periodo?: string | null;
 	reemplazaA?: number | null;
+	/** Si el documento queda marcado para enviarse por mail (default backend: false). */
+	enviarPorCorreo?: boolean;
 }): Promise<DocumentoVista> {
 	const form = new FormData();
 	form.set('archivo', datos.archivo);
@@ -121,6 +123,9 @@ export async function subirDocumento(datos: {
 	form.set('entidadId', String(datos.entidadId));
 	if (datos.periodo) form.set('periodo', datos.periodo);
 	if (datos.reemplazaA) form.set('reemplazaA', String(datos.reemplazaA));
+	if (datos.enviarPorCorreo !== undefined) {
+		form.set('enviarPorCorreo', String(datos.enviarPorCorreo));
+	}
 	return await pedir<DocumentoVista>('/api/documentos', { method: 'POST', body: form });
 }
 

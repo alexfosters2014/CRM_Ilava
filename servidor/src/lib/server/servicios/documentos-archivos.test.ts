@@ -201,6 +201,41 @@ describe('subirDocumento', () => {
 		});
 	});
 
+	it('persiste la bandera enviarPorCorreo indicada (y false por defecto)', async () => {
+		const { deps } = dependencias();
+
+		const conEnvio = await subirDocumento(
+			{
+				contenido: Buffer.from('%PDF-1.4\ncon envio'),
+				nombreOriginal: 'Factura 002.pdf',
+				mime: 'application/pdf',
+				modulo: 'FACTURACION',
+				entidadTipo: 'FACTURA',
+				entidadId: 13,
+				periodo: '2026-12',
+				usuarioId: 'user-1',
+				enviarPorCorreo: true
+			},
+			deps
+		);
+		expect(conEnvio.enviarPorCorreo).toBe(true);
+
+		const sinBandera = await subirDocumento(
+			{
+				contenido: Buffer.from('%PDF-1.4\nsin bandera'),
+				nombreOriginal: 'Factura 003.pdf',
+				mime: 'application/pdf',
+				modulo: 'FACTURACION',
+				entidadTipo: 'FACTURA',
+				entidadId: 14,
+				periodo: '2026-12',
+				usuarioId: 'user-1'
+			},
+			deps
+		);
+		expect(sinBandera.enviarPorCorreo).toBe(false);
+	});
+
 	it('acepta imágenes y Excel con firma válida', async () => {
 		const { deps, cliente } = dependencias();
 		const png = Buffer.from([
