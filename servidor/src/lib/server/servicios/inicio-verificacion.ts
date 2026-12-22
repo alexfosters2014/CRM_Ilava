@@ -2,13 +2,14 @@ import { listarCuentasCorreo, verificarCuentaCorreo } from '../repositorios/corr
 import { listarConexionesDrive } from '../repositorios/drive.ts';
 import { gmailDisponible, listarCuentasGmail, verificarCuentaGmail } from '../repositorios/gmail.ts';
 import { verificarConexionDrive } from './drive.ts';
-import { obtenerEstadoInicio, type EstadoInicioAdmin } from './inicio-estado.ts';
+import { obtenerEstadoInicio, type EstadoInicio } from './inicio-estado.ts';
 
 /**
  * Capa: Servicios — verificación real y liviana de credenciales/integraciones.
  *
- * Se ejecuta cuando un ADMIN entra por primera vez en el día (y con el botón
- * "Verificar ahora" de Inicio). No sube archivos ni envía correos:
+ * Se ejecuta la primera vez que cualquier usuario entra en el día (y con el
+ * botón "Verificar ahora" de Inicio, visible para ADMIN). No sube archivos ni
+ * envía correos:
  * - Drive: renovación de token + consulta de la carpeta CRM.
  * - Gmail: renovación de token + perfil de cada cuenta activa.
  * - SMTP: conexión/autenticación de cada cuenta activa.
@@ -17,14 +18,15 @@ import { obtenerEstadoInicio, type EstadoInicioAdmin } from './inicio-estado.ts'
  * Los resultados quedan persistidos por las mismas funciones de verificación
  * que usa la app (ultimo_error, verificado_en, credencial_estado), así el
  * resto de las pantallas queda consistente. Cada verificación externa tiene
- * un timeout corto y corre en paralelo.
+ * un timeout corto y corre en paralelo. La respuesta se arma según el rol del
+ * solicitante: detalle completo para ADMIN y aviso escueto para el resto.
  */
 
 const TIEMPO_MAXIMO_MS = 6000;
 
 export type ResultadoChequeo = 'ok' | 'error' | 'omitido';
 
-let enCurso: Promise<EstadoInicioAdmin> | null = null;
+let enCurso: Promise<void> | null = null;
 
 function mensajeDeError(error: unknown): string {
 	if (error instanceof Error) return error.message;
@@ -130,7 +132,7 @@ async function enSeguro(
 	}
 }
 
-async function ejecutarVerificacion(): Promise<EstadoInicioAdmin> {
+async function ejecutarVerificacion(): Promise<void> {
 	const inicio = Date.now();
 	const [drive, gmail, correo] = await Promise.all([
 		enSeguro('Google Drive', verificarDrive),
@@ -138,27 +140,22 @@ async function ejecutarVerificacion(): Promise<EstadoInicioAdmin> {
 		enSeguro('correo SMTP', verificarCorreo)
 	]);
 
-	const estado = await obtenerEstadoInicio(true);
-	if (!estado.esAdmin) {
-		throw new Error('El estado de verificación requiere un administrador');
-	}
-
 	console.log(
 		`[inicio] verificación de integraciones en ${Date.now() - inicio} ms ` +
 			`(drive=${drive}, gmail=${gmail}, correo=${correo})`
 	);
-	return estado;
 }
 
 /**
- * Ejecuta la verificación (o devuelve la que ya está en curso) y devuelve el
- * estado completo de Inicio para un ADMIN.
+ * Ejecuta la verificación (o espera la que ya está en curso) y devuelve el
+ * estado de Inicio correspondiente al rol del solicitante.
  */
-export async function verificarIntegracionesYEstado(): Promise<EstadoInicioAdmin> {
+export async function verificarIntegracionesYEstado(esAdmin: boolean): Promise<EstadoInicio> {
 	if (!enCurso) {
 		enCurso = ejecutarVerificacion().finally(() => {
 			enCurso = null;
 		});
 	}
-	return enCurso;
+	await enCurso;
+	return obtenerEstadoInicio(esAdmin);
 }
