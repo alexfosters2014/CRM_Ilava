@@ -86,6 +86,14 @@ export async function obtenerEstadoInicio(): Promise<EstadoInicio> {
 }
 
 /**
+ * Verificación real y liviana (solo ADMIN): prueba Drive, Gmail y SMTP y
+ * devuelve el estado actualizado de Inicio.
+ */
+export async function verificarEstadoInicio(): Promise<EstadoInicio> {
+	return await pedir<EstadoInicio>('/api/inicio/verificar', { method: 'POST' });
+}
+
+/**
  * Consulta `/api/salud`. Un 503 con cuerpo JSON (API viva, base caída) es un
  * resultado válido con `ok: false`, no una excepción: el widget debe mostrar
  * el estado real.

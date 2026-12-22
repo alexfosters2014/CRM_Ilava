@@ -169,7 +169,7 @@ export {
 	obtenerConfiguracionGoogle
 } from './google.ts';
 
-export { obtenerEstadoInicio, obtenerSaludSistema } from './inicio.ts';
+export { obtenerEstadoInicio, obtenerSaludSistema, verificarEstadoInicio } from './inicio.ts';
 export type {
 	AccionInicio,
 	AvisoEstadoInicio,
