@@ -16,7 +16,8 @@ export {
 	listarFacturasEmision,
 	loteActivoCaptura,
 	obtenerLoteCaptura,
-	reintentarCaptura
+	reintentarCaptura,
+	reprocesarCaptura
 } from './captura.ts';
 export type {
 	BandejaCaptura,
