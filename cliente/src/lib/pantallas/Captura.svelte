@@ -12,6 +12,7 @@
 		listarFacturasEmision,
 		obtenerLoteCaptura,
 		reintentarCaptura,
+		reprocesarCaptura,
 		resolverFilaManual,
 		unirLotesCaptura,
 		type ContextoLote,
@@ -57,6 +58,8 @@
 	// Modal de fechas: el proceso arranca SOLO cuando el usuario confirma el
 	// rango del diario. Mientras está abierto, `modalFechas` identifica la fila.
 	let modalFechas = $state<LoteCola | null>(null);
+	// Reproceso: el modal permite cambiar el rango de un lote ya fallido.
+	let modoReproceso = $state(false);
 	let borradorFechas = $state({ desde: '', hasta: '' });
 
 	// Matcheo manual de una revisión: serie/número + PDF desde la computadora.
@@ -514,9 +517,10 @@
 		return anio && mes && dia ? `${dia}/${mes}/${anio}` : valor;
 	}
 
-	function abrirModalFechas(fila: LoteCola) {
+	function abrirModalFechas(fila: LoteCola, opciones: { reprocesar?: boolean } = {}) {
 		const detalle = detalles[fila.emisionId];
 		const conFecha = (facturasPorEmision[fila.emisionId] ?? []).find((factura) => factura.fecha);
+		modoReproceso = opciones.reprocesar === true;
 		borradorFechas = {
 			desde: detalle?.lote.fechaDesde ?? fila.fechaDesde ?? conFecha?.fecha ?? '',
 			hasta: detalle?.lote.fechaHasta ?? fila.fechaHasta ?? conFecha?.fecha ?? ''
@@ -528,27 +532,38 @@
 	function cerrarModalFechas() {
 		if (iniciando !== null) return;
 		modalFechas = null;
+		modoReproceso = false;
 	}
 
-	function confirmarInicio() {
-		if (!modalFechas || iniciando !== null) return;
-		const emisionId = modalFechas.emisionId;
+	function validarFechasModal(emisionId: number): { desde: string; hasta: string } | null {
 		const { desde, hasta } = borradorFechas;
 		if (!desde || !hasta) {
 			errores = {
 				...errores,
 				[emisionId]: 'Elegí la fecha desde y la fecha hasta del diario. Las dos son obligatorias.'
 			};
-			return;
+			return null;
 		}
 		if (desde > hasta) {
 			errores = {
 				...errores,
 				[emisionId]: 'La fecha desde no puede ser posterior a la fecha hasta.'
 			};
+			return null;
+		}
+		return { desde, hasta };
+	}
+
+	function confirmarInicio() {
+		if (!modalFechas || iniciando !== null) return;
+		const emisionId = modalFechas.emisionId;
+		const rango = validarFechasModal(emisionId);
+		if (!rango) return;
+		if (modoReproceso) {
+			void reprocesar(modalFechas, rango);
 			return;
 		}
-		void iniciar(modalFechas, { desde, hasta });
+		void iniciar(modalFechas, rango);
 	}
 
 	function abrirRevision(loteId: number, factura: FacturaLoteVista) {
@@ -747,6 +762,37 @@
 		timer = null;
 	}
 
+	async function reprocesar(fila: LoteCola, rango: { desde: string; hasta: string }) {
+		if (iniciando !== null) return;
+		if (faltanRequisitos) {
+			errores = {
+				...errores,
+				[fila.emisionId]: 'Faltan requisitos: configurá Zureo y conectá un Drive activo antes de procesar.'
+			};
+			return;
+		}
+		iniciando = fila.emisionId;
+		errores = { ...errores, [fila.emisionId]: null };
+		error = null;
+		aviso = null;
+		try {
+			const creado = await reprocesarCaptura(fila.emisionId, {
+				fechaDesde: rango.desde,
+				fechaHasta: rango.hasta
+			});
+			modalFechas = null;
+			modoReproceso = false;
+			aviso = `Emisión E-${fila.emisionId} reprocesada con el diario ${fmtFecha(rango.desde)} → ${fmtFecha(rango.hasta)}.`;
+			await refrescarDetalle(creado.id);
+			await cargar({ silencioso: true });
+			await cargarBandeja();
+		} catch (e) {
+			errores = { ...errores, [fila.emisionId]: (e as Error).message };
+		} finally {
+			iniciando = null;
+		}
+	}
+
 	async function iniciar(fila: LoteCola, rango: { desde: string; hasta: string }) {
 		if (iniciando !== null) return;
 		if (faltanRequisitos) {
@@ -809,9 +855,10 @@
 
 	$effect(() => {
 		// Si otro usuario arranca el lote mientras el modal está abierto,
-		// se cierra solo: el proceso ya no espera fechas.
+		// se cierra solo: el proceso ya no espera fechas. En reproceso el lote
+		// ya está en ERROR y el modal debe quedar abierto para elegir el rango.
 		const actual = modalFechas;
-		if (!actual) return;
+		if (!actual || modoReproceso) return;
 		const estado = detalles[actual.emisionId]?.lote.estado;
 		if (estado && estado !== 'ESPERA') modalFechas = null;
 	});
@@ -1329,9 +1376,21 @@
 									Continuar al envío
 								</button>
 							{:else if !soloLectura && faltantes > 0}
-								<span class="chip-pendientes" title="Resolvé los comprobantes pendientes para habilitar el envío">
-									Faltan {faltantes} comprobante{faltantes === 1 ? '' : 's'}
-								</span>
+								<button
+									type="button"
+									class="btn-primario btn-iniciar"
+									aria-haspopup="dialog"
+									onclick={() => abrirModalFechas(fila, { reprocesar: true })}
+									disabled={iniciando === fila.emisionId || corriendo || faltanRequisitos}
+									title={faltanRequisitos
+										? 'Configurá Zureo y conectá Drive para procesar'
+										: 'Reprocesar la emisión con un rango de fechas'}
+								>
+									<span class="icono-boton">
+										{@html iniciando === fila.emisionId ? iconos.reloj : iconos.rayo}
+									</span>
+									{iniciando === fila.emisionId ? 'Procesando…' : 'Procesar'}
+								</button>
 							{/if}
 						</div>
 					</div>
@@ -1412,7 +1471,7 @@
 	{#if modalFechas}
 		{@const emisionId = modalFechas.emisionId}
 		{@const fechasFijadas =
-			modalFechas.id !== null && Boolean(borradorFechas.desde && borradorFechas.hasta)}
+			!modoReproceso && modalFechas.id !== null && Boolean(borradorFechas.desde && borradorFechas.hasta)}
 		<div
 			class="fondo-modal"
 			role="presentation"
@@ -1479,6 +1538,11 @@
 						<p class="modal-nota">
 							Este lote ya fue creado; las fechas quedaron fijadas en ese momento.
 						</p>
+					{:else if modoReproceso}
+						<p class="modal-nota">
+							Se reinicia la captura con el nuevo rango y se reemplazan los resultados del
+							diario anterior.
+						</p>
 					{/if}
 
 					{#if errores[emisionId]}
@@ -1507,7 +1571,13 @@
 						<span class="icono-boton">
 							{@html iniciando === emisionId ? iconos.reloj : iconos.rayo}
 						</span>
-						{iniciando === emisionId ? 'Iniciando…' : 'Comenzar'}
+						{iniciando === emisionId
+							? modoReproceso
+								? 'Procesando…'
+								: 'Iniciando…'
+							: modoReproceso
+								? 'Procesar'
+								: 'Comenzar'}
 					</button>
 				</footer>
 			</div>
@@ -3095,16 +3165,6 @@
 	}
 	.aviso-acciones a {
 		text-decoration: none;
-	}
-	.chip-pendientes {
-		padding: 0.3rem 0.6rem;
-		border: 1px solid var(--alerta-borde);
-		border-radius: 999px;
-		background: var(--alerta-tenue);
-		color: var(--alerta-texto);
-		font-size: 0.64rem;
-		font-weight: 800;
-		white-space: nowrap;
 	}
 	.archivos-solo {
 		display: inline-flex;

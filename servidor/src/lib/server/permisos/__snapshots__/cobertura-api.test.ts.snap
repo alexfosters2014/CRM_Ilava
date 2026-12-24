@@ -23,6 +23,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/captura/emisiones/[id]/reintentar": [
     "captura",
   ],
+  "/api/captura/emisiones/[id]/reprocesar": [
+    "captura",
+  ],
   "/api/captura/lotes": [
     "captura",
   ],

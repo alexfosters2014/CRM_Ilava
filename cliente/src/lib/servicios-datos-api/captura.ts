@@ -314,3 +314,17 @@ export async function reintentarCaptura(emisionId: number): Promise<void> {
 	});
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo reintentar la captura'));
 }
+
+/** Reprocesa una emisión con error usando un rango de fechas nuevo. */
+export async function reprocesarCaptura(
+	emisionId: number,
+	datos: { fechaDesde: string; fechaHasta: string }
+): Promise<{ id: number }> {
+	const res = await fetch(`/api/captura/emisiones/${emisionId}/reprocesar`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(datos)
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo reprocesar la captura'));
+	return res.json();
+}

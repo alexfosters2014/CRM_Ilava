@@ -15,6 +15,19 @@ export const crearLoteCapturaSchema = z
 export type CrearLoteCaptura = z.infer<typeof crearLoteCapturaSchema>;
 
 /**
+ * Reproceso de una emisión con error de captura: se vuelve a consultar el
+ * diario de Zureo con el rango de fechas elegido por el usuario.
+ */
+export const reprocesarCapturaSchema = z
+	.object({
+		fechaDesde: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha desde con formato YYYY-MM-DD'),
+		fechaHasta: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha hasta con formato YYYY-MM-DD')
+	})
+	.refine((datos) => datos.fechaDesde <= datos.fechaHasta, 'Desde no puede ser posterior a Hasta');
+
+export type ReprocesarCaptura = z.infer<typeof reprocesarCapturaSchema>;
+
+/**
  * Unión de lotes de captura: dos o más emisiones que todavía no empezaron el
  * proceso de numeración/PDF se consolidan en una sola emisión y un solo lote.
  */
