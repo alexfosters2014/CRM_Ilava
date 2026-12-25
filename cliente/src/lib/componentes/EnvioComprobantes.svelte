@@ -740,21 +740,6 @@
 									{:else}
 										<span class="texto">Sin mail — editar</span>
 									{/if}
-									<span
-										class="mini {grupo.destinatariosOverride
-											? 'editado'
-											: grupo.destinatarios.length
-												? 'heredado'
-												: 'sin'}"
-									>
-										{grupo.destinatariosOverride
-											? 'Editado'
-											: grupo.destinatarios.length
-												? grupo.etiqueta
-													? 'Plantilla'
-													: 'Servicio'
-												: 'Sin mail'}
-									</span>
 								</div>
 							</td>
 							<td>
@@ -1443,7 +1428,7 @@
 		line-height: 1.3;
 	}
 	.acciones-fila {
-		text-align: right;
+		text-align: center;
 		white-space: nowrap;
 	}
 	.link {
@@ -1954,6 +1939,7 @@
 	.acciones-fila {
 		display: flex;
 		align-items: center;
+		justify-content: center;
 		gap: 0.3rem;
 		flex-wrap: wrap;
 	}
