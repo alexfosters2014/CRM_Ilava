@@ -6,7 +6,6 @@
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import {
 		actualizarEnvio,
-		contarDocumentos,
 		enviarLoteEnvio,
 		guardarMensajeLote,
 		guardarRemitenteLote,
@@ -15,7 +14,6 @@
 		prepararEnvio,
 		reintentarEnvio,
 		reintentarFallidosLote,
-		type ConteoDocumentos,
 		type DetalleEnvio,
 		type EnvioVista,
 		type EstadoEnvioFactura,
@@ -61,8 +59,6 @@
 		facturas: { facturaId: number; referencia: string | null }[];
 		periodo: string | null;
 	} | null>(null);
-	let conteosDocumentos = $state<Record<number, ConteoDocumentos>>({});
-	let firmaConteos = '';
 
 	let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -239,13 +235,9 @@
 		return [...vistas.values()];
 	}
 
-	function conteoArchivosGrupo(grupo: EnvioVista): number {
-		const facturas = facturasDeGrupo(grupo);
-		if (facturas.length === 0) return grupo.adjuntos.length;
-		return facturas.reduce(
-			(total, factura) => total + (conteosDocumentos[factura.facturaId]?.total ?? 0),
-			0
-		);
+	/** Cantidad de archivos que viajan en el mail de este grupo. */
+	function archivosAEnviar(grupo: EnvioVista): number {
+		return grupo.adjuntos.length;
 	}
 
 	function abrirArchivos(grupo: EnvioVista) {
@@ -259,39 +251,7 @@
 	}
 
 	function refrescarArchivosEnvio() {
-		firmaConteos = '';
 		void cargar(true);
-	}
-
-	async function actualizarConteosDocumentos(lista: EnvioVista[]) {
-		const ids = [
-			...new Set(
-				lista.flatMap((grupo) =>
-					grupo.comprobantes
-						.map((comprobante) => comprobante.facturaId)
-						.filter((id): id is number => id !== null)
-				)
-			)
-		];
-		if (ids.length === 0) {
-			conteosDocumentos = {};
-			firmaConteos = '';
-			return;
-		}
-		const firma = `${ids.join(',')}|${lista
-			.map((grupo) => `${grupo.id}:${grupo.adjuntos.map((adjunto) => adjunto.id).join('.')}`)
-			.join(';')}`;
-		if (firma === firmaConteos) return;
-		firmaConteos = firma;
-		try {
-			conteosDocumentos = await contarDocumentos({
-				modulo: 'FACTURACION',
-				entidadTipo: 'FACTURA',
-				ids
-			});
-		} catch {
-			// El contador no debe romper la pantalla de envío.
-		}
 	}
 
 	function identidadSeleccionada(): IdentidadEnvio | undefined {
@@ -306,7 +266,6 @@
 				obtenerIdentidadesEnvio().catch(() => null)
 			]);
 			detalle = nuevoDetalle;
-			await actualizarConteosDocumentos(nuevoDetalle.grupos);
 			if (lista) identidades = lista.identidades;
 
 			if (detalle.lote?.cuentaId) {
@@ -726,7 +685,7 @@
 						<th class="centro" title="Incluir en este envío">✓</th>
 						<th>Cliente</th>
 						<th>Destinatario</th>
-						<th>Comprobante / PDF</th>
+						<th>Archivos adjuntos</th>
 						<th>Estado del envío</th>
 						<th class="centro">Archivos</th>
 						<th>Acción</th>
@@ -771,45 +730,46 @@
 								</div>
 							</td>
 							<td>
-								<div class="texto" title={grupo.destinatarios.join('; ')}>
-									{grupo.destinatarios.length
-										? grupo.destinatarios.join('; ')
-										: 'Sin mail — editar'}
+								<div class="destinatarios-celda">
+									{#if grupo.destinatarios.length > 0}
+										<ul class="lista-destinatarios">
+											{#each grupo.destinatarios as destinatario (destinatario)}
+												<li>{destinatario}</li>
+											{/each}
+										</ul>
+									{:else}
+										<span class="texto">Sin mail — editar</span>
+									{/if}
+									<span
+										class="mini {grupo.destinatariosOverride
+											? 'editado'
+											: grupo.destinatarios.length
+												? 'heredado'
+												: 'sin'}"
+									>
+										{grupo.destinatariosOverride
+											? 'Editado'
+											: grupo.destinatarios.length
+												? grupo.etiqueta
+													? 'Plantilla'
+													: 'Servicio'
+												: 'Sin mail'}
+									</span>
 								</div>
-								<span
-									class="mini {grupo.destinatariosOverride
-										? 'editado'
-										: grupo.destinatarios.length
-											? 'heredado'
-											: 'sin'}"
-								>
-									{grupo.destinatariosOverride
-										? 'Editado'
-										: grupo.destinatarios.length
-											? grupo.etiqueta
-												? 'Plantilla'
-												: 'Servicio'
-											: 'Sin mail'}
-								</span>
 							</td>
 							<td>
-								<div class="comprobantes">
-									{#each grupo.comprobantes.slice(0, 2) as comprobante (comprobante.id)}
-										<span class="comp">{comprobante.serie}-{comprobante.numero}</span>
-									{/each}
-									{#if grupo.comprobantes.length > 2}
-										<span class="comp mas">+{grupo.comprobantes.length - 2}</span>
-									{/if}
-								</div>
 								{#if grupo.adjuntos.length > 0}
-									<span
-										class="pdf-chip"
-										title={grupo.adjuntos.map((adjunto) => adjunto.nombre).join('\n')}
-									>
-										{@html iconos.clip}
-										{grupo.adjuntos[0].nombre} ·
-										{Math.max(1, Math.round(grupo.adjuntos[0].bytes / 1024))} KB
-									</span>
+									<div class="lista-adjuntos">
+										{#each grupo.adjuntos as adjunto (adjunto.id)}
+											<span class="pdf-chip" title={adjunto.nombre}>
+												{@html iconos.clip}
+												<span class="pdf-chip-texto">
+													{adjunto.nombre} ·
+													{Math.max(1, Math.round(adjunto.bytes / 1024))} KB
+												</span>
+											</span>
+										{/each}
+									</div>
 								{:else}
 									<span class="pdf-chip sin-pdf">Sin PDF generado</span>
 								{/if}
@@ -825,12 +785,12 @@
 									type="button"
 									class="btn-archivos"
 									disabled={facturasDeGrupo(grupo).length === 0}
-									title={`Archivos de ${grupo.servicio}: ${conteoArchivosGrupo(grupo)} cargado(s). Abrir para adjuntar más, ver o marcar archivos para el correo.`}
+									title={`Archivos a enviar de ${grupo.servicio}: ${archivosAEnviar(grupo)}. Abrir para adjuntar más, ver o marcar archivos para el correo.`}
 									aria-label={`Archivos de ${grupo.servicio}`}
 									onclick={() => abrirArchivos(grupo)}
 								>
 									{@html iconos.clip}
-									<b>{conteoArchivosGrupo(grupo)}</b>
+									<b>{archivosAEnviar(grupo)}</b>
 								</button>
 							</td>
 							<td class="acciones-fila">
@@ -1314,19 +1274,19 @@
 		width: 13rem;
 	}
 	th:nth-child(3) {
-		width: 11rem;
+		width: 16rem;
 	}
 	th:nth-child(4) {
-		width: 17rem;
+		width: auto;
 	}
 	th:nth-child(5) {
-		width: 12rem;
+		width: 9rem;
 	}
 	th:nth-child(6) {
-		width: 5.5rem;
+		width: 5rem;
 	}
 	th:nth-child(7) {
-		width: 7.5rem;
+		width: 6.8rem;
 	}
 	td {
 		padding: 0.4rem 0.5rem;
@@ -1394,6 +1354,31 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.destinatarios-celda {
+		display: grid;
+		gap: 0.28rem;
+		justify-items: start;
+		min-width: 0;
+	}
+	.lista-destinatarios {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.12rem;
+		color: var(--texto-suave);
+		font-size: 0.74rem;
+		line-height: 1.3;
+	}
+	.lista-destinatarios li {
+		overflow-wrap: anywhere;
+	}
+	.lista-adjuntos {
+		display: grid;
+		gap: 0.25rem;
+		justify-items: start;
+		min-width: 0;
 	}
 	.mini {
 		display: inline-block;
@@ -1871,20 +1856,27 @@
 	}
 	.pdf-chip {
 		display: inline-flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 0.25rem;
-		margin-top: 0.2rem;
-		max-width: 15rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		padding: 0.12rem 0.4rem;
+		max-width: 100%;
+		padding: 0.16rem 0.42rem;
 		border: 1px solid var(--borde);
 		border-radius: 0.35rem;
 		background: var(--superficie-alta);
 		color: var(--texto-suave);
 		font-size: 0.58rem;
 		font-weight: 700;
+		line-height: 1.35;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.pdf-chip :global(svg) {
+		flex: 0 0 auto;
+		margin-top: 0.05rem;
+	}
+	.pdf-chip-texto {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.pdf-chip.sin-pdf {
 		opacity: 0.7;
