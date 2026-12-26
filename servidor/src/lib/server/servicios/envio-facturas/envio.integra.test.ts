@@ -454,6 +454,8 @@ describe('envío de comprobantes de punta a punta', () => {
 		expect(llamada.adjuntos ?? []).toHaveLength(4);
 		expect(llamada.asunto).toContain('2026-11');
 		expect(llamada.texto).toContain('POLKOF SA');
+		expect(llamada.html).toContain('POLKOF SA');
+		expect(llamada.html).toContain('<div style=');
 		expect(llamada.para).toEqual(['admin@polakof.com.uy', 'facturas@polakof.com.uy']);
 		// El From es el alias; las respuestas vuelven a la casilla que envía.
 		expect(llamada.aliasId).toBe(aliasId);

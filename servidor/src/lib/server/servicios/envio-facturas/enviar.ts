@@ -3,6 +3,7 @@ import * as enviosRepo from '../../repositorios/envios-facturacion.ts';
 import { clasificarErrorCorreo } from '../correo-errores.ts';
 import { clienteDriveActivo } from '../drive.ts';
 import { sustituirVariables } from '../variables.ts';
+import { mensajeAHtml } from './mensaje-html.ts';
 
 /**
  * Capa: Servicios — envío de un grupo (un mail).
@@ -113,6 +114,7 @@ export async function enviarGrupo(envioId: number): Promise<ResultadoEnvio> {
 			para: datos.envio.destinatarios,
 			asunto,
 			texto: mensaje,
+			html: mensajeAHtml(mensaje),
 			// El From puede ser un alias compartido; las respuestas vuelven a la
 			// casilla que realmente autenticó el envío.
 			replyTo: datos.lote.cuentaEmail,
