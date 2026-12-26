@@ -786,26 +786,28 @@
 								</button>
 							</td>
 							<td class="acciones-fila">
-								{#if !soloLectura &&
-									(grupo.estado === 'ENVIADO' ||
-										grupo.estado === 'FALLIDO' ||
-										grupo.estado === 'INCIERTO')}
+								<div class="acciones-contenido">
+									{#if !soloLectura &&
+										(grupo.estado === 'ENVIADO' ||
+											grupo.estado === 'FALLIDO' ||
+											grupo.estado === 'INCIERTO')}
+										<button
+											type="button"
+											class="btn-accion"
+											onclick={() => reintentar(grupo)}
+											disabled={trabajando}
+										>
+											Reenviar
+										</button>
+									{/if}
 									<button
 										type="button"
-										class="btn-accion"
-										onclick={() => reintentar(grupo)}
-										disabled={trabajando}
+										class="btn-accion ver"
+										onclick={() => abrir(grupo)}
 									>
-										Reenviar
+										{abierto === grupo.id ? 'Ocultar' : 'Vista previa'}
 									</button>
-								{/if}
-								<button
-									type="button"
-									class="btn-accion ver"
-									onclick={() => abrir(grupo)}
-								>
-									{abierto === grupo.id ? 'Ocultar' : 'Vista previa'}
-								</button>
+								</div>
 							</td>
 						</tr>
 
@@ -1943,7 +1945,7 @@
 	.btn-accion:hover {
 		border-color: var(--primario);
 	}
-	.acciones-fila {
+	.acciones-contenido {
 		display: flex;
 		align-items: center;
 		justify-content: center;
