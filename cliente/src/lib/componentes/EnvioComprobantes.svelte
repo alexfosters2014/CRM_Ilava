@@ -220,6 +220,13 @@
 		return `${identidad.cuentaId}:${identidad.aliasId ?? ''}`;
 	}
 
+	/** El alias va primero; la casilla original se muestra entre paréntesis. */
+	function etiquetaRemitente(identidad: IdentidadEnvio): string {
+		return identidad.aliasId !== null
+			? `${identidad.email} (${identidad.cuentaEmail})`
+			: identidad.email;
+	}
+
 	function facturasDeGrupo(grupo: EnvioVista) {
 		const vistas = new Map<number, { facturaId: number; referencia: string | null }>();
 		for (const comprobante of grupo.comprobantes) {
@@ -661,7 +668,7 @@
 				>
 					{#each identidades as identidad (claveIdentidad(identidad))}
 						<option value={claveIdentidad(identidad)}>
-							{identidad.nombre} — {identidad.email} · casilla {identidad.cuentaEmail}
+							{etiquetaRemitente(identidad)}
 						</option>
 					{/each}
 				</select>
