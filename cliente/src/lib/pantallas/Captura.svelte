@@ -106,6 +106,7 @@
 		| 'LISTO_PARA_ENVIAR'
 		| 'CERRADO';
 	let filtroBandeja = $state<FiltroBandeja>('TODOS');
+	let verTodos = $state(false);
 
 	const FILTROS_BANDEJA: { clave: FiltroBandeja; texto: string }[] = [
 		{ clave: 'TODOS', texto: 'Todos' },
@@ -115,6 +116,9 @@
 		{ clave: 'LISTO_PARA_ENVIAR', texto: 'Listo para enviar' },
 		{ clave: 'CERRADO', texto: 'Cerrado' }
 	];
+	let filtrosBandejaVisibles = $derived(
+		FILTROS_BANDEJA.filter((filtro) => filtro.clave !== 'CERRADO' || verTodos)
+	);
 
 	function grupoBandeja(estado: EstadoBandeja): Exclude<FiltroBandeja, 'TODOS'> {
 		if (estado === 'EN_PROCESO' || estado === 'ENVIO_EN_CURSO') return 'EN_PROCESO';
@@ -151,7 +155,14 @@
 			: (cola.find((fila) => fila.emisionId === emisionSeleccionada) ?? null)
 	);
 
-	function etiquetaBandeja(estado: EstadoBandeja): string {
+	function etiquetaBandeja(lote: LoteBandeja): string {
+		if (
+			lote.estado === 'CERRADO' &&
+			(lote.envio?.enviados ?? 0) === 0 &&
+			(lote.envio?.omitidos ?? 0) > 0
+		) {
+			return 'Cerrado sin envíos';
+		}
 		return {
 			PENDIENTE: 'Pendiente de procesar',
 			EN_PROCESO: 'Procesando captura',
@@ -160,7 +171,7 @@
 			LISTO_PARA_ENVIAR: 'Listo para enviar',
 			ENVIO_EN_CURSO: 'Enviando mails',
 			CERRADO: 'Cerrado · mails enviados'
-		}[estado];
+		}[lote.estado];
 	}
 
 	function claseBandeja(estado: EstadoBandeja): string {
@@ -186,9 +197,16 @@
 		return 'Continuar procesando';
 	}
 
+	function cambiarVerTodos(evento: Event) {
+		const activo = (evento.currentTarget as HTMLInputElement).checked;
+		verTodos = activo;
+		if (!activo && filtroBandeja === 'CERRADO') filtroBandeja = 'TODOS';
+		void cargarBandeja();
+	}
+
 	async function cargarBandeja() {
 		try {
-			const datos = await listarBandejaCaptura();
+			const datos = await listarBandejaCaptura(verTodos);
 			bandeja = datos.lotes;
 			const unibles = new Set(datos.lotes.filter((lote) => lote.unible).map((lote) => lote.emisionId));
 			const seleccionVigente = lotesSeleccionados.filter((id) => unibles.has(id));
@@ -917,17 +935,31 @@
 				</div>
 			{/if}
 			{#if vista === 'lista'}
-				<div class="filtros-bandeja" role="group" aria-label="Filtrar lotes">
-					{#each FILTROS_BANDEJA as filtro (filtro.clave)}
-						<button
-							type="button"
-							class="filtro"
-							class:activo={filtroBandeja === filtro.clave}
-							onclick={() => (filtroBandeja = filtro.clave)}
-						>
-							{filtro.texto} <b>{conteosBandeja[filtro.clave]}</b>
-						</button>
-					{/each}
+				<div class="bandeja-herramientas">
+					<div class="filtros-bandeja" role="group" aria-label="Filtrar lotes">
+						{#each filtrosBandejaVisibles as filtro (filtro.clave)}
+							<button
+								type="button"
+								class="filtro"
+								class:activo={filtroBandeja === filtro.clave}
+								onclick={() => (filtroBandeja = filtro.clave)}
+							>
+								{filtro.texto} <b>{conteosBandeja[filtro.clave]}</b>
+							</button>
+						{/each}
+					</div>
+					<label
+						class="switch-ver-todos"
+						title="Mostrar también los lotes cerrados de los últimos 3 meses"
+					>
+						<input
+							type="checkbox"
+							checked={verTodos}
+							onchange={cambiarVerTodos}
+						/>
+						<span class="switch-pista" aria-hidden="true"></span>
+						<span>Ver todos</span>
+					</label>
 				</div>
 			{/if}
 		</div>
@@ -1071,7 +1103,7 @@
 								</p>
 							</div>
 							<span class="insignia {claseBandeja(lote.estado)}">
-								{etiquetaBandeja(lote.estado)}
+								{etiquetaBandeja(lote)}
 							</span>
 							<button
 								type="button"
@@ -2946,11 +2978,70 @@
 		line-height: 1.55;
 	}
 	/* Bandeja de lotes */
+	.bandeja-herramientas {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.55rem;
+		flex-wrap: wrap;
+	}
 	.filtros-bandeja {
 		display: flex;
 		gap: 0.3rem;
 		flex-wrap: wrap;
 		align-items: center;
+	}
+	.switch-ver-todos {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		color: var(--texto-suave);
+		font-size: 0.64rem;
+		font-weight: 700;
+		cursor: pointer;
+		user-select: none;
+		white-space: nowrap;
+	}
+	.switch-ver-todos input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+		margin: 0;
+	}
+	.switch-pista {
+		position: relative;
+		width: 1.85rem;
+		height: 1rem;
+		border: 1px solid var(--borde);
+		border-radius: 999px;
+		background: var(--superficie-alta);
+		transition: background-color 0.15s ease, border-color 0.15s ease;
+		flex: 0 0 auto;
+	}
+	.switch-pista::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		left: 0.12rem;
+		width: 0.72rem;
+		height: 0.72rem;
+		border-radius: 50%;
+		background: var(--texto-suave);
+		transform: translateY(-50%);
+		transition: left 0.15s ease, background-color 0.15s ease;
+	}
+	.switch-ver-todos input:checked + .switch-pista {
+		border-color: var(--primario-borde);
+		background: var(--primario-tenue);
+	}
+	.switch-ver-todos input:checked + .switch-pista::after {
+		left: 0.95rem;
+		background: var(--primario-fuerte);
+	}
+	.switch-ver-todos input:focus-visible + .switch-pista {
+		outline: 2px solid var(--foco);
+		outline-offset: 2px;
 	}
 	.bandeja {
 		display: grid;

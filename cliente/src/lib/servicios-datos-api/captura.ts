@@ -287,6 +287,7 @@ export interface LoteBandeja {
 		sinMail: number;
 		incompletos: number;
 		omitidos: number;
+		finalizadoEn?: string | null;
 	} | null;
 	errores: number;
 	/** true si todavía no arrancó la captura y se puede unir con otros lotes. */
@@ -299,8 +300,13 @@ export interface BandejaCaptura {
 	conteos: Record<EstadoBandeja | 'TODOS', number>;
 }
 
-export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
-	const res = await fetch('/api/captura/bandeja', { cache: 'no-store' });
+export async function listarBandejaCaptura(
+	incluirCerrados = false
+): Promise<BandejaCaptura> {
+	const url = incluirCerrados
+		? '/api/captura/bandeja?incluirCerrados=1'
+		: '/api/captura/bandeja';
+	const res = await fetch(url, { cache: 'no-store' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo cargar la bandeja'));
 	return res.json();
 }

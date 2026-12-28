@@ -74,6 +74,23 @@ export function estaCerrado(estado: EstadoBandeja): boolean {
 	return estado === 'CERRADO';
 }
 
+/** Ventana de meses para mostrar lotes cerrados cuando se pide "Ver todos". */
+export const MESES_CERRADOS_BANDEJA = 3;
+
+/** ¿La fecha de cierre cae dentro de la ventana visible de la bandeja? */
+export function cerradoDentroDeVentana(
+	cerradoEn: Date | string | null | undefined,
+	ahora: Date = new Date(),
+	meses: number = MESES_CERRADOS_BANDEJA
+): boolean {
+	if (!cerradoEn) return false;
+	const fecha = cerradoEn instanceof Date ? cerradoEn : new Date(cerradoEn);
+	if (Number.isNaN(fecha.getTime())) return false;
+	const limite = new Date(ahora);
+	limite.setMonth(limite.getMonth() - meses);
+	return fecha >= limite;
+}
+
 /** Errores o pendientes que el usuario tiene que resolver. */
 export function erroresBandeja(datos: DatosEstadoBandeja): number {
 	const envio = datos.envio;

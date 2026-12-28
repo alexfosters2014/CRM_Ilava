@@ -9,6 +9,8 @@ import type { RequestHandler } from './$types';
  * resolver y los conteos por filtro. El estado se deriva en el servidor con la
  * regla estricta de cierre.
  */
-export const GET: RequestHandler = async () => {
-	return json(await capturaRepositorio.listarBandejaCaptura());
+export const GET: RequestHandler = async ({ url }) => {
+	const valor = url.searchParams.get('incluirCerrados');
+	const incluirCerrados = valor === '1' || valor === 'true';
+	return json(await capturaRepositorio.listarBandejaCaptura({ incluirCerrados }));
 };
