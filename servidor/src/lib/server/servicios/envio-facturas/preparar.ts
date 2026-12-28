@@ -7,11 +7,11 @@ import {
 import * as enviosRepo from '../../repositorios/envios-facturacion.ts';
 import {
 	agruparEnvios,
-	hashDestino,
 	normalizarDestinos,
 	type FacturaEnvio,
 	type GrupoEnvio
 } from './agrupar.ts';
+import { aplicarAjustesExistentes, mismosGruposEfectivos } from './ajustes.ts';
 import { contarFaltantesPdf } from '../captura/bandeja.ts';
 
 /**
@@ -38,53 +38,78 @@ export interface ResultadoPreparacion {
 }
 
 /**
- * Conserva los ajustes manuales de un borrador al regenerar los grupos:
- * destinatarios editados, asunto/mensaje por fila y exclusiones manuales.
+ * Arma los grupos desde las facturas del lote y los mails vigentes de
+ * Servicios. No persiste nada: lo usan la preparación y la comparación de
+ * cambios de destinos.
  */
-function aplicarAjustesExistentes(
-	grupos: GrupoEnvio[],
-	anteriores: Awaited<ReturnType<typeof enviosRepo.gruposDelLote>>
-): void {
-	const usados = new Set<number>();
-	for (const grupo of grupos) {
-		const hashNuevo = hashDestino(grupo.destinatarios);
-		let anterior = anteriores.find(
-			(item) =>
-				!usados.has(item.id) &&
-				item.servicioId === grupo.servicioId &&
-				hashDestino(item.destinatarios) === hashNuevo &&
-				(item.etiqueta ?? null) === (grupo.etiqueta ?? null)
-		);
-		if (!anterior) {
-			anterior = anteriores.find(
-				(item) =>
-					!usados.has(item.id) &&
-					item.servicioId === grupo.servicioId &&
-					(item.destinatariosOverride ||
-						item.excluidaManual ||
-						item.asunto !== null ||
-						item.mensaje !== null) &&
-					((item.etiqueta ?? null) === (grupo.etiqueta ?? null) || grupo.etiqueta === null)
-			);
-		}
-		if (!anterior) continue;
-		usados.add(anterior.id);
+async function construirGruposEnvio(
+	loteCapturaId: number,
+	incluirDocumentos = true
+): Promise<{ grupos: GrupoEnvio[]; omitidosPorDuplicado: number; sinServicio: number }> {
+	const filas = await enviosRepo.filasParaEnvio(loteCapturaId);
+	const servicioIds = [
+		...new Set(filas.map((fila) => fila.servicioId).filter((id): id is number => id !== null))
+	];
+	const [servicios, documentosPorFactura, yaEnviados] = await Promise.all([
+		enviosRepo.serviciosParaEnvio(servicioIds),
+		incluirDocumentos
+			? enviosRepo.documentosParaEnvio(loteCapturaId)
+			: Promise.resolve(new Map<number, enviosRepo.DocumentoParaEnvio[]>()),
+		enviosRepo.comprobantesYaEnviados()
+	]);
 
-		if (anterior.destinatariosOverride && anterior.destinatarios.length > 0) {
-			grupo.destinatariosBase = [...grupo.destinatarios];
-			grupo.destinatarios = [...anterior.destinatarios];
-			grupo.destinatariosOverride = true;
-			grupo.destinoHash = hashDestino(grupo.destinatarios);
+	let omitidosPorDuplicado = 0;
+	let sinServicio = 0;
+	const facturas: FacturaEnvio[] = [];
+
+	for (const fila of filas) {
+		if (fila.servicioId === null) {
+			sinServicio += 1;
+			continue;
 		}
-		if (anterior.asunto !== null) grupo.asunto = anterior.asunto;
-		if (anterior.mensaje !== null) grupo.mensaje = anterior.mensaje;
-		if (anterior.excluidaManual) {
-			grupo.excluidaManual = true;
-			grupo.incluida = false;
-			grupo.estadoInicial = 'OMITIDO';
-			grupo.motivo = null;
+
+		const clave = fila.serie && fila.numero ? `${fila.serie}-${fila.numero}` : null;
+		if (clave && yaEnviados.has(clave)) {
+			omitidosPorDuplicado += 1;
+			continue;
 		}
+
+		// Viaja el PDF capturado del comprobante y los manuales marcados.
+		const adjuntos = incluirDocumentos
+			? (documentosPorFactura.get(fila.facturaDestinoId ?? -1) ?? [])
+					.filter(
+						(documento) => documento.enviarPorCorreo || documento.documentoId === fila.documentoId
+					)
+					.map((documento) => ({
+						documentoId: documento.documentoId,
+						nombre: documento.nombre,
+						mime: documento.mime,
+						bytes: documento.bytes
+					}))
+			: [];
+
+		facturas.push({
+			filaId: fila.filaId,
+			adjuntos,
+			facturaId: fila.facturaId,
+			servicioId: fila.servicioId,
+			etiquetaEnvio: fila.etiquetaNombre ?? fila.etiquetaEnvio,
+			etiquetaId: fila.etiquetaId,
+			correoEnvio: fila.correoEnvio,
+			serie: fila.serie,
+			numero: fila.numero,
+			documentoId: fila.documentoId,
+			pdfDisponible: fila.documentoId !== null,
+			esNotaCredito: fila.esNotaCredito,
+			envioFactura: fila.envioFactura
+		});
 	}
+
+	return {
+		grupos: agruparEnvios(facturas, servicios).filter((grupo) => grupo.facturas.length > 0),
+		omitidosPorDuplicado,
+		sinServicio
+	};
 }
 
 export async function prepararEnvio(datos: {
@@ -132,62 +157,9 @@ export async function prepararEnvio(datos: {
 		remitente = await remitentePredeterminado();
 	}
 
-	const filas = await enviosRepo.filasParaEnvio(datos.loteCapturaId);
-	const servicioIds = [
-		...new Set(filas.map((fila) => fila.servicioId).filter((id): id is number => id !== null))
-	];
-	const [servicios, documentosPorFactura, yaEnviados] = await Promise.all([
-		enviosRepo.serviciosParaEnvio(servicioIds),
-		enviosRepo.documentosParaEnvio(datos.loteCapturaId),
-		enviosRepo.comprobantesYaEnviados()
-	]);
-
-	let omitidosPorDuplicado = 0;
-	let sinServicio = 0;
-	const facturas: FacturaEnvio[] = [];
-
-	for (const fila of filas) {
-		if (fila.servicioId === null) {
-			sinServicio += 1;
-			continue;
-		}
-
-		const clave = fila.serie && fila.numero ? `${fila.serie}-${fila.numero}` : null;
-		if (clave && yaEnviados.has(clave)) {
-			omitidosPorDuplicado += 1;
-			continue;
-		}
-
-		// Viaja el PDF capturado del comprobante y los manuales marcados.
-		const adjuntos = (documentosPorFactura.get(fila.facturaDestinoId ?? -1) ?? [])
-			.filter(
-				(documento) => documento.enviarPorCorreo || documento.documentoId === fila.documentoId
-			)
-			.map((documento) => ({
-				documentoId: documento.documentoId,
-				nombre: documento.nombre,
-				mime: documento.mime,
-				bytes: documento.bytes
-			}));
-
-		facturas.push({
-			filaId: fila.filaId,
-			adjuntos,
-			facturaId: fila.facturaId,
-			servicioId: fila.servicioId,
-			etiquetaEnvio: fila.etiquetaNombre ?? fila.etiquetaEnvio,
-			etiquetaId: fila.etiquetaId,
-			correoEnvio: fila.correoEnvio,
-			serie: fila.serie,
-			numero: fila.numero,
-			documentoId: fila.documentoId,
-			pdfDisponible: fila.documentoId !== null,
-			esNotaCredito: fila.esNotaCredito,
-			envioFactura: fila.envioFactura
-		});
-	}
-
-	const grupos = agruparEnvios(facturas, servicios).filter((grupo) => grupo.facturas.length > 0);
+	const { grupos, omitidosPorDuplicado, sinServicio } = await construirGruposEnvio(
+		datos.loteCapturaId
+	);
 
 	if (datos.preservarAjustes) {
 		const existente = await enviosRepo.obtenerLoteDeCaptura(datos.loteCapturaId);
@@ -219,11 +191,12 @@ export async function prepararEnvio(datos: {
 }
 
 /**
- * Si un borrador tiene filas SIN_MAIL y el servicio ya recibió mails de
- * facturación/compartidos desde Servicios, regenera el borrador conservando
- * los ajustes manuales. Devuelve true si actualizó los grupos.
+ * Regenera un borrador cuando cambiaron los mails/destinos configurados en
+ * Servicios (o las notas de crédito que arman grupos), conservando los ajustes
+ * manuales: exclusiones, overrides de destinatarios, asunto y mensaje por fila.
+ * Devuelve true si efectivamente actualizó el borrador.
  */
-export async function sincronizarEnvioPendiente(datos: {
+export async function sincronizarBorradorEnvio(datos: {
 	loteCapturaId: number;
 	usuarioId: string | null;
 }): Promise<boolean> {
@@ -231,16 +204,9 @@ export async function sincronizarEnvioPendiente(datos: {
 	if (!existente || existente.estado !== 'BORRADOR') return false;
 
 	const actuales = await enviosRepo.gruposDelLote(existente.id);
-	const sinMail = actuales.filter((grupo) => grupo.estado === 'SIN_MAIL');
-	if (sinMail.length === 0) return false;
-
-	const servicios = await enviosRepo.serviciosParaEnvio([
-		...new Set(sinMail.map((grupo) => grupo.servicioId))
-	]);
-	const hayMailsNuevos = sinMail.some(
-		(grupo) => (servicios.get(grupo.servicioId)?.mails.length ?? 0) > 0
-	);
-	if (!hayMailsNuevos) return false;
+	const { grupos } = await construirGruposEnvio(datos.loteCapturaId, false);
+	aplicarAjustesExistentes(grupos, actuales);
+	if (mismosGruposEfectivos(grupos, actuales)) return false;
 
 	await prepararEnvio({
 		loteCapturaId: datos.loteCapturaId,
@@ -254,6 +220,9 @@ export async function sincronizarEnvioPendiente(datos: {
 	});
 	return true;
 }
+
+/** Compatibilidad con el nombre anterior del sincronizador. */
+export const sincronizarEnvioPendiente = sincronizarBorradorEnvio;
 
 /** Normaliza y valida destinatarios editados desde la pantalla. */
 export function validarDestinatarios(valor: string[] | string): string[] {

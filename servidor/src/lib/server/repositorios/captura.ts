@@ -14,7 +14,12 @@ import {
 	type EstadoLoteCaptura
 } from '../base-datos/index.ts';
 import type { LoteCapturaFilaNueva } from '../base-datos/esquemas/captura.ts';
-import { estadoBandeja, erroresBandeja, type EstadoBandeja } from '../servicios/captura/bandeja.ts';
+import {
+	cerradoDentroDeVentana,
+	estadoBandeja,
+	erroresBandeja,
+	type EstadoBandeja
+} from '../servicios/captura/bandeja.ts';
 
 /**
  * Repositorio: captura de emisión (Fase 2).
@@ -725,6 +730,7 @@ export interface EnvioBandeja {
 	sinMail: number;
 	incompletos: number;
 	omitidos: number;
+	finalizadoEn: Date | null;
 }
 
 export interface LoteBandeja {
@@ -750,7 +756,9 @@ export interface BandejaCaptura {
  * Listado de la bandeja: todas las emisiones con su último lote de captura y
  * de envío. El estado se deriva con la regla estricta de cierre.
  */
-export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
+export async function listarBandejaCaptura(
+	opciones: { incluirCerrados?: boolean } = {}
+): Promise<BandejaCaptura> {
 	const resultado = await db.execute(sql`
 		with ultimo_lote as (
 			select distinct on (emision_id)
@@ -765,7 +773,7 @@ export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
 			group by lote_id
 		),
 		ultimo_envio as (
-			select distinct on (emision_id) id, emision_id, estado
+			select distinct on (emision_id) id, emision_id, estado, finalizado_en
 			from lotes_envio_facturacion
 			order by emision_id, id desc
 		),
@@ -797,6 +805,7 @@ export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
 			coalesce(p.pendientes, 0) as captura_pendientes,
 			en.id as envio_id,
 			en.estado as envio_estado,
+			en.finalizado_en as envio_finalizado,
 			coalesce(c.total, 0) as envio_total,
 			coalesce(c.enviados, 0) as envio_enviados,
 			coalesce(c.fallidos, 0) as envio_fallidos,
@@ -868,7 +877,8 @@ export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
 						pendientes: Number(crudo.envio_pendientes ?? 0),
 						sinMail: Number(crudo.envio_sin_mail ?? 0),
 						incompletos: Number(crudo.envio_incompletos ?? 0),
-						omitidos: Number(crudo.envio_omitidos ?? 0)
+						omitidos: Number(crudo.envio_omitidos ?? 0),
+						finalizadoEn: (crudo.envio_finalizado as Date | null) ?? null
 					};
 
 		const datos = {
@@ -877,6 +887,12 @@ export async function listarBandejaCaptura(): Promise<BandejaCaptura> {
 			envio
 		};
 		const estado = estadoBandeja(datos);
+		if (estado === 'CERRADO') {
+			if (!opciones.incluirCerrados) continue;
+			const cerradoEn =
+				envio?.finalizadoEn ?? captura?.actualizadoEn ?? (crudo.creado_en as Date | string);
+			if (!cerradoDentroDeVentana(cerradoEn)) continue;
+		}
 		lotes.push({
 			emisionId: Number(crudo.emision_id),
 			cantidad: Number(crudo.cantidad ?? 0),

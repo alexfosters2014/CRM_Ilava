@@ -419,6 +419,7 @@ export interface EnvioVista {
 	servicio: string;
 	etiqueta: string | null;
 	destinatarios: string[];
+	destinatariosBase: string[] | null;
 	destinatariosOverride: boolean;
 	excluidaManual: boolean;
 	/** false para clientes NUNCA: no se pueden incluir en el envío. */
@@ -442,6 +443,7 @@ export async function gruposDelLote(loteId: number): Promise<EnvioVista[]> {
 			servicio: servicios.contactoFacturacion,
 			etiqueta: enviosFacturacion.etiqueta,
 			destinatarios: enviosFacturacion.destinatarios,
+			destinatariosBase: enviosFacturacion.destinatariosBase,
 			destinatariosOverride: enviosFacturacion.destinatariosOverride,
 			excluidaManual: enviosFacturacion.excluidaManual,
 			periodo: sql<
@@ -1010,6 +1012,21 @@ export async function cerrarLoteSiCorresponde(loteId: number): Promise<boolean> 
 			)
 		);
 	return true;
+}
+
+/** Cierra un borrador sin envíos (todas las filas omitidas manualmente). */
+export async function cerrarLoteSinEnvios(loteId: number): Promise<boolean> {
+	const [lote] = await db
+		.update(lotesEnvioFacturacion)
+		.set({ estado: 'CERRADO', finalizadoEn: new Date() })
+		.where(
+			and(
+				eq(lotesEnvioFacturacion.id, loteId),
+				sql`${lotesEnvioFacturacion.estado} = 'BORRADOR'`
+			)
+		)
+		.returning({ id: lotesEnvioFacturacion.id });
+	return Boolean(lote);
 }
 
 export async function fallarPendientes(loteId: number, mensaje: string, errorTipo: string): Promise<void> {

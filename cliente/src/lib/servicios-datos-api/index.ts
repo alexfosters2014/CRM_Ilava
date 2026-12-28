@@ -34,6 +34,7 @@ export type {
 
 export {
 	actualizarEnvio,
+	cerrarLoteSinEnvios,
 	enviarLoteEnvio,
 	guardarMensajeLote,
 	guardarRemitenteLote,
