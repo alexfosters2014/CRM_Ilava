@@ -6,6 +6,7 @@
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import {
 		actualizarEnvio,
+		cerrarLoteSinEnvios,
 		enviarLoteEnvio,
 		guardarMensajeLote,
 		guardarRemitenteLote,
@@ -123,6 +124,14 @@
 		grupos.filter((grupo) => grupo.estado === 'SIN_MAIL' || grupo.estado === 'INCOMPLETO')
 	);
 	const bloqueados = $derived(contadores.sinMail + contadores.incompletos);
+	const todosOmitidos = $derived(
+		lote?.estado === 'BORRADOR' &&
+			grupos.length > 0 &&
+			grupos.every((grupo) => grupo.estado === 'OMITIDO')
+	);
+	const modoSinEnvios = $derived(
+		lote?.estado === 'CERRADO' && contadores.enviados === 0 && contadores.omitidos > 0
+	);
 	const seleccionados = $derived(
 		grupos.filter(
 			(grupo) =>
@@ -352,25 +361,35 @@
 
 	/**
 	 * Vuelve a leer los servicios y regenera los grupos del borrador.
-	 * Necesario cuando se cargaron o cambiaron mails de facturación después de
-	 * preparar: el borrador es una foto y no se actualiza solo.
+	 * Conserva las exclusiones manuales y los ajustes por fila.
 	 */
 	async function rehacerBorrador() {
 		if (trabajando || !lote) return;
-		const conAjustes = grupos.some(
-			(grupo) => grupo.asunto !== null || grupo.mensaje !== null || grupo.destinatariosOverride
-		);
-		if (conAjustes) {
-			const confirmado = await confirmar({
-				titulo: 'Rehacer borrador',
-				mensaje:
-					'Se vuelven a leer los mails y destinos de los servicios. Se pierden los ajustes por fila de este borrador.',
-				etiquetaConfirmar: 'Rehacer',
-				tono: 'peligro'
-			});
-			if (!confirmado) return;
-		}
 		await preparar();
+	}
+
+	async function cerrarSinEnvios() {
+		if (!lote || trabajando) return;
+		const confirmado = await confirmar({
+			titulo: 'Cerrar lote sin envíos',
+			mensaje:
+				'No se enviará ningún mail. Las facturas omitidas quedan excluidas de este lote.',
+			detalle: `${contadores.omitidos} ${contadores.omitidos === 1 ? 'envío omitido' : 'envíos omitidos'}`,
+			etiquetaConfirmar: 'Cerrar lote'
+		});
+		if (!confirmado) return;
+		trabajando = true;
+		error = null;
+		aviso = null;
+		try {
+			await cerrarLoteSinEnvios(lote.id);
+			aviso = 'Lote cerrado sin envíos.';
+			await cargar(true);
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			trabajando = false;
+		}
 	}
 
 	async function guardarCompositor() {
@@ -602,7 +621,9 @@
 								? 'Borrador'
 								: lote.estado === 'ENVIANDO'
 									? 'Enviando…'
-									: 'Terminado'}
+									: modoSinEnvios
+										? 'Cerrado sin envíos'
+										: 'Terminado'}
 						</span>
 					{/if}
 				</div>
@@ -615,6 +636,9 @@
 		<div class="envio-contadores" aria-label="Resumen del envío">
 			<span class="contador listo"><b>{contadores.pendientes}</b> listos</span>
 			<span class="contador enviado"><b>{contadores.enviados}</b> enviados</span>
+			{#if contadores.omitidos > 0}
+				<span class="contador"><b>{contadores.omitidos}</b> omitidos</span>
+			{/if}
 			{#if contadores.fallidos > 0}
 				<span class="contador fallido"><b>{contadores.fallidos}</b> fallidos</span>
 			{/if}
@@ -625,12 +649,17 @@
 	</header>
 
 	{#if grupos.length > 0}
-		{@const porcentaje = Math.round((contadores.enviados / grupos.length) * 100)}
+		{@const resueltos = contadores.enviados + (modoSinEnvios ? contadores.omitidos : 0)}
+		{@const porcentaje = Math.round((resueltos / grupos.length) * 100)}
 		<div class="barra-pantalla">
 			<div class="barra-pantalla-cab">
 				<span class="barra-pantalla-titulo">Avance de envíos por mail</span>
 				<span class="barra-pantalla-texto">
-					{contadores.enviados}/{grupos.length} enviados · {porcentaje}%
+					{#if modoSinEnvios}
+						{contadores.omitidos}/{grupos.length} omitidos · cerrado sin envíos
+					{:else}
+						{contadores.enviados}/{grupos.length} enviados · {porcentaje}%
+					{/if}
 				</span>
 			</div>
 			<div
@@ -639,7 +668,7 @@
 				aria-label="Avance de envíos por mail"
 				aria-valuemin="0"
 				aria-valuemax={grupos.length}
-				aria-valuenow={contadores.enviados}
+				aria-valuenow={resueltos}
 			>
 				<span class:completo={porcentaje >= 100} style={`width: ${porcentaje}%`}></span>
 			</div>
@@ -933,20 +962,36 @@
 						class="btn sec"
 						onclick={rehacerBorrador}
 						disabled={trabajando || identidades.length === 0}
-						title="Volver a leer los mails y destinos de los servicios"
+						title="Volver a leer los mails y destinos de los servicios (conserva ajustes y exclusiones)"
 					>
 						Rehacer borrador
 					</button>
-					<button
-						type="button"
-						class="btn"
-						onclick={enviar}
-						disabled={trabajando || contadores.pendientes === 0}
-					>
-						{@html iconos.enviar}
-						Enviar {contadores.pendientes}
-						{contadores.pendientes === 1 ? 'envío' : 'envíos'}
-					</button>
+					{#if contadores.pendientes > 0}
+						<button
+							type="button"
+							class="btn"
+							onclick={enviar}
+							disabled={trabajando}
+						>
+							{@html iconos.enviar}
+							Enviar {contadores.pendientes}
+							{contadores.pendientes === 1 ? 'envío' : 'envíos'}
+						</button>
+					{:else if todosOmitidos}
+						<button
+							type="button"
+							class="btn sec"
+							onclick={cerrarSinEnvios}
+							disabled={trabajando}
+						>
+							Cerrar lote sin envíos
+						</button>
+					{:else}
+						<button type="button" class="btn" disabled>
+							{@html iconos.enviar}
+							Enviar 0 envíos
+						</button>
+					{/if}
 				{:else if lote.estado === 'CERRADO' && contadores.fallidos > 0}
 					<button type="button" class="btn" onclick={reintentarFallidos} disabled={trabajando}>
 						Reintentar {contadores.fallidos} fallido(s)
@@ -973,8 +1018,8 @@
 					<span class="estado {grupo.estado.toLowerCase()}">{ETIQUETAS[grupo.estado]}</span>
 					{#if grupo.estado === 'SIN_MAIL'}
 						<p>
-							No tiene mails de facturación. Cargalos en Servicios y rehacé el borrador, o
-							editá el destino acá.
+							No tiene mails de facturación. Cargalos en Servicios (el borrador se actualiza
+							solo) o editá el destino acá.
 						</p>
 					{:else}
 						<p>Falta el PDF de algún comprobante. Resolvelo en la captura y reencolá.</p>

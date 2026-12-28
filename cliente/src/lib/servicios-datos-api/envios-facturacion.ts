@@ -186,6 +186,15 @@ export async function enviarLoteEnvio(loteId: number): Promise<void> {
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo iniciar el envío'));
 }
 
+export async function cerrarLoteSinEnvios(loteId: number): Promise<void> {
+	const res = await fetch(`/api/envios-facturacion/lote/${loteId}/cerrar-sin-envios`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: '{}'
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo cerrar el lote sin envíos'));
+}
+
 export async function reintentarEnvio(id: number): Promise<void> {
 	const res = await fetch(`/api/envios-facturacion/${id}/reintentar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo reintentar el envío'));
