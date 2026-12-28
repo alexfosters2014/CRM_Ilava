@@ -1,7 +1,9 @@
 import { json } from '@sveltejs/kit';
 import { enviosFacturacionRepositorio } from '#lib/server/repositorios/index.ts';
+import { ErrorEnvioFacturacion } from '#lib/server/repositorios/envios-facturacion.ts';
 import { verificarCuentaCorreo } from '#lib/server/repositorios/correo.ts';
 import { obtenerConfiguracionFacturacion } from '#lib/server/repositorios/configuracion.ts';
+import { sincronizarBorradorEnvio } from '#lib/server/servicios/envio-facturas/preparar.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -11,7 +13,7 @@ import type { RequestHandler } from './$types';
  * servidor: cerrar la pestaña no lo interrumpe.
  */
 
-export const POST: RequestHandler = async ({ params }) => {
+export const POST: RequestHandler = async ({ params, locals }) => {
 	const id = Number(params.id);
 	if (!Number.isInteger(id) || id <= 0) return json({ error: 'Lote inválido' }, { status: 400 });
 
@@ -19,6 +21,19 @@ export const POST: RequestHandler = async ({ params }) => {
 	if (!lote) return json({ error: 'Lote no encontrado' }, { status: 404 });
 	if (lote.estado !== 'BORRADOR') {
 		return json({ error: 'El lote ya está en curso o terminado' }, { status: 409 });
+	}
+	if (lote.loteCapturaId !== null) {
+		try {
+			await sincronizarBorradorEnvio({
+				loteCapturaId: lote.loteCapturaId,
+				usuarioId: locals.usuario?.id ?? null
+			});
+		} catch (error) {
+			if (error instanceof ErrorEnvioFacturacion) {
+				return json({ error: error.message }, { status: 409 });
+			}
+			throw error;
+		}
 	}
 	// Si el borrador nació sin cuenta, se usa la configurada y se guarda.
 	const configuracion = await obtenerConfiguracionFacturacion();

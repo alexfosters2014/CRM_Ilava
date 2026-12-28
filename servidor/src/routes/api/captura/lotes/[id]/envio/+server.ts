@@ -3,7 +3,7 @@ import { enviosFacturacionRepositorio } from '#lib/server/repositorios/index.ts'
 import { ErrorEnvioFacturacion } from '#lib/server/repositorios/envios-facturacion.ts';
 import {
 	prepararEnvio,
-	sincronizarEnvioPendiente
+	sincronizarBorradorEnvio
 } from '#lib/server/servicios/envio-facturas/preparar.ts';
 import { prepararEnvioSchema } from '#lib/server/validaciones/envios-facturacion.ts';
 import type { RequestHandler } from './$types';
@@ -26,9 +26,9 @@ export const GET: RequestHandler = async ({ params }) => {
 	if (!lote) return json({ lote: null, grupos: [] });
 
 	let grupos = await enviosFacturacionRepositorio.gruposDelLote(lote.id);
-	if (lote.estado === 'BORRADOR' && grupos.some((grupo) => grupo.estado === 'SIN_MAIL')) {
+	if (lote.estado === 'BORRADOR') {
 		try {
-			const actualizado = await sincronizarEnvioPendiente({
+			const actualizado = await sincronizarBorradorEnvio({
 				loteCapturaId,
 				usuarioId: null
 			});
@@ -43,8 +43,6 @@ export const GET: RequestHandler = async ({ params }) => {
 				error
 			);
 		}
-	}
-	if (lote.estado === 'BORRADOR') {
 		try {
 			const adjuntosCambiaron =
 				await enviosFacturacionRepositorio.sincronizarAdjuntosBorrador(
@@ -95,6 +93,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		const resultado = await prepararEnvio({
 			loteCapturaId,
 			...validacion.data,
+			// Rehacer el borrador relee los mails de Servicios sin perder las
+			// exclusiones manuales ni los ajustes por fila.
+			preservarAjustes: true,
 			// `creado_por` referencia user.id: la identidad sale de la sesión, no
 			// del mail (usuarioDePeticion devuelve email/nombre para auditoría).
 			usuarioId: locals.usuario?.id ?? null
