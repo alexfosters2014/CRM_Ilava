@@ -11,6 +11,7 @@ import {
 	serial,
 	text,
 	timestamp,
+	type AnyPgColumn,
 	uniqueIndex,
 	varchar
 } from 'drizzle-orm/pg-core';
@@ -61,6 +62,10 @@ export const facturas = pgTable(
 		plantillaId: integer('plantilla_id')
 			.notNull()
 			.references(() => plantillas.id),
+		/** Factura de la que esta es una copia (null si nació de una plantilla). */
+		facturaOrigenId: integer('factura_origen_id').references((): AnyPgColumn => facturas.id, {
+			onDelete: 'set null'
+		}),
 		periodo: varchar('periodo', { length: 7 }).notNull(),
 		servicioId: integer('servicio_id').references(() => servicios.id),
 		contactoFacturacion: varchar('contacto_facturacion', { length: 180 }).notNull(),
@@ -141,9 +146,11 @@ export const facturas = pgTable(
 	},
 	(t) => [
 		// Una plantilla no puede copiarse dos veces al mismo período mientras siga viva.
+		// Las copias de una factura quedan fuera: pueden repetir plantilla y período.
 		uniqueIndex('facturas_plantilla_periodo_uq')
 			.on(t.plantillaId, t.periodo)
-			.where(sql`${t.eliminadoEn} is null`),
+			.where(sql`${t.eliminadoEn} is null and ${t.facturaOrigenId} is null`),
+		index('facturas_factura_origen_idx').on(t.facturaOrigenId),
 		index('facturas_estado_idx').on(t.estado),
 		check('facturas_envio_factura_chk', sql`${t.envioFactura} in ('SIEMPRE', 'NUNCA')`)
 	]

@@ -9,6 +9,7 @@
 		agregarLineaFactura,
 		cambiarEstadoFactura,
 		contarDocumentos,
+		copiarFactura,
 		crearVariable,
 		devolverAFacturador,
 		eliminarFacturas,
@@ -93,6 +94,7 @@
 	let fechaGeneralFacturacion = $state<string | null>(null);
 	let cargando = $state(true);
 	let ocupado = $state(false);
+	let copiandoId = $state<number | null>(null);
 	let error = $state<string | null>(null);
 	let aviso = $state<string | null>(null);
 
@@ -407,6 +409,22 @@
 
 	function grupoSeleccionado(lista: FacturaListado[]) {
 		return lista.length > 0 && lista.every((factura) => seleccionadas.includes(factura.id));
+	}
+
+	async function copiarFacturaFila(factura: FacturaListado) {
+		if (copiandoId !== null) return;
+		copiandoId = factura.id;
+		error = null;
+		aviso = null;
+		try {
+			const copia = await copiarFactura(factura.id);
+			aviso = `Copia de ${factura.contactoFacturacion} creada (#${copia.id})`;
+			await cargar(true);
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			copiandoId = null;
+		}
 	}
 
 	function abrirModal(factura: FacturaListado) {
@@ -1985,6 +2003,18 @@
 									{@html iconos.lapiz}
 									{#if conAuxiliares}<PuntoAuxiliar />{/if}
 								</button>
+								{#if vista === 'facturador'}
+									<button
+										type="button"
+										class="btn-icono"
+										aria-label={`Copiar ${factura.contactoFacturacion}`}
+										title="Copiar factura"
+										disabled={copiandoId === factura.id}
+										onclick={() => void copiarFacturaFila(factura)}
+									>
+										{@html iconos.copiar}
+									</button>
+								{/if}
 							</span>
 						</div>
 					{/each}
@@ -2468,6 +2498,7 @@
 	.btn-icono { position: relative; display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border: 1px solid var(--borde); border-radius: .65rem; background: transparent; color: var(--texto-suave); font-size: .95rem; cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease; }
 	.btn-icono:hover { background: var(--primario-tenue); border-color: var(--borde-fuerte); color: var(--primario-texto); }
 	.btn-icono:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+	.btn-icono:disabled { opacity: .45; cursor: default; pointer-events: none; }
 
 	/* La barra flotante vive en BarraLotes.svelte. */
 

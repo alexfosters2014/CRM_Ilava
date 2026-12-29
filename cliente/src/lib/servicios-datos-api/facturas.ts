@@ -118,6 +118,18 @@ export async function enviarAlFacturador(
 	return res.json();
 }
 
+/** Copia una factura del Facturador: mismos datos y líneas, sin adjuntos. */
+export async function copiarFactura(id: number): Promise<FacturaListado> {
+	const res = await fetch(`/api/facturas/${id}/copiar`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: '{}'
+	});
+
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo copiar la factura'));
+	return res.json();
+}
+
 /** Edita la cabecera de una factura. */
 export async function actualizarFactura(
 	id: number,
