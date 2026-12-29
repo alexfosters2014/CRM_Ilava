@@ -266,6 +266,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/facturas/facturado": [
     "multifacturador",
   ],
+  "/api/facturas/manual": [
+    "multifacturador",
+  ],
   "/api/gmail/admin/identidades": [
     "configuracion.correo",
   ],

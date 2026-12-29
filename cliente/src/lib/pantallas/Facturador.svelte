@@ -10,6 +10,7 @@
 		cambiarEstadoFactura,
 		contarDocumentos,
 		copiarFactura,
+		crearFacturaManual,
 		crearVariable,
 		devolverAFacturador,
 		eliminarFacturas,
@@ -19,6 +20,7 @@
 		listarCatalogos,
 		listarEtiquetasServicio,
 		listarFacturas,
+		listarServicios,
 		listarVariables,
 		marcarFacturadas,
 		obtenerConfiguracionFacturacion,
@@ -27,6 +29,7 @@
 		type EstadoFactura,
 		type EtiquetaServicio,
 		type FacturaListado,
+		type ServicioListado,
 		type Variable
 	} from '#lib/servicios-datos-api/index.ts';
 	import { formatearFecha, hoyIso, parsearFecha } from '#lib/servicios/fechas.ts';
@@ -124,6 +127,16 @@
 
 	// Modales
 	let modalFactura = $state<FacturaListado | null>(null);
+	/** Modo alta: factura manual desde cero (sin plantilla). */
+	let modalNueva = $state(false);
+	let servicios = $state<ServicioListado[]>([]);
+	let serviciosCargados = $state(false);
+	let creandoFactura = $state(false);
+	/** Borrador de la factura nueva mientras se edita en el modal compartido. */
+	let borradorNueva = $state<DocumentoEditable | null>(null);
+	let servicioNuevo = $state<ServicioListado | null>(null);
+	let lineasBorradorNueva = $state<LineaBorradorNueva[]>([]);
+	let duplicadorNueva = 100000;
 	/** Etiquetas del servicio de la factura abierta (para el selector del modal). */
 	let etiquetasFactura = $state<EtiquetaServicio[]>([]);
 	let archivosFactura = $state<FacturaListado | null>(null);
@@ -457,8 +470,267 @@
 		return factura.etiquetaNombre;
 	}
 
+	// ---------- Nueva factura manual (desde cero) ----------
+
+	interface LineaBorradorNueva {
+		key: number;
+		codigo: string;
+		detalle: string;
+		comentario: string;
+		cantidad: string;
+		importeUnitario: string;
+	}
+
+	function monedaFacturaPorDefecto(): '$' | 'USD' {
+		if ((catalogos?.monedas ?? []).some((item) => item.codigo === '$' && item.activo)) return '$';
+		const usd = (catalogos?.monedas ?? []).find((item) => item.codigo === 'USD' && item.activo);
+		return usd ? 'USD' : '$';
+	}
+
+	function resolverPrecioPorDefecto(
+		moneda: '$' | 'USD',
+		comprobante: string,
+		comprobantes: Catalogos['tiposComprobantes']
+	): string | null {
+		const precios = preciosParaMoneda(moneda).filter((opcion) => opcion.activo);
+		if (precios.length === 0) return null;
+		const abreviatura = comprobantes.find((item) => item.nombre === comprobante)?.abreviatura ?? '';
+		const texto = `${comprobante} ${abreviatura}`.toLowerCase();
+		// 30 días para venta crédito; al contado o resto, el primero disponible.
+		const buscado = /cr[eé]dito|credito/.test(texto) ? /30\s*d/i : /contado/i;
+		const encontrado = precios.find((precio) => buscado.test(precio.nombre));
+		return (encontrado ?? precios[0]).nombre;
+	}
+
+	function lineasComoDocumento(lineas: LineaBorradorNueva[]): DocumentoEditable['lineas'] {
+		const articulosCatalogo = catalogos?.articulos ?? [];
+		return lineas.map((linea) => {
+			const articulo = articulosCatalogo.find(
+				(item) => item.codigo.trim().toLowerCase() === linea.codigo.trim().toLowerCase()
+			);
+			return {
+				id: linea.key,
+				codigo: linea.codigo,
+				descripcion: articulo?.descripcion ?? '',
+				detalle: linea.detalle || null,
+				comentario: linea.comentario || null,
+				cantidad: linea.cantidad,
+				importeUnitario: linea.importeUnitario
+			};
+		});
+	}
+
+	let documentoNueva = $derived(
+		borradorNueva ? { ...borradorNueva, lineas: lineasComoDocumento(lineasBorradorNueva) } : null
+	);
+
+	let periodoFacturacionNueva = $derived(periodoFacturacion ?? borradorPeriodo ?? null);
+
+	function documentoNuevo(servicio: ServicioListado | null): DocumentoEditable {
+		const comprobantes = (catalogos?.tiposComprobantes ?? []).filter((item) => item.activo);
+		const tipoComprobantePorDefecto =
+			comprobantes.find((item) => /cr[eé]dito/i.test(item.nombre))?.nombre ??
+			comprobantes[0]?.nombre ??
+			'';
+		const moneda: '$' | 'USD' = monedaFacturaPorDefecto();
+		const tipoPrecio =
+			resolverPrecioPorDefecto(moneda, tipoComprobantePorDefecto, catalogos?.tiposComprobantes ?? []) ?? '';
+		return {
+			id: 0,
+			titulo: servicio?.contactoFacturacion ?? '',
+			subtitulo: 'Factura manual sin plantilla',
+			moneda,
+			tipoComprobante: tipoComprobantePorDefecto || null,
+			tipoPrecio: tipoPrecio || null,
+			idCliente: null,
+			fecha: fechaGeneralFacturacion ?? hoyIso(),
+			serie: serie || 'A',
+			numero: null,
+			comentarioGeneral: null,
+			idCompra: null,
+			detalleAuxiliar: null,
+			uteVencimiento: null,
+			informacionAdicional: null,
+			etiquetaId: null,
+			envioFactura: servicio?.envioFactura ?? 'SIEMPRE',
+			lineas: []
+		};
+	}
+
+	async function abrirNuevaFactura() {
+		if (vista !== 'facturador') return;
+		error = null;
+		aviso = null;
+		servicioNuevo = null;
+		etiquetasFactura = [];
+		lineasBorradorNueva = [];
+		borradorNueva = documentoNuevo(null);
+		modalNueva = true;
+		modalFactura = null;
+		try {
+			if (!serviciosCargados) {
+				servicios = await listarServicios();
+				serviciosCargados = true;
+			}
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+
+	function elegirServicioNueva(servicio: ServicioListado) {
+		if (!borradorNueva) return;
+		servicioNuevo = servicio;
+		borradorNueva = { ...documentoNuevo(servicio), idCliente: null };
+		etiquetasFactura = [];
+		if (servicio.id) {
+			void listarEtiquetasServicio(servicio.id)
+				.then((etiquetas) => {
+					if (servicioNuevo?.id === servicio.id) {
+						etiquetasFactura = etiquetas.filter((etiqueta) => etiqueta.activo);
+					}
+				})
+				.catch(() => {
+					if (servicioNuevo?.id === servicio.id) etiquetasFactura = [];
+				});
+		}
+	}
+
+	function cabeceraNueva(campo: CampoDocumento, valor: string | number | null) {
+		if (!borradorNueva) return;
+		if (campo === 'idCliente') {
+			borradorNueva = { ...borradorNueva, idCliente: typeof valor === 'number' ? valor : null };
+			return;
+		}
+		if (campo === 'moneda') {
+			const moneda = valor === 'USD' ? 'USD' : '$';
+			let tipoPrecio = borradorNueva.tipoPrecio;
+			const precios = preciosParaMoneda(moneda);
+			if (tipoPrecio && !precios.some((precio) => precio.nombre === tipoPrecio)) {
+				tipoPrecio = null;
+			}
+			borradorNueva = { ...borradorNueva, moneda, tipoPrecio };
+			return;
+		}
+		if (campo === 'comentarioGeneral') {
+			borradorNueva = { ...borradorNueva, comentarioGeneral: textoOpcional(valor) };
+			return;
+		}
+		if (campo === 'tipoComprobante' || campo === 'tipoPrecio' || campo === 'idCompra' || campo === 'detalleAuxiliar' || campo === 'uteVencimiento' || campo === 'informacionAdicional' || campo === 'serie' || campo === 'fecha') {
+			borradorNueva = { ...borradorNueva, [campo]: textoOpcional(valor) };
+			return;
+		}
+		if (campo === 'etiquetaId') {
+			borradorNueva = { ...borradorNueva, etiquetaId: typeof valor === 'number' ? valor : null };
+			return;
+		}
+		if (campo === 'envioFactura') {
+			borradorNueva = { ...borradorNueva, envioFactura: valor === 'NUNCA' ? 'NUNCA' : 'SIEMPRE' };
+		}
+	}
+
+	function lineaBorradorNueva(linea: { key: number }, cambios: CambiosLineaDocumento) {
+		lineasBorradorNueva = lineasBorradorNueva.map((item) =>
+			item.key !== linea.key
+				? item
+				: {
+						...item,
+						...(cambios.codigo !== undefined ? { codigo: cambios.codigo } : {}),
+						...(cambios.cantidad !== undefined ? { cantidad: String(cambios.cantidad) } : {}),
+						...(cambios.importeUnitario !== undefined
+							? { importeUnitario: String(cambios.importeUnitario) }
+							: {}),
+						...(cambios.detalle !== undefined ? { detalle: cambios.detalle ?? '' } : {}),
+						...(cambios.comentario !== undefined ? { comentario: cambios.comentario ?? '' } : {})
+					}
+		);
+	}
+
+	function agregarLineaBorradorNueva(datos: {
+		codigo: string;
+		cantidad: number;
+		importeUnitario: number;
+		detalle?: string | null;
+		comentario?: string | null;
+	}) {
+		lineasBorradorNueva = [
+			...lineasBorradorNueva,
+			{
+				key: duplicadorNueva++,
+				codigo: datos.codigo,
+				cantidad: String(datos.cantidad),
+				importeUnitario: String(datos.importeUnitario),
+				detalle: datos.detalle ?? '',
+				comentario: datos.comentario ?? ''
+			}
+		];
+	}
+
+	function quitarLineaBorradorNueva(linea: { key: number }) {
+		lineasBorradorNueva = lineasBorradorNueva.filter((item) => item.key !== linea.key);
+	}
+
+	async function crearFacturaDesdeModal() {
+		const base = documentoNueva;
+		if (!base || creandoFactura) return;
+		const servicio = servicioNuevo;
+		if (!servicio) {
+			error = 'Elegí un servicio con el buscador';
+			return;
+		}
+		if (!periodoFacturacion) {
+			error = 'Configurá el período en proceso en el panel de variables antes de facturar';
+			return;
+		}
+		if (!base.fecha) {
+			error = 'Asigná la fecha de la factura';
+			return;
+		}
+		creandoFactura = true;
+		error = null;
+		try {
+			const creada = await crearFacturaManual({
+				servicioId: servicio.id,
+				periodo: periodoFacturacion,
+				fecha: base.fecha,
+				tipoComprobante: base.tipoComprobante ?? '',
+				tipoPrecio: base.tipoPrecio ?? '',
+				serie: base.serie ?? '',
+				moneda: base.moneda === 'USD' ? 'USD' : '$',
+				comentarioGeneral: base.comentarioGeneral ?? '',
+				idCliente: base.idCliente,
+				idCompra: base.idCompra,
+				detalleAuxiliar: base.detalleAuxiliar,
+				uteVencimiento: base.uteVencimiento,
+				informacionAdicional: base.informacionAdicional,
+				etiquetaId: base.etiquetaId,
+				envioFactura: base.envioFactura,
+				lineas: base.lineas.map((linea) => ({
+					codigo: linea.codigo.trim(),
+					cantidad: Number(linea.cantidad.replace(',', '.')),
+					importeUnitario: Number(linea.importeUnitario.replace(',', '.')),
+					detalle: linea.detalle?.trim() || null,
+					comentario: linea.comentario?.trim() || null
+				}))
+			});
+			modalNueva = false;
+			borradorNueva = null;
+			servicioNuevo = null;
+			lineasBorradorNueva = [];
+			aviso = `Factura manual de ${creada.contactoFacturacion} creada (#${creada.id})`;
+			await cargar(true);
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			creandoFactura = false;
+		}
+	}
+
 	function cerrarModales() {
 		modalFactura = null;
+		modalNueva = false;
+		borradorNueva = null;
+		servicioNuevo = null;
+		lineasBorradorNueva = [];
 		modalEnvio = false;
 		modalPendiente = null;
 		motivo = '';
@@ -2025,6 +2297,18 @@
 	{/each}
 {/if}
 
+{#if vista === 'facturador'}
+	<button
+		type="button"
+		class="btn-nueva-factura"
+		aria-label="Nueva factura"
+		title="Nueva factura manual (sin plantilla)"
+		onclick={() => void abrirNuevaFactura()}
+	>
+		{@html iconos.agregar}
+	</button>
+{/if}
+
 {#if seleccionadas.length > 0}
 	<BarraLotes
 		etiqueta={`${seleccionadas.length} ${seleccionadas.length === 1 ? 'factura seleccionada' : 'facturas seleccionadas'}`}
@@ -2118,6 +2402,35 @@
 		onFacturadoManual={vista === 'facturador' ? marcarFacturadoManual : undefined}
 		onEliminarDocumento={vista === 'facturador' ? eliminarDesdeModal : undefined}
 		tituloTachado={modalFactura?.facturadoManual === true}
+	/>
+{/if}
+
+{#if modalNueva && documentoNueva}
+	<ModalDocumento
+		documento={documentoNueva}
+		articulos={catalogos?.articulos ?? []}
+		opcionesMoneda={(catalogos?.monedas ?? []).map((moneda) => moneda.codigo)}
+		opcionesComprobante={(catalogos?.tiposComprobantes ?? []).map((comprobante) => comprobante.nombre)}
+		opcionesPrecio={preciosParaMoneda(documentoNueva.moneda).map((precio) => precio.nombre)}
+		opcionesEtiqueta={etiquetasPropias(etiquetasFactura, documentoNueva.etiquetaId)}
+		variables={variables.map((variable) => variable.nombre)}
+		modoCreacion
+		servicios={servicios}
+		servicioSeleccionadoId={servicioNuevo?.id ?? null}
+		periodoFacturacion={periodoFacturacionNueva}
+		creando={creandoFactura}
+		{ocupado}
+		{error}
+		onSeleccionarServicio={elegirServicioNueva}
+		onCerrar={cerrarModales}
+		onCabecera={cabeceraNueva}
+		onLinea={() => {}}
+		onAgregar={() => {}}
+		onEliminar={() => {}}
+		onLineaBorrador={lineaBorradorNueva}
+		onAgregarBorrador={agregarLineaBorradorNueva}
+		onQuitarBorrador={quitarLineaBorradorNueva}
+		onCrear={crearFacturaDesdeModal}
 	/>
 {/if}
 
@@ -2499,6 +2812,9 @@
 	.btn-icono:hover { background: var(--primario-tenue); border-color: var(--borde-fuerte); color: var(--primario-texto); }
 	.btn-icono:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 	.btn-icono:disabled { opacity: .45; cursor: default; pointer-events: none; }
+	.btn-nueva-factura { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 50; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; padding: 0; border: 0; border-radius: 50%; background: var(--primario); color: var(--texto-inverso); font-size: 1.65rem; box-shadow: 0 12px 28px rgba(49, 64, 129, .35); cursor: pointer; transition: transform 150ms ease, box-shadow 150ms ease; }
+	.btn-nueva-factura:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(49, 64, 129, .42); }
+	.btn-nueva-factura:focus-visible { outline: 2px solid var(--foco); outline-offset: 3px; }
 
 	/* La barra flotante vive en BarraLotes.svelte. */
 
