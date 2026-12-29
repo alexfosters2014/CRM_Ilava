@@ -8,6 +8,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import ModalPanel from './ModalPanel.svelte';
+	import TooltipTexto from './TooltipTexto.svelte';
 	import { listarFacturas, marcarEnviosVistos, type FacturaListado } from '#lib/servicios-datos-api/index.ts';
 	import { formatearFecha, formatearHora } from '#lib/servicios/fechas.ts';
 	import { formatearNumero } from '#lib/servicios/numeros.ts';
@@ -193,8 +194,10 @@
 								{factura.lineas.length}
 							</button>
 						</td>
-						<td class="adenda" title={factura.comentarioGeneral ?? ''}>
-							{factura.comentarioGeneral ?? '—'}
+						<td class="adenda">
+							<TooltipTexto texto={factura.comentarioGeneral}>
+								{factura.comentarioGeneral ?? '—'}
+							</TooltipTexto>
 						</td>
 					</tr>
 				{/each}

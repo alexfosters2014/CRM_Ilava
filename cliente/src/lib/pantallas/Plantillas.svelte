@@ -43,6 +43,7 @@
 	import IndicadorEnvio from '#lib/componentes/IndicadorEnvio.svelte';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
+	import TooltipTexto from '#lib/componentes/TooltipTexto.svelte';
 	import ModalDocumento from '#lib/componentes/ModalDocumento.svelte';
 	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
 	import type {
@@ -1343,14 +1344,15 @@
 												aria-label="Comentario general"
 											/>
 										{:else}
-											<button
-												type="button"
-												class="texto-editable"
-												onclick={() => empezarComentarioGeneral(plantilla)}
-												title="Editar comentario general"
-											>
-												{plantilla.comentarioGeneral ?? '—'}
-											</button>
+											<TooltipTexto texto={plantilla.comentarioGeneral} bloque>
+												<button
+													type="button"
+													class="texto-editable"
+													onclick={() => empezarComentarioGeneral(plantilla)}
+												>
+													{plantilla.comentarioGeneral ?? '—'}
+												</button>
+											</TooltipTexto>
 										{/if}
 									</span>
 
