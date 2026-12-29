@@ -5,6 +5,7 @@ import {
 	plantillas,
 	servicios,
 	serviciosEmails,
+	serviciosEmailsEtiquetas,
 	serviciosEtiquetas
 } from '../base-datos/index.ts';
 import {
@@ -53,10 +54,11 @@ export async function listarEtiquetasServicio(servicioId: number): Promise<Etiqu
 			.where(eq(serviciosEtiquetas.servicioId, servicioId))
 			.orderBy(asc(serviciosEtiquetas.orden), asc(serviciosEtiquetas.nombre)),
 		db
-			.select({ etiquetaId: serviciosEmails.etiquetaId, total: count() })
-			.from(serviciosEmails)
+			.select({ etiquetaId: serviciosEmailsEtiquetas.etiquetaId, total: count() })
+			.from(serviciosEmailsEtiquetas)
+			.innerJoin(serviciosEmails, eq(serviciosEmailsEtiquetas.emailId, serviciosEmails.id))
 			.where(and(eq(serviciosEmails.servicioId, servicioId), eq(serviciosEmails.activo, true)))
-			.groupBy(serviciosEmails.etiquetaId)
+			.groupBy(serviciosEmailsEtiquetas.etiquetaId)
 	]);
 	const porEtiqueta = new Map(conteos.map((fila) => [fila.etiquetaId, Number(fila.total)]));
 	return etiquetas.map((etiqueta) => ({

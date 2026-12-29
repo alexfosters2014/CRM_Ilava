@@ -54,6 +54,7 @@ export {
 	comprobantesCobranza,
 	serviciosEtiquetas,
 	serviciosEmails,
+	serviciosEmailsEtiquetas,
 	importacionesEmails,
 	plantillasCobranza,
 	auditoriaCobranza,

@@ -80,6 +80,7 @@ export {
 	comprobantesCobranza,
 	serviciosEtiquetas,
 	serviciosEmails,
+	serviciosEmailsEtiquetas,
 	importacionesEmails,
 	plantillasCobranza,
 	auditoriaCobranza,
@@ -91,6 +92,7 @@ export type {
 	PeriodoCobranza,
 	ComprobanteCobranza,
 	EmailServicio,
+	EmailServicioEtiqueta,
 	ImportacionEmails,
 	PlantillaCobranza
 } from './cobranzas.ts';

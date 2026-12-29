@@ -129,10 +129,6 @@ export const serviciosEmails = pgTable(
 	{
 		id: serial('id').primaryKey(),
 		servicioId: integer('servicio_id').notNull().references(() => servicios.id, { onDelete: 'cascade' }),
-		/** Destino al que pertenece el mail. Nunca null: todo servicio tiene "General". */
-		etiquetaId: integer('etiqueta_id')
-			.notNull()
-			.references(() => serviciosEtiquetas.id, { onDelete: 'restrict' }),
 		email: text('email').notNull(),
 		uso: text('uso').$type<UsoEmail>().notNull().default('COBRANZA'),
 		activo: boolean('activo').notNull().default(true),
@@ -149,6 +145,30 @@ export const serviciosEmails = pgTable(
 			'servicios_emails_uso_chk',
 			sql`${table.uso} in ('COMPARTIDO', 'FACTURACION', 'COBRANZA')`
 		)
+	]
+);
+
+/**
+ * Etiquetas a las que pertenece cada mail del servicio.
+ *
+ * Un mismo mail puede estar en varias etiquetas (por ejemplo un correo general
+ * que recibe todos los destinos y direcciones específicas por destino). El uso
+ * (facturación / cobranza) sigue siendo del mail, no de cada etiqueta.
+ */
+export const serviciosEmailsEtiquetas = pgTable(
+	'servicios_emails_etiquetas',
+	{
+		id: serial('id').primaryKey(),
+		emailId: integer('email_id')
+			.notNull()
+			.references(() => serviciosEmails.id, { onDelete: 'cascade' }),
+		etiquetaId: integer('etiqueta_id')
+			.notNull()
+			.references(() => serviciosEtiquetas.id, { onDelete: 'restrict' }),
+		creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [
+		unique('servicios_emails_etiquetas_email_etiqueta_uq').on(table.emailId, table.etiquetaId)
 	]
 );
 
@@ -210,6 +230,7 @@ export const exclusionesCobranza = pgTable('exclusiones_cobranza', {
 export type PeriodoCobranza = typeof periodosCobranza.$inferSelect;
 export type ComprobanteCobranza = typeof comprobantesCobranza.$inferSelect;
 export type EmailServicio = typeof serviciosEmails.$inferSelect;
+export type EmailServicioEtiqueta = typeof serviciosEmailsEtiquetas.$inferSelect;
 export type ImportacionEmails = typeof importacionesEmails.$inferSelect;
 export type PlantillaCobranza = typeof plantillasCobranza.$inferSelect;
 export type ExclusionCobranza = typeof exclusionesCobranza.$inferSelect;

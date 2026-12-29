@@ -5,6 +5,7 @@ import {
 	lotesEnvioCobranzaItems,
 	servicios,
 	serviciosEmails,
+	serviciosEmailsEtiquetas,
 	serviciosEtiquetas
 } from '../base-datos/index.ts';
 import { enviarEstadoCuenta } from './envios-cobranza.ts';
@@ -226,9 +227,13 @@ export async function crearLote(datos: CrearLote) {
 	const destinos = await db
 		.select({
 			servicioId: serviciosEmails.servicioId,
-			etiquetaId: serviciosEmails.etiquetaId
+			etiquetaId: serviciosEmailsEtiquetas.etiquetaId
 		})
 		.from(serviciosEmails)
+		.innerJoin(
+			serviciosEmailsEtiquetas,
+			eq(serviciosEmailsEtiquetas.emailId, serviciosEmails.id)
+		)
 		.where(
 			and(
 				inArray(serviciosEmails.servicioId, datos.servicioIds),
@@ -236,8 +241,8 @@ export async function crearLote(datos: CrearLote) {
 				inArray(serviciosEmails.uso, usosDeLista('COBRANZA'))
 			)
 		)
-		.groupBy(serviciosEmails.servicioId, serviciosEmails.etiquetaId)
-		.orderBy(asc(serviciosEmails.servicioId), asc(serviciosEmails.etiquetaId));
+		.groupBy(serviciosEmails.servicioId, serviciosEmailsEtiquetas.etiquetaId)
+		.orderBy(asc(serviciosEmails.servicioId), asc(serviciosEmailsEtiquetas.etiquetaId));
 	if (destinos.length === 0) {
 		throw new Error('Los servicios seleccionados no tienen mails de cobranza');
 	}

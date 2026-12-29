@@ -6,6 +6,7 @@ import {
 	modalidadesCobranza,
 	servicios,
 	serviciosEmails,
+	serviciosEmailsEtiquetas,
 	serviciosEtiquetas,
 	tiposCliente,
 	tiposGestion,
@@ -250,13 +251,18 @@ export async function importarServicios(filas: FilaServicio[]): Promise<ResumenI
 
 			const destinos = destinosDeFila(fila);
 			if (destinos.length > 0) {
-				await tx.insert(serviciosEmails).values(
-					destinos.map((destino) => ({
-						servicioId: creado.id,
-						etiquetaId,
-						email: destino.email,
-						uso: destino.uso
-					}))
+				const insertados = await tx
+					.insert(serviciosEmails)
+					.values(
+						destinos.map((destino) => ({
+							servicioId: creado.id,
+							email: destino.email,
+							uso: destino.uso
+						}))
+					)
+					.returning({ id: serviciosEmails.id });
+				await tx.insert(serviciosEmailsEtiquetas).values(
+					insertados.map((fila) => ({ emailId: fila.id, etiquetaId }))
 				);
 				emails += destinos.length;
 				for (const destino of destinos) {

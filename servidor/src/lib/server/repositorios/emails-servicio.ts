@@ -5,6 +5,7 @@ import {
 	importacionesEmails,
 	servicios,
 	serviciosEmails,
+	serviciosEmailsEtiquetas,
 	serviciosEtiquetas
 } from '../base-datos/index.ts';
 import {
@@ -46,8 +47,10 @@ export interface EmailServicioListado {
 	email: string;
 	uso: UsoEmail;
 	activo: boolean;
-	/** Destino al que pertenece el mail. */
-	etiquetaId: number;
+	/** Etiquetas a las que pertenece el mail (el mismo mail puede estar en varias). */
+	etiquetaIds: number[];
+	/** Primera etiqueta del mail; se conserva por compatibilidad con consumidores viejos. */
+	etiquetaId: number | null;
 }
 
 export interface EmailsServicio {
@@ -62,11 +65,48 @@ const columnas = {
 	id: serviciosEmails.id,
 	email: serviciosEmails.email,
 	uso: serviciosEmails.uso,
-	activo: serviciosEmails.activo,
-	etiquetaId: serviciosEmails.etiquetaId
+	activo: serviciosEmails.activo
 };
 
-/** Todos los mails activos del servicio, con su destino y sus etiquetas. */
+type FilaEmail = {
+	id: number;
+	email: string;
+	uso: UsoEmail;
+	activo: boolean;
+};
+
+/** Ids de etiquetas agrupados por email. */
+async function etiquetasPorEmail(emailIds: number[]): Promise<Map<number, number[]>> {
+	const mapa = new Map<number, number[]>();
+	if (emailIds.length === 0) return mapa;
+	const vinculos = await db
+		.select({
+			emailId: serviciosEmailsEtiquetas.emailId,
+			etiquetaId: serviciosEmailsEtiquetas.etiquetaId
+		})
+		.from(serviciosEmailsEtiquetas)
+		.where(inArray(serviciosEmailsEtiquetas.emailId, emailIds))
+		.orderBy(asc(serviciosEmailsEtiquetas.etiquetaId));
+	for (const vinculo of vinculos) {
+		const lista = mapa.get(vinculo.emailId) ?? [];
+		lista.push(vinculo.etiquetaId);
+		mapa.set(vinculo.emailId, lista);
+	}
+	return mapa;
+}
+
+function listadoEmail(fila: FilaEmail, etiquetaIds: number[]): EmailServicioListado {
+	return {
+		id: fila.id,
+		email: fila.email,
+		uso: fila.uso,
+		activo: fila.activo,
+		etiquetaIds,
+		etiquetaId: etiquetaIds[0] ?? null
+	};
+}
+
+/** Todos los mails activos del servicio, con su uso y sus etiquetas. */
 export async function listarEmailsServicio(servicioId: number): Promise<EmailsServicio> {
 	const [emails, etiquetas] = await Promise.all([
 		db
@@ -76,10 +116,11 @@ export async function listarEmailsServicio(servicioId: number): Promise<EmailsSe
 			.orderBy(asc(serviciosEmails.email)),
 		listarEtiquetasServicio(servicioId)
 	]);
+	const porEmail = await etiquetasPorEmail(emails.map((email) => email.id));
 	return {
 		servicioId,
 		modo: modoEmails(emails.map((email) => email.uso)),
-		emails,
+		emails: emails.map((email) => listadoEmail(email, porEmail.get(email.id) ?? [])),
 		etiquetas
 	};
 }
@@ -116,12 +157,16 @@ export async function emailsParaEnvioEtiqueta(
 	lista: ListaEmail
 ): Promise<string[]> {
 	const filas = await db
-		.select({ email: serviciosEmails.email })
+		.selectDistinct({ email: serviciosEmails.email })
 		.from(serviciosEmails)
+		.innerJoin(
+			serviciosEmailsEtiquetas,
+			eq(serviciosEmailsEtiquetas.emailId, serviciosEmails.id)
+		)
 		.where(
 			and(
 				eq(serviciosEmails.servicioId, servicioId),
-				eq(serviciosEmails.etiquetaId, etiquetaId),
+				eq(serviciosEmailsEtiquetas.etiquetaId, etiquetaId),
 				eq(serviciosEmails.activo, true),
 				inArray(serviciosEmails.uso, usosDeLista(lista))
 			)
@@ -135,28 +180,33 @@ export interface ResumenAltaEmails {
 	existentes: number;
 	reactivados: number;
 	compartidos: number;
-	/** Mails que ya existían y cambiaron de etiqueta. */
+	/** Vínculos nuevos a etiquetas de mails que ya existían. */
+	vinculados: number;
+	/** Se conserva por compatibilidad: con varias etiquetas un mail no se mueve al agregarlo. */
 	movidos: number;
-	/** Etiqueta donde quedaron los mails agregados. */
+	/** Primera etiqueta donde quedaron los mails agregados. */
 	etiquetaId: number;
+	/** Etiquetas a las que se agregaron los mails. */
+	etiquetaIds: number[];
 	emails: string[];
 }
 
 /**
- * Agrega varios mails a un listado.
+ * Agrega varios mails a uno o más destinos.
  *
  * Si el mail ya existía para el otro listado, pasa a COMPARTIDO: la operación
- * nunca lo saca de donde ya estaba. Si estaba dado de baja, se reactiva. Si
- * estaba en otra etiqueta del mismo servicio, se mueve a la elegida (un mail
- * vive una sola vez por servicio, así no se manda dos veces la misma factura).
- * Si algún email es inválido no se agrega ninguno (para no guardar typos).
+ * nunca lo saca de donde ya estaba. Si estaba dado de baja, se reactiva y se
+ * le asignan los destinos pedidos. Si ya estaba activo, se agregan los vínculos
+ * que faltaban sin quitarlo de sus otras etiquetas. Si algún email es inválido
+ * no se agrega ninguno (para no guardar typos).
  */
 export async function agregarEmailsServicio(
 	servicioId: number,
 	emails: string[],
 	uso: UsoEmail,
 	usuario?: string,
-	etiquetaId?: number | null
+	etiquetaId?: number | null,
+	etiquetaIds?: number[]
 ): Promise<ResumenAltaEmails> {
 	if (!esUsoEmail(uso)) throw new Error('Destino de email inválido');
 	const normalizados = normalizarEmails(emails);
@@ -164,12 +214,20 @@ export async function agregarEmailsServicio(
 	const invalidos = emailsInvalidos(normalizados);
 	if (invalidos.length > 0) throw new Error(`Email inválido: ${invalidos.join(', ')}`);
 
-	const destinoEtiqueta =
-		etiquetaId === undefined || etiquetaId === null
-			? await etiquetaGeneralPara(servicioId)
-			: etiquetaId;
-	if (!(await etiquetaPerteneceAServicio(destinoEtiqueta, servicioId))) {
-		throw new Error('La etiqueta elegida no pertenece al servicio o está desactivada');
+	const pedidas =
+		etiquetaIds && etiquetaIds.length > 0
+			? etiquetaIds.map(Number)
+			: etiquetaId !== undefined && etiquetaId !== null
+				? [Number(etiquetaId)]
+				: [await etiquetaGeneralPara(servicioId)];
+	const destinos = [...new Set(pedidas)];
+	if (destinos.length === 0 || destinos.some((id) => !Number.isInteger(id) || id <= 0)) {
+		throw new Error('Etiqueta de destino inválida');
+	}
+	for (const destino of destinos) {
+		if (!(await etiquetaPerteneceAServicio(destino, servicioId))) {
+			throw new Error('La etiqueta elegida no pertenece al servicio o está desactivada');
+		}
 	}
 
 	const actuales = await db
@@ -182,52 +240,67 @@ export async function agregarEmailsServicio(
 	let existentes = 0;
 	let reactivados = 0;
 	let compartidos = 0;
-	let movidos = 0;
+	let vinculados = 0;
 
 	await db.transaction(async (tx) => {
+		const ahora = new Date();
 		for (const email of normalizados) {
 			const actual = porEmail.get(email);
+			let emailId: number;
 			if (!actual) {
+				const [creado] = await tx
+					.insert(serviciosEmails)
+					.values({ servicioId, email, uso })
+					.returning({ id: serviciosEmails.id });
+				emailId = creado.id;
 				nuevos.push(email);
-				continue;
+			} else {
+				emailId = actual.id;
+				if (!actual.activo) {
+					await tx
+						.update(serviciosEmails)
+						.set({
+							activo: true,
+							uso,
+							bajaEn: null,
+							bajaPor: null,
+							bajaMotivo: null,
+							actualizadoEn: ahora
+						})
+						.where(eq(serviciosEmails.id, actual.id));
+					await tx
+						.delete(serviciosEmailsEtiquetas)
+						.where(eq(serviciosEmailsEtiquetas.emailId, actual.id));
+					reactivados++;
+				} else {
+					const destinoUso = combinarUso(actual.uso, uso);
+					if (destinoUso !== actual.uso) {
+						await tx
+							.update(serviciosEmails)
+							.set({ uso: destinoUso, actualizadoEn: ahora })
+							.where(eq(serviciosEmails.id, actual.id));
+						if (destinoUso === 'COMPARTIDO') compartidos++;
+					}
+				}
 			}
-			if (!actual.activo) {
-				await tx
-					.update(serviciosEmails)
-					.set({ activo: true, uso, etiquetaId: destinoEtiqueta, actualizadoEn: new Date() })
-					.where(eq(serviciosEmails.id, actual.id));
-				reactivados++;
-				continue;
+
+			const agregados = await tx
+				.insert(serviciosEmailsEtiquetas)
+				.values(destinos.map((destinoId) => ({ emailId, etiquetaId: destinoId })))
+				.onConflictDoNothing()
+				.returning({ id: serviciosEmailsEtiquetas.id });
+			if (actual?.activo && agregados.length > 0) vinculados += 1;
+			if (actual?.activo && agregados.length === 0) {
+				const destinoUso = combinarUso(actual.uso, uso);
+				if (destinoUso === actual.uso) existentes++;
 			}
-			const destino = combinarUso(actual.uso, uso);
-			const cambiaEtiqueta = actual.etiquetaId !== destinoEtiqueta;
-			if (destino === actual.uso && !cambiaEtiqueta) {
-				existentes++;
-				continue;
-			}
-			await tx
-				.update(serviciosEmails)
-				.set({
-					uso: destino,
-					...(cambiaEtiqueta ? { etiquetaId: destinoEtiqueta } : {}),
-					actualizadoEn: new Date()
-				})
-				.where(eq(serviciosEmails.id, actual.id));
-			if (destino === 'COMPARTIDO' && destino !== actual.uso) compartidos++;
-			if (cambiaEtiqueta) movidos++;
 		}
 
-		if (nuevos.length > 0) {
-			await tx
-				.insert(serviciosEmails)
-				.values(nuevos.map((email) => ({ servicioId, email, uso, etiquetaId: destinoEtiqueta })));
-		}
-
-		if (nuevos.length + reactivados + compartidos + movidos > 0) {
+		if (nuevos.length + reactivados + compartidos + vinculados > 0) {
 			await tx.insert(auditoriaCobranza).values({
 				servicioId,
 				accion: 'EMAILS_AGREGADOS',
-				detalle: { uso, etiquetaId: destinoEtiqueta, nuevos, reactivados, compartidos, movidos },
+				detalle: { uso, etiquetaIds: destinos, nuevos, reactivados, compartidos, vinculados },
 				usuario
 			});
 		}
@@ -238,12 +311,13 @@ export async function agregarEmailsServicio(
 		existentes,
 		reactivados,
 		compartidos,
-		movidos,
-		etiquetaId: destinoEtiqueta,
+		vinculados,
+		movidos: 0,
+		etiquetaId: destinos[0],
+		etiquetaIds: destinos,
 		emails: normalizados
 	};
 }
-
 /** Cambia el destino de un mail (compartido, solo facturación o solo cobranza). */
 export async function cambiarUsoEmail(
 	id: number,
@@ -256,15 +330,8 @@ export async function cambiarUsoEmail(
 		.from(serviciosEmails)
 		.where(eq(serviciosEmails.id, id));
 	if (!actual) throw new Error('El email no existe');
-	if (actual.uso === uso) {
-		return {
-			id: actual.id,
-			email: actual.email,
-			uso: actual.uso,
-			activo: actual.activo,
-			etiquetaId: actual.etiquetaId
-		};
-	}
+	const etiquetaIds = (await etiquetasPorEmail([actual.id])).get(actual.id) ?? [];
+	if (actual.uso === uso) return listadoEmail(actual, etiquetaIds);
 
 	await db.transaction(async (tx) => {
 		await tx
@@ -279,17 +346,81 @@ export async function cambiarUsoEmail(
 		});
 	});
 
-	return {
-		id: actual.id,
-		email: actual.email,
-		uso,
-		activo: actual.activo,
-		etiquetaId: actual.etiquetaId
-	};
+	return listadoEmail({ ...actual, uso }, etiquetaIds);
 }
 
-/** Mueve un mail a otra etiqueta del mismo servicio. */
+async function etiquetasDeEmail(emailId: number): Promise<number[]> {
+	return (await etiquetasPorEmail([emailId])).get(emailId) ?? [];
+}
+
+/**
+ * Agrega o mueve un mail a una etiqueta del mismo servicio.
+ *
+ * Con `etiquetaOrigenId` lo saca solo de esa etiqueta (mover); sin origen lo
+ * suma manteniendo sus otras etiquetas (copiar).
+ */
 export async function cambiarEtiquetaEmail(
+	id: number,
+	etiquetaId: number,
+	usuario?: string,
+	etiquetaOrigenId?: number
+): Promise<EmailServicioListado> {
+	const [actual] = await db
+		.select({ ...columnas, servicioId: serviciosEmails.servicioId })
+		.from(serviciosEmails)
+		.where(eq(serviciosEmails.id, id));
+	if (!actual) throw new Error('El email no existe');
+	if (!(await etiquetaPerteneceAServicio(etiquetaId, actual.servicioId))) {
+		throw new Error('La etiqueta elegida no pertenece al servicio o está desactivada');
+	}
+	if (etiquetaOrigenId !== undefined) {
+		if (!Number.isInteger(etiquetaOrigenId) || etiquetaOrigenId <= 0) {
+			throw new Error('Etiqueta de origen inválida');
+		}
+		if (etiquetaOrigenId === etiquetaId) return listadoEmail(actual, await etiquetasDeEmail(actual.id));
+		if (
+			!(await etiquetaPerteneceAServicio(etiquetaOrigenId, actual.servicioId, {
+				requerirActiva: false
+			}))
+		) {
+			throw new Error('La etiqueta de origen no pertenece al servicio');
+		}
+	}
+
+	await db.transaction(async (tx) => {
+		if (etiquetaOrigenId !== undefined) {
+			await tx
+				.delete(serviciosEmailsEtiquetas)
+				.where(
+					and(
+						eq(serviciosEmailsEtiquetas.emailId, id),
+						eq(serviciosEmailsEtiquetas.etiquetaId, etiquetaOrigenId)
+					)
+				);
+		}
+		await tx
+			.insert(serviciosEmailsEtiquetas)
+			.values({ emailId: id, etiquetaId })
+			.onConflictDoNothing();
+		if (!actual.activo) {
+			await tx
+				.update(serviciosEmails)
+				.set({ activo: true, actualizadoEn: new Date() })
+				.where(eq(serviciosEmails.id, id));
+		}
+		await tx.insert(auditoriaCobranza).values({
+			servicioId: actual.servicioId,
+			accion: etiquetaOrigenId !== undefined ? 'EMAIL_ETIQUETA_MOVIDA' : 'EMAIL_ETIQUETA_AGREGADA',
+			detalle: { email: actual.email, origen: etiquetaOrigenId ?? null, destino: etiquetaId },
+			usuario: usuario ?? null
+		});
+	});
+
+	return listadoEmail({ ...actual, activo: true }, await etiquetasDeEmail(actual.id));
+}
+
+/** Quita un mail de una etiqueta; si no le queda ninguna, queda dado de baja. */
+export async function quitarEtiquetaEmail(
 	id: number,
 	etiquetaId: number,
 	usuario?: string
@@ -299,41 +430,42 @@ export async function cambiarEtiquetaEmail(
 		.from(serviciosEmails)
 		.where(eq(serviciosEmails.id, id));
 	if (!actual) throw new Error('El email no existe');
-	if (actual.etiquetaId === etiquetaId) {
-		return {
-			id: actual.id,
-			email: actual.email,
-			uso: actual.uso,
-			activo: actual.activo,
-			etiquetaId: actual.etiquetaId
-		};
-	}
-	if (!(await etiquetaPerteneceAServicio(etiquetaId, actual.servicioId))) {
-		throw new Error('La etiqueta elegida no pertenece al servicio o está desactivada');
-	}
 
-	await db.transaction(async (tx) => {
-		await tx
-			.update(serviciosEmails)
-			.set({ etiquetaId, actualizadoEn: new Date() })
-			.where(eq(serviciosEmails.id, id));
+	const quedan = await db.transaction(async (tx) => {
+		const borrados = await tx
+			.delete(serviciosEmailsEtiquetas)
+			.where(
+				and(
+					eq(serviciosEmailsEtiquetas.emailId, id),
+					eq(serviciosEmailsEtiquetas.etiquetaId, etiquetaId)
+				)
+			)
+			.returning({ id: serviciosEmailsEtiquetas.id });
+		if (borrados.length === 0) throw new Error('El email no pertenece a esa etiqueta');
+		const restantes = await tx
+			.select({ id: serviciosEmailsEtiquetas.id })
+			.from(serviciosEmailsEtiquetas)
+			.where(eq(serviciosEmailsEtiquetas.emailId, id));
+		if (restantes.length === 0) {
+			await tx
+				.update(serviciosEmails)
+				.set({ activo: false, actualizadoEn: new Date() })
+				.where(eq(serviciosEmails.id, id));
+		}
 		await tx.insert(auditoriaCobranza).values({
 			servicioId: actual.servicioId,
-			accion: 'EMAIL_ETIQUETA_CAMBIADA',
-			detalle: { email: actual.email, anterior: actual.etiquetaId, nuevo: etiquetaId },
+			accion: 'EMAIL_ETIQUETA_QUITADA',
+			detalle: { email: actual.email, etiquetaId, quedoBaja: restantes.length === 0 },
 			usuario: usuario ?? null
 		});
+		return restantes;
 	});
 
-	return {
-		id: actual.id,
-		email: actual.email,
-		uso: actual.uso,
-		activo: actual.activo,
-		etiquetaId
-	};
+	return listadoEmail(
+		{ ...actual, activo: quedan.length > 0 ? actual.activo : false },
+		await etiquetasDeEmail(actual.id)
+	);
 }
-
 export interface ResultadoBajaEmail {
 	eliminado: boolean;
 	/** Destino que conserva el mail, o `null` si quedó dado de baja. */
@@ -698,15 +830,19 @@ export async function importarPlanillaEmails(datos: {
 			const actuales = mailsPorServicio.get(cambio.servicioId) ?? [];
 			const porEmail = new Map(actuales.map((mail) => [mail.email.toLowerCase(), mail]));
 
-			if (cambio.nuevos.length > 0) {
-				await tx.insert(serviciosEmails).values(
-					cambio.nuevos.map((email) => ({
+			const generalId = generalPorServicio.get(cambio.servicioId)!;
+			for (const email of cambio.nuevos) {
+				const [creado] = await tx
+					.insert(serviciosEmails)
+					.values({
 						servicioId: cambio.servicioId,
-						etiquetaId: generalPorServicio.get(cambio.servicioId)!,
 						email,
 						uso: 'COBRANZA' as const
-					}))
-				);
+					})
+					.returning({ id: serviciosEmails.id });
+				await tx
+					.insert(serviciosEmailsEtiquetas)
+					.values({ emailId: creado.id, etiquetaId: generalId });
 			}
 
 			for (const email of cambio.reactivados) {
@@ -723,6 +859,15 @@ export async function importarPlanillaEmails(datos: {
 						actualizadoEn: ahora
 					})
 					.where(eq(serviciosEmails.id, actual.id));
+				const vinculos = await tx
+					.select({ id: serviciosEmailsEtiquetas.id })
+					.from(serviciosEmailsEtiquetas)
+					.where(eq(serviciosEmailsEtiquetas.emailId, actual.id));
+				if (vinculos.length === 0) {
+					await tx
+						.insert(serviciosEmailsEtiquetas)
+						.values({ emailId: actual.id, etiquetaId: generalId });
+				}
 			}
 
 			for (const email of cambio.aCompartido) {

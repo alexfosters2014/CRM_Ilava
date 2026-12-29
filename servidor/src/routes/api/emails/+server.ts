@@ -15,11 +15,12 @@ export const GET: RequestHandler = async ({ url }) => {
 
 /**
  * POST /api/emails
- * Body: { servicioId, emails: "luis@x.com; marta@y.com", uso?, etiquetaId? }
+ * Body: { servicioId, emails: "luis@x.com; marta@y.com", uso?, etiquetaId?, etiquetaIds? }
  *
  * `uso` debe ser COMPARTIDO, FACTURACION o COBRANZA (por defecto COBRANZA).
- * `etiquetaId` elige el destino dentro del servicio; sin él van a "General".
- * Acepta varios separados por `;`, `,` o salto de línea.
+ * `etiquetaIds` agrega el mismo mail a varias etiquetas del servicio;
+ * `etiquetaId` mantiene la compatibilidad con un solo destino. Sin ninguno van
+ * a "General". Acepta varios mails separados por `;`, `,` o salto de línea.
  */
 export const POST: RequestHandler = async ({ request }) => {
 	const cuerpo = await request.json().catch(() => null);
@@ -35,6 +36,17 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (etiquetaId !== undefined && (!Number.isInteger(etiquetaId) || etiquetaId <= 0)) {
 		return json({ error: 'etiquetaId inválido' }, { status: 400 });
 	}
+	let etiquetaIds: number[] | undefined;
+	if (cuerpo?.etiquetaIds !== undefined && cuerpo?.etiquetaIds !== null) {
+		if (!Array.isArray(cuerpo.etiquetaIds) || cuerpo.etiquetaIds.length === 0) {
+			return json({ error: 'etiquetaIds inválido' }, { status: 400 });
+		}
+		const ids: number[] = cuerpo.etiquetaIds.map((id: unknown) => Number(id));
+		if (ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+			return json({ error: 'etiquetaIds inválido' }, { status: 400 });
+		}
+		etiquetaIds = ids;
+	}
 	const crudo: string = Array.isArray(cuerpo?.emails)
 		? cuerpo.emails.join(';')
 		: String(cuerpo?.emails ?? cuerpo?.email ?? '');
@@ -48,7 +60,8 @@ export const POST: RequestHandler = async ({ request }) => {
 			emails,
 			uso,
 			await usuarioDePeticion(request, cuerpo?.usuario),
-			etiquetaId
+			etiquetaId,
+			etiquetaIds
 		);
 		return json({ ...resultado, uso }, { status: 201 });
 	} catch (error) {
