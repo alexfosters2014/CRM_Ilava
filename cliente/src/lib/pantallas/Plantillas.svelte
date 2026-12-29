@@ -17,6 +17,7 @@
 		listarCatalogos,
 		listarFacturas,
 		listarPlantillas,
+		listarServicios,
 		listarVariables,
 		obtenerConfiguracionFacturacion,
 		procesarActualizacionPlantillas,
@@ -25,6 +26,7 @@
 		type GrupoPlantillas,
 		type LineaPlantilla,
 		type PlantillaListado,
+		type ServicioListado,
 		type ResumenActualizacionPlantillas,
 		type ResumenImportacion,
 		type Variable
@@ -147,6 +149,7 @@
 
 	// Modal de documento: cabecera, auxiliares y líneas
 	let modalPlantilla = $state<PlantillaListado | null>(null);
+	let servicios = $state<ServicioListado[]>([]);
 	let ocupadoModal = $state(false);
 	let errorModal = $state<string | null>(null);
 
@@ -213,6 +216,11 @@
 	}
 
 	let documentoModal = $derived(modalPlantilla ? documentoDe(modalPlantilla) : null);
+	let servicioModal = $derived(
+		modalPlantilla
+			? servicios.find((servicio) => servicio.id === modalPlantilla?.servicioId) ?? null
+			: null
+	);
 
 	async function sincronizarModal() {
 		await cargar(true);
@@ -362,14 +370,16 @@
 		if (!silencioso) cargando = true;
 		error = null;
 		try {
-			const [datos, catalogosApi, variablesApi] = await Promise.all([
+			const [datos, catalogosApi, variablesApi, serviciosApi] = await Promise.all([
 				listarPlantillas(),
 				listarCatalogos(),
-				listarVariables()
+				listarVariables(),
+				listarServicios()
 			]);
 			grupos = datos;
 			catalogos = catalogosApi;
 			variables = variablesApi;
+			servicios = serviciosApi;
 			// Las plantillas que ya no existen no deben quedar seleccionadas.
 			const vigentes = new Set(datos.flatMap((grupo) => grupo.plantillas.map((p) => p.id)));
 			seleccionadas = seleccionadas.filter((id) => vigentes.has(id));
@@ -1555,6 +1565,9 @@
 			opcionesComprobante={(catalogos?.tiposComprobantes ?? []).map((comprobante) => comprobante.nombre)}
 			opcionesPrecio={preciosParaMoneda(modalPlantilla?.monedaId ?? null).map((precio) => precio.nombre)}
 			opcionesEtiqueta={modalPlantilla ? opcionesEtiquetaDe(modalPlantilla) : []}
+			servicio={servicioModal}
+			onServicioCambiado={sincronizarModal}
+			onServicioGuardado={sincronizarModal}
 			variables={variables.map((variable) => variable.nombre)}
 			onVariableCreada={registrarVariableCreada}
 			ocupado={ocupadoModal}
