@@ -45,8 +45,10 @@ export interface EmailServicio {
 	email: string;
 	uso: UsoEmail;
 	activo: boolean;
-	/** Destino al que pertenece el mail. */
-	etiquetaId: number;
+	/** Etiquetas a las que pertenece el mail (puede estar en varias). */
+	etiquetaIds: number[];
+	/** Primera etiqueta; compatibilidad con respuestas viejas. */
+	etiquetaId?: number | null;
 }
 
 /** Etiqueta de destino del servicio (MELO, RIVERA...). */
@@ -72,7 +74,9 @@ export interface ResumenAltaEmails {
 	existentes: number;
 	reactivados: number;
 	compartidos: number;
-	/** Mails que ya existían y cambiaron de etiqueta. */
+	/** Vínculos nuevos a etiquetas de mails que ya existían. */
+	vinculados?: number;
+	/** Se conserva por compatibilidad. */
 	movidos: number;
 	emails: string[];
 }
@@ -308,12 +312,12 @@ export async function agregarEmailsServicio(
 	servicioId: number,
 	emails: string,
 	uso: UsoEmail = 'COBRANZA',
-	etiquetaId?: number | null
-): Promise<ResumenAltaEmails & { uso: UsoEmail; etiquetaId: number }> {
+	etiquetaIds?: number[]
+): Promise<ResumenAltaEmails & { uso: UsoEmail; etiquetaId: number; etiquetaIds?: number[] }> {
 	const res = await fetch('/api/emails', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ servicioId, emails, uso, etiquetaId })
+		body: JSON.stringify({ servicioId, emails, uso, etiquetaIds })
 	});
 	const respuesta = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo agregar el email');
@@ -331,15 +335,34 @@ export async function cambiarUsoEmail(id: number, uso: UsoEmail): Promise<EmailS
 	return respuesta;
 }
 
-/** Mueve un mail a otra etiqueta del mismo servicio. */
-export async function cambiarEtiquetaEmail(id: number, etiquetaId: number): Promise<EmailServicio> {
+/**
+ * Copia un mail a otra etiqueta del mismo servicio o, si se indica el origen,
+ * lo mueve quitándolo solo de esa etiqueta.
+ */
+export async function cambiarEtiquetaEmail(
+	id: number,
+	etiquetaId: number,
+	etiquetaOrigenId?: number
+): Promise<EmailServicio> {
 	const res = await fetch(`/api/emails/${id}`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ etiquetaId })
+		body: JSON.stringify({ etiquetaId, etiquetaOrigenId })
 	});
 	const respuesta = await res.json().catch(() => ({}));
 	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo cambiar la etiqueta');
+	return respuesta;
+}
+
+/** Quita un mail de una etiqueta; si no le quedan otras, deja de estar activo. */
+export async function quitarEtiquetaEmail(id: number, etiquetaId: number): Promise<EmailServicio> {
+	const res = await fetch(`/api/emails/${id}?etiquetaId=${etiquetaId}`, {
+		method: 'DELETE',
+		headers: { 'Content-Type': 'application/json' },
+		body: '{}'
+	});
+	const respuesta = await res.json().catch(() => ({}));
+	if (!res.ok) throw new Error(respuesta?.error ?? 'No se pudo quitar de la etiqueta');
 	return respuesta;
 }
 

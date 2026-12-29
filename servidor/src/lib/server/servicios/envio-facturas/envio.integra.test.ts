@@ -37,6 +37,7 @@ import {
 	plantillas,
 	servicios,
 	serviciosEmails,
+	serviciosEmailsEtiquetas,
 	serviciosEtiquetas,
 	tiposCliente,
 	tiposGestion,
@@ -96,13 +97,18 @@ async function crearServicio(
 		.returning({ id: serviciosEtiquetas.id });
 
 	if (mails.length > 0) {
-		await db.insert(serviciosEmails).values(
-			mails.map((email) => ({
-				servicioId: servicio.id,
-				etiquetaId: general.id,
-				email,
-				uso: 'FACTURACION' as const
-			}))
+		const insertados = await db
+			.insert(serviciosEmails)
+			.values(
+				mails.map((email) => ({
+					servicioId: servicio.id,
+					email,
+					uso: 'FACTURACION' as const
+				}))
+			)
+			.returning({ id: serviciosEmails.id });
+		await db.insert(serviciosEmailsEtiquetas).values(
+			insertados.map((fila) => ({ emailId: fila.id, etiquetaId: general.id }))
 		);
 	}
 	return servicio.id;

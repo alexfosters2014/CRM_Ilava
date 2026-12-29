@@ -1,11 +1,16 @@
 <script lang="ts">
 	/**
 	 * Modal de edición de un servicio: datos generales, etiquetas de destino y
-	 * mails. Se usa desde la pantalla Servicios y desde el modal de plantilla.
+	 * mails agrupados por etiqueta.
 	 *
 	 * Los mails y etiquetas se guardan al instante; los cambios generales se
 	 * persisten con el botón Guardar. Avisa al padre con `onCambio` después de
 	 * cada cambio de mails/etiquetas y con `onGuardado` al guardar el servicio.
+	 *
+	 * Los mails se pueden arrastrar a otra tarjeta/chip de etiqueta para moverlos;
+	 * el botón de copiar también se arrastra para copiarlos sin quitarlos de la
+	 * etiqueta original. En táctil/teclado, los botones de mover y copiar piden
+	 * elegir una etiqueta destino.
 	 */
 	import { onMount, untrack } from 'svelte';
 	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
@@ -18,10 +23,10 @@
 		cambiarEtiquetaEmail,
 		cambiarUsoEmail,
 		crearEtiquetaServicio,
-		eliminarEmailServicio,
 		listarCatalogos,
 		listarEmailsServicio,
 		listarGruposCobranza,
+		quitarEtiquetaEmail,
 		unificarEmailsServicio,
 		type Catalogos,
 		type EmailServicio,
@@ -32,6 +37,7 @@
 		type TipoNumeracion,
 		type UsoEmail
 	} from '#lib/servicios-datos-api/index.ts';
+	import { esEtiquetaGeneral } from '#lib/servicios/etiquetas.ts';
 
 	interface Props {
 		servicio: ServicioListado;
@@ -58,6 +64,13 @@
 		};
 	}
 
+	type ModoMovimiento = 'mover' | 'copiar';
+	interface AccionEmail {
+		emailId: number;
+		origenId: number;
+		modo: ModoMovimiento;
+	}
+
 	let edicion = $state(edicionInicial(untrack(() => servicio)));
 	let catalogos = $state<Catalogos | null>(null);
 	let gruposCobranza = $state<GrupoCobranzaAdmin[]>([]);
@@ -74,7 +87,9 @@
 	let mensajeEmails = $state('');
 	let nuevoEmail = $state('');
 	let nuevoUso = $state<UsoEmail>('COBRANZA');
-	let etiquetaDestino = $state<number | ''>('');
+	let destinosSeleccionados = $state<number[]>([]);
+	let nuevosPorEtiqueta = $state<Record<number, string>>({});
+	let usosPorEtiqueta = $state<Record<number, UsoEmail>>({});
 	// Gestión de etiquetas del servicio.
 	let nuevaEtiquetaNombre = $state('');
 	let etiquetaSeleccionada = $state<number | ''>('');
@@ -82,6 +97,10 @@
 	let nombreEtiquetaBorrador = $state('');
 	let guardandoEtiqueta = $state(false);
 	let errorEtiqueta = $state<string | null>(null);
+	// Arrastre y fallback táctil/teclado.
+	let arrastre = $state<AccionEmail | null>(null);
+	let destinoResaltado = $state<number | null>(null);
+	let accionPendiente = $state<AccionEmail | null>(null);
 
 	const textoModo: Record<ModoEmails, string> = {
 		VACIO: 'Sin emails',
@@ -89,6 +108,20 @@
 		SEPARADO: 'Listados separados',
 		MIXTO: 'Listado mixto'
 	};
+
+	let grupos = $derived(
+		etiquetas.map((etiqueta) => ({
+			etiqueta,
+			mails: emails.filter((email) => email.etiquetaIds.includes(etiqueta.id))
+		}))
+	);
+	let etiquetasActivas = $derived(etiquetas.filter((etiqueta) => etiqueta.activo));
+	let destinosActivosSeleccionados = $derived(
+		destinosSeleccionados.filter((id) => etiquetas.some((etiqueta) => etiqueta.id === id && etiqueta.activo))
+	);
+	let emailAccionPendiente = $derived(
+		accionPendiente ? (emails.find((email) => email.id === accionPendiente?.emailId) ?? null) : null
+	);
 
 	onMount(() => {
 		void cargarCatalogos();
@@ -115,12 +148,23 @@
 			emails = datos.emails;
 			etiquetas = datos.etiquetas;
 			modoEmails = datos.modo;
-			const activas = etiquetas.filter((etiqueta) => etiqueta.activo);
-			if (!activas.some((etiqueta) => etiqueta.id === etiquetaDestino)) {
-				etiquetaDestino = activas[0]?.id ?? '';
+
+			const activas = etiquetas.filter((etiqueta) => etiqueta.activo).map((etiqueta) => etiqueta.id);
+			destinosSeleccionados = destinosSeleccionados.filter((id) => activas.includes(id));
+			if (destinosSeleccionados.length === 0) {
+				const general =
+					etiquetas.find((etiqueta) => etiqueta.activo && esEtiquetaGeneral(etiqueta.nombre)) ??
+					etiquetas.find((etiqueta) => etiqueta.activo);
+				destinosSeleccionados = general ? [general.id] : [];
 			}
 			if (!etiquetas.some((etiqueta) => etiqueta.id === etiquetaSeleccionada)) {
 				etiquetaSeleccionada = etiquetas[0]?.id ?? '';
+			}
+			if (accionPendiente) {
+				const email = emails.find((item) => item.id === accionPendiente?.emailId);
+				if (!email || !email.etiquetaIds.includes(accionPendiente.origenId)) {
+					accionPendiente = null;
+				}
 			}
 		} catch (e) {
 			errorEmails = (e as Error).message;
@@ -135,6 +179,40 @@
 
 	async function avisarCambio() {
 		await onCambio?.();
+	}
+
+	function etiquetaNombre(id: number): string {
+		return etiquetas.find((etiqueta) => etiqueta.id === id)?.nombre ?? 'Sin etiqueta';
+	}
+
+	function mensajeAlta(
+		resultado: Awaited<ReturnType<typeof agregarEmailsServicio>>,
+		destinos: number[]
+	): string {
+		const partes: string[] = [];
+		if (resultado.agregados > 0) {
+			partes.push(
+				`${resultado.agregados} mail${resultado.agregados === 1 ? '' : 's'} agregado${resultado.agregados === 1 ? '' : 's'}`
+			);
+		}
+		if ((resultado.vinculados ?? 0) > 0) {
+			const n = resultado.vinculados ?? 0;
+			partes.push(`${n} mail${n === 1 ? '' : 's'} sumado${n === 1 ? '' : 's'} a nueva${n === 1 ? '' : 's'} etiqueta${n === 1 ? '' : 's'}`);
+		}
+		if (resultado.compartidos > 0) {
+			partes.push(`${resultado.compartidos} pasó a recibir ambos`);
+		}
+		if (resultado.existentes > 0) {
+			partes.push(`${resultado.existentes} ya estaba${resultado.existentes === 1 ? '' : 'n'} en ${destinos.length === 1 ? etiquetaNombre(destinos[0]) : 'los destinos'}`);
+		}
+		return partes.join(' · ') || 'Sin cambios';
+	}
+
+	function toggleDestino(etiquetaId: number) {
+		if (!etiquetas.some((etiqueta) => etiqueta.id === etiquetaId && etiqueta.activo)) return;
+		destinosSeleccionados = destinosSeleccionados.includes(etiquetaId)
+			? destinosSeleccionados.filter((id) => id !== etiquetaId)
+			: [...destinosSeleccionados, etiquetaId];
 	}
 
 	async function guardarEdicion() {
@@ -161,25 +239,23 @@
 		}
 	}
 
-	async function agregarEmail() {
-		if (!nuevoEmail.trim() || guardandoEmail) return;
+	async function agregarEmailCompartido() {
+		if (guardandoEmail) return;
+		const texto = nuevoEmail.trim();
+		if (!texto) return;
+		const destinos = destinosActivosSeleccionados;
+		if (destinos.length === 0) {
+			errorEmails = 'Elegí al menos una etiqueta de destino';
+			return;
+		}
 		guardandoEmail = true;
 		errorEmails = null;
 		mensajeEmails = '';
 		try {
-			const resultado = await agregarEmailsServicio(
-				servicio.id,
-				nuevoEmail,
-				nuevoUso,
-				etiquetaDestino === '' ? undefined : Number(etiquetaDestino)
-			);
+			const resultado = await agregarEmailsServicio(servicio.id, texto, nuevoUso, destinos);
 			nuevoEmail = '';
 			await refrescarEmails();
-			const partes = [`${resultado.agregados} mail${resultado.agregados === 1 ? '' : 's'} agregado${resultado.agregados === 1 ? '' : 's'}`];
-			if (resultado.compartidos > 0) partes.push(`${resultado.compartidos} pasó a recibir ambos`);
-			if (resultado.movidos > 0) partes.push(`${resultado.movidos} cambió de etiqueta`);
-			if (resultado.existentes > 0) partes.push(`${resultado.existentes} ya estaba registrado`);
-			mensajeEmails = partes.join(' · ');
+			mensajeEmails = mensajeAlta(resultado, destinos);
 			await avisarCambio();
 		} catch (e) {
 			errorEmails = (e as Error).message;
@@ -188,20 +264,100 @@
 		}
 	}
 
-	function etiquetaNombre(id: number): string {
-		return etiquetas.find((etiqueta) => etiqueta.id === id)?.nombre ?? 'General';
-	}
-
-	async function cambiarEtiqueta(email: EmailServicio, etiquetaId: number) {
-		if (guardandoEmail || email.etiquetaId === etiquetaId) return;
+	async function agregarEmailEnEtiqueta(etiquetaId: number) {
+		if (guardandoEmail) return;
+		const texto = (nuevosPorEtiqueta[etiquetaId] ?? '').trim();
+		if (!texto) return;
+		const uso = usosPorEtiqueta[etiquetaId] ?? 'COBRANZA';
 		guardandoEmail = true;
 		errorEmails = null;
 		mensajeEmails = '';
 		try {
-			await cambiarEtiquetaEmail(email.id, etiquetaId);
+			const resultado = await agregarEmailsServicio(servicio.id, texto, uso, [etiquetaId]);
+			nuevosPorEtiqueta = { ...nuevosPorEtiqueta, [etiquetaId]: '' };
 			await refrescarEmails();
-			mensajeEmails = `${email.email} ahora pertenece a ${etiquetaNombre(etiquetaId)}`;
+			mensajeEmails = mensajeAlta(resultado, [etiquetaId]);
 			await avisarCambio();
+		} catch (e) {
+			errorEmails = (e as Error).message;
+		} finally {
+			guardandoEmail = false;
+		}
+	}
+
+	async function cambiarDestino(email: EmailServicio, uso: UsoEmail) {
+		if (guardandoEmail || email.uso === uso) return;
+		guardandoEmail = true;
+		errorEmails = null;
+		mensajeEmails = '';
+		try {
+			await cambiarUsoEmail(email.id, uso);
+			await refrescarEmails();
+			await avisarCambio();
+		} catch (e) {
+			errorEmails = (e as Error).message;
+			// El select ya muestra la opción elegida: recargar la deja en el valor real.
+			await refrescarEmails();
+		} finally {
+			guardandoEmail = false;
+		}
+	}
+
+	async function quitarDeEtiqueta(email: EmailServicio, etiquetaId: number) {
+		if (guardandoEmail) return;
+		const nombre = etiquetaNombre(etiquetaId);
+		const otras = email.etiquetaIds.filter((id) => id !== etiquetaId);
+		const mensaje =
+			otras.length === 0
+				? `${email.email} no está en otras etiquetas: si lo quitás de ${nombre} deja de recibir mails.`
+				: `${email.email} sigue en ${otras.map((id) => etiquetaNombre(id)).join(', ')}.`;
+		const confirmado = await confirmar({
+			titulo: 'Quitar de etiqueta',
+			mensaje: `¿Quitar ${email.email} de ${nombre}? ${mensaje}`,
+			tono: 'peligro',
+			etiquetaConfirmar: 'Quitar'
+		});
+		if (!confirmado) return;
+		guardandoEmail = true;
+		errorEmails = null;
+		mensajeEmails = '';
+		try {
+			await quitarEtiquetaEmail(email.id, etiquetaId);
+			await refrescarEmails();
+			mensajeEmails = `${email.email} quitado de ${nombre}`;
+			await avisarCambio();
+		} catch (e) {
+			errorEmails = (e as Error).message;
+		} finally {
+			guardandoEmail = false;
+		}
+	}
+
+	async function aplicarAccion(accion: AccionEmail, destinoId: number) {
+		if (guardandoEmail) return;
+		const email = emails.find((item) => item.id === accion.emailId);
+		if (!email) return;
+		const nombreDestino = etiquetaNombre(destinoId);
+		if (accion.modo === 'mover' && accion.origenId === destinoId) return;
+		if (accion.modo === 'copiar' && email.etiquetaIds.includes(destinoId)) {
+			mensajeEmails = `${email.email} ya está en ${nombreDestino}`;
+			return;
+		}
+		guardandoEmail = true;
+		errorEmails = null;
+		mensajeEmails = '';
+		try {
+			if (accion.modo === 'mover') {
+				await cambiarEtiquetaEmail(email.id, destinoId, accion.origenId);
+			} else {
+				await cambiarEtiquetaEmail(email.id, destinoId);
+			}
+			await refrescarEmails();
+			await avisarCambio();
+			mensajeEmails =
+				accion.modo === 'mover'
+					? `${email.email} movido de ${etiquetaNombre(accion.origenId)} a ${nombreDestino}`
+					: `${email.email} copiado a ${nombreDestino}`;
 		} catch (e) {
 			errorEmails = (e as Error).message;
 			await refrescarEmails();
@@ -209,6 +365,93 @@
 			guardandoEmail = false;
 		}
 	}
+
+	// ---------- Drag & drop ----------
+
+	function iniciarArrastre(
+		evento: DragEvent,
+		email: EmailServicio,
+		origenId: number,
+		modo: ModoMovimiento
+	) {
+		if (guardandoEmail) {
+			evento.preventDefault();
+			return;
+		}
+		arrastre = { emailId: email.id, origenId, modo };
+		accionPendiente = null;
+		errorEmails = null;
+		if (evento.dataTransfer) {
+			evento.dataTransfer.effectAllowed = modo === 'mover' ? 'move' : 'copy';
+			evento.dataTransfer.setData('text/plain', email.email);
+		}
+	}
+
+	function terminarArrastre() {
+		arrastre = null;
+		destinoResaltado = null;
+	}
+
+	function puedeSoltar(etiquetaDestino: number): boolean {
+		if (!arrastre) return false;
+		if (!etiquetas.some((etiqueta) => etiqueta.id === etiquetaDestino && etiqueta.activo)) return false;
+		if (arrastre.modo === 'mover') return etiquetaDestino !== arrastre.origenId;
+		const email = emails.find((item) => item.id === arrastre?.emailId);
+		return !!email && !email.etiquetaIds.includes(etiquetaDestino);
+	}
+
+	function permitirSoltar(evento: DragEvent, etiquetaDestino: number) {
+		if (!puedeSoltar(etiquetaDestino)) return;
+		evento.preventDefault();
+		if (evento.dataTransfer) {
+			evento.dataTransfer.dropEffect = arrastre?.modo === 'copiar' ? 'copy' : 'move';
+		}
+		destinoResaltado = etiquetaDestino;
+	}
+
+	function alSoltar(evento: DragEvent, etiquetaDestino: number) {
+		if (!puedeSoltar(etiquetaDestino)) {
+			terminarArrastre();
+			return;
+		}
+		evento.preventDefault();
+		const accion = arrastre;
+		terminarArrastre();
+		if (accion) void aplicarAccion(accion, etiquetaDestino);
+	}
+
+	// ---------- Fallback táctil / teclado ----------
+
+	function abrirAccionPendiente(email: EmailServicio, origenId: number, modo: ModoMovimiento) {
+		if (guardandoEmail) return;
+		const misma =
+			accionPendiente?.emailId === email.id &&
+			accionPendiente.origenId === origenId &&
+			accionPendiente.modo === modo;
+		accionPendiente = misma ? null : { emailId: email.id, origenId, modo };
+		errorEmails = null;
+		mensajeEmails = '';
+	}
+
+	function cancelarAccionPendiente() {
+		accionPendiente = null;
+	}
+
+	function elegirDestinoPendiente(etiquetaDestino: number) {
+		const accion = accionPendiente;
+		if (!accion) return;
+		const email = emails.find((item) => item.id === accion.emailId);
+		if (!email) {
+			accionPendiente = null;
+			return;
+		}
+		if (accion.modo === 'mover' && accion.origenId === etiquetaDestino) return;
+		if (accion.modo === 'copiar' && email.etiquetaIds.includes(etiquetaDestino)) return;
+		accionPendiente = null;
+		void aplicarAccion(accion, etiquetaDestino);
+	}
+
+	// ---------- Etiquetas ----------
 
 	async function crearEtiqueta() {
 		if (guardandoEtiqueta) return;
@@ -221,7 +464,9 @@
 			nuevaEtiquetaNombre = '';
 			await refrescarEmails();
 			etiquetaSeleccionada = creada.id;
-			etiquetaDestino = creada.id;
+			if (!destinosSeleccionados.includes(creada.id)) {
+				destinosSeleccionados = [...destinosSeleccionados, creada.id];
+			}
 			mensajeEmails = `Etiqueta "${creada.nombre}" creada`;
 			await avisarCambio();
 		} catch (e) {
@@ -271,6 +516,9 @@
 		errorEtiqueta = null;
 		try {
 			await actualizarEtiquetaServicio(servicio.id, etiqueta.id, { activo: !etiqueta.activo });
+			if (etiqueta.activo) {
+				destinosSeleccionados = destinosSeleccionados.filter((id) => id !== etiqueta.id);
+			}
 			await refrescarEmails();
 			mensajeEmails = `Etiqueta "${etiqueta.nombre}" ${etiqueta.activo ? 'desactivada' : 'activada'}`;
 			await avisarCambio();
@@ -278,56 +526,6 @@
 			errorEtiqueta = (e as Error).message;
 		} finally {
 			guardandoEtiqueta = false;
-		}
-	}
-
-	function etiquetasActivas(): EtiquetaServicio[] {
-		return etiquetas.filter((etiqueta) => etiqueta.activo);
-	}
-
-	async function cambiarDestino(email: EmailServicio, uso: UsoEmail) {
-		if (guardandoEmail) return;
-		guardandoEmail = true;
-		errorEmails = null;
-		mensajeEmails = '';
-		try {
-			await cambiarUsoEmail(email.id, uso);
-			await refrescarEmails();
-			await avisarCambio();
-		} catch (e) {
-			errorEmails = (e as Error).message;
-			// El select ya muestra la opción elegida: recargar la deja en el valor real.
-			await refrescarEmails();
-		} finally {
-			guardandoEmail = false;
-		}
-	}
-
-	async function quitarEmail(email: EmailServicio) {
-		if (guardandoEmail) return;
-		const alcance =
-			email.uso === 'COMPARTIDO'
-				? `${email.email} recibe facturas y estados de cuenta. ¿Eliminarlo de ambos?`
-				: `¿Eliminar ${email.email}?`;
-		const confirmado = await confirmar({
-			titulo: 'Eliminar email',
-			mensaje: alcance,
-			tono: 'peligro',
-			etiquetaConfirmar: 'Eliminar'
-		});
-		if (!confirmado) return;
-		guardandoEmail = true;
-		errorEmails = null;
-		mensajeEmails = '';
-		try {
-			await eliminarEmailServicio(email.id);
-			await refrescarEmails();
-			mensajeEmails = `${email.email} eliminado`;
-			await avisarCambio();
-		} catch (e) {
-			errorEmails = (e as Error).message;
-		} finally {
-			guardandoEmail = false;
 		}
 	}
 
@@ -346,9 +544,10 @@
 		try {
 			const resultado = await unificarEmailsServicio(servicio.id);
 			await refrescarEmails();
-			mensajeEmails = resultado.actualizados > 0
-				? `${resultado.actualizados} mail(s) ahora reciben ambos`
-				: 'Los mails ya estaban unificados';
+			mensajeEmails =
+				resultado.actualizados > 0
+					? `${resultado.actualizados} mail(s) ahora reciben ambos`
+					: 'Los mails ya estaban unificados';
 			await avisarCambio();
 		} catch (e) {
 			errorEmails = (e as Error).message;
@@ -469,13 +668,14 @@
 					</span>
 				</div>
 				<p class="ayuda">
-					Cada mail define qué recibe y a qué etiqueta pertenece. Se guardan al instante; no dependen del botón Guardar.
+					Un mismo mail puede recibir varias etiquetas. Se guardan al instante; no dependen del
+					botón Guardar.
 				</p>
 
 				<div class="etiquetas-servicio">
 					<div class="etiquetas-cabecera">
 						<strong>Etiquetas de destino</strong>
-						<small>Un servicio puede facturar y cobrar a varios destinos (ej. MELO, RIVERA).</small>
+						<small>Arrastrá un mail a otra etiqueta para moverlo; usá el botón de copiar para sumarlo a otro destino.</small>
 					</div>
 					<div class="etiquetas-lista">
 						{#each etiquetas as etiqueta (etiqueta.id)}
@@ -484,16 +684,21 @@
 								class="etiqueta-chip"
 								class:activa={etiqueta.activo}
 								class:seleccionada={etiquetaSeleccionada === etiqueta.id}
-								title={etiqueta.activo ? `${etiqueta.mails} mail(s)` : 'Etiqueta inactiva'}
+								class:resaltada={destinoResaltado === etiqueta.id}
+								class:soltar={arrastre !== null && puedeSoltar(etiqueta.id)}
+								title={etiqueta.activo
+									? `${emails.filter((email) => email.etiquetaIds.includes(etiqueta.id)).length} mail(s)`
+									: 'Etiqueta inactiva'}
 								onclick={() => {
 									etiquetaSeleccionada = etiqueta.id;
 									editandoEtiqueta = false;
 									errorEtiqueta = null;
-									if (etiqueta.activo) etiquetaDestino = etiqueta.id;
 								}}
+								ondragover={(evento) => permitirSoltar(evento, etiqueta.id)}
+								ondrop={(evento) => alSoltar(evento, etiqueta.id)}
 							>
 								<span>{etiqueta.nombre}</span>
-								<small>{etiqueta.mails}</small>
+								<small>{emails.filter((email) => email.etiquetaIds.includes(etiqueta.id)).length}</small>
 							</button>
 						{/each}
 					</div>
@@ -533,85 +738,220 @@
 					{#if errorEtiqueta}<p class="aviso error-mensaje">{errorEtiqueta}</p>{/if}
 				</div>
 
+				{#if accionPendiente && emailAccionPendiente}
+					<div class="accion-pendiente" role="status">
+						<span>
+							Elegí el destino para <strong>{accionPendiente.modo === 'copiar' ? 'copiar' : 'mover'}</strong>
+							<strong>{emailAccionPendiente.email}</strong>
+						</span>
+						<div class="destinos-pendientes">
+							{#each etiquetasActivas as etiqueta (etiqueta.id)}
+								{@const deshabilitado =
+									accionPendiente.modo === 'mover'
+										? etiqueta.id === accionPendiente.origenId
+										: emailAccionPendiente.etiquetaIds.includes(etiqueta.id)}
+								<button
+									type="button"
+									class="btn-destino"
+									disabled={deshabilitado}
+									onclick={() => elegirDestinoPendiente(etiqueta.id)}
+								>
+									{etiqueta.nombre}
+								</button>
+							{/each}
+							<button type="button" class="btn-etiqueta secundario" onclick={cancelarAccionPendiente}>Cancelar</button>
+						</div>
+					</div>
+				{/if}
+
+				<div class="alta-compartida">
+					<div class="alta-fila">
+						<input
+							bind:value={nuevoEmail}
+							placeholder="correo@cliente.com; otro@cliente.com"
+							aria-label="Nuevos emails (separados por punto y coma)"
+							onkeydown={(evento) => { if (evento.key === 'Enter') agregarEmailCompartido(); }}
+						/>
+						<select bind:value={nuevoUso} aria-label="Destino de los nuevos emails">
+							<option value="COMPARTIDO">Facturación y cobranza</option>
+							<option value="FACTURACION">Solo facturación</option>
+							<option value="COBRANZA">Solo cobranza</option>
+						</select>
+					</div>
+					<div class="alta-destinos">
+						<span>Aplicar a</span>
+						{#each etiquetasActivas as etiqueta (etiqueta.id)}
+							{@const elegida = destinosSeleccionados.includes(etiqueta.id)}
+							<button
+								type="button"
+								class="destino-chip"
+								class:activo={elegida}
+								aria-pressed={elegida}
+								onclick={() => toggleDestino(etiqueta.id)}
+							>
+								{#if elegida}✓{/if} {etiqueta.nombre}
+							</button>
+						{/each}
+						<button
+							type="button"
+							class="btn-agregar-email"
+							disabled={guardandoEmail || !nuevoEmail.trim() || destinosActivosSeleccionados.length === 0}
+							onclick={agregarEmailCompartido}
+						>
+							{destinosActivosSeleccionados.length === 1
+								? 'Agregar'
+								: `Agregar a ${destinosActivosSeleccionados.length} destinos`}
+						</button>
+					</div>
+				</div>
+
 				{#if cargandoEmails}
 					<p class="ayuda">Cargando emails…</p>
 				{:else}
-					{#if emails.length === 0}
-						<p class="ayuda">Sin emails registrados para este servicio.</p>
-					{:else}
-						<ul class="lista-emails">
-							{#each emails as email (email.id)}
-								<li>
-									<span class="email">{email.email}</span>
-									<div class="controles-email">
-										{#if etiquetas.length > 1}
-											<select
-												value={email.etiquetaId}
-												disabled={guardandoEmail}
-												aria-label={`Etiqueta de ${email.email}`}
-												onchange={(evento) => cambiarEtiqueta(email, Number(evento.currentTarget.value))}
+					<div class="grupos-emails">
+						{#each grupos as grupo (grupo.etiqueta.id)}
+							<section
+								class="grupo-email"
+								role="group"
+								aria-label={`Mails de la etiqueta ${grupo.etiqueta.nombre}`}
+								class:inactiva={!grupo.etiqueta.activo}
+								class:resaltada={destinoResaltado === grupo.etiqueta.id}
+								class:soltar={arrastre !== null && puedeSoltar(grupo.etiqueta.id)}
+								ondragover={(evento) => permitirSoltar(evento, grupo.etiqueta.id)}
+								ondrop={(evento) => alSoltar(evento, grupo.etiqueta.id)}
+							>
+								<header class="grupo-cabecera">
+									<strong>{grupo.etiqueta.nombre}</strong>
+									<span class="conteo">{grupo.mails.length}</span>
+									{#if !grupo.etiqueta.activo}<span class="badge-inactiva">Inactiva</span>{/if}
+									{#if arrastre && puedeSoltar(grupo.etiqueta.id)}
+										<span class="grupo-pista">Soltar acá</span>
+									{/if}
+								</header>
+
+								<div class="grupo-lista" role="list">
+									{#if grupo.mails.length === 0}
+										<p class="grupo-vacio">Sin mails en esta etiqueta.</p>
+									{:else}
+										{#each grupo.mails as email (email.id)}
+											<div
+												class="mail"
+												role="listitem"
+												class:arrastrando={arrastre?.emailId === email.id &&
+													arrastre?.origenId === grupo.etiqueta.id &&
+													arrastre?.modo === 'mover'}
+												class:con-accion={accionPendiente?.emailId === email.id &&
+													accionPendiente?.origenId === grupo.etiqueta.id}
+												draggable={!guardandoEmail}
+												ondragstart={(evento) => iniciarArrastre(evento, email, grupo.etiqueta.id, 'mover')}
+												ondragend={terminarArrastre}
 											>
-												{#each etiquetas as etiqueta (etiqueta.id)}
-													<option value={etiqueta.id} disabled={!etiqueta.activo && etiqueta.id !== email.etiquetaId}>
-														{etiqueta.nombre}{etiqueta.activo ? '' : ' (inactiva)'}
-													</option>
-												{/each}
-											</select>
-										{:else}
-											<span class="etiqueta-mini">{etiquetaNombre(email.etiquetaId)}</span>
-										{/if}
-										<select
-											value={email.uso}
-											disabled={guardandoEmail}
-											aria-label={`Destino de ${email.email}`}
-											onchange={(evento) => cambiarDestino(email, evento.currentTarget.value as UsoEmail)}
-										>
-											<option value="COMPARTIDO">Factura y cobranza</option>
-											<option value="FACTURACION">Solo facturación</option>
-											<option value="COBRANZA">Solo cobranza</option>
-										</select>
-										<button
-											type="button"
-											class="btn-quitar-email"
-											title="Eliminar email"
-											aria-label={`Eliminar ${email.email}`}
-											disabled={guardandoEmail}
-											onclick={() => quitarEmail(email)}
-										>{@html iconos.papelera}</button>
-									</div>
-								</li>
-							{/each}
-						</ul>
+												<span class="mail-identidad">
+													<span class="mail-email">{email.email}</span>
+													{#if email.etiquetaIds.length > 1}
+														<span class="tag-compartido">En {email.etiquetaIds.length} etiquetas</span>
+													{/if}
+												</span>
+												<select
+													value={email.uso}
+													disabled={guardandoEmail}
+													aria-label={`Destino de ${email.email}`}
+													onchange={(evento) => cambiarDestino(email, evento.currentTarget.value as UsoEmail)}
+												>
+													<option value="COMPARTIDO">Facturación y cobranza</option>
+													<option value="FACTURACION">Solo facturación</option>
+													<option value="COBRANZA">Solo cobranza</option>
+												</select>
+												<div class="mail-acciones">
+													<button
+														type="button"
+														class="btn-accion-mail"
+														class:activa={accionPendiente?.emailId === email.id &&
+															accionPendiente?.origenId === grupo.etiqueta.id &&
+															accionPendiente?.modo === 'mover'}
+														title="Mover a otra etiqueta"
+														aria-label={`Mover ${email.email} a otra etiqueta`}
+														disabled={guardandoEmail}
+														onclick={() => abrirAccionPendiente(email, grupo.etiqueta.id, 'mover')}
+													>{@html iconos.mover}</button>
+													<button
+														type="button"
+														class="btn-accion-mail"
+														class:activa={accionPendiente?.emailId === email.id &&
+															accionPendiente?.origenId === grupo.etiqueta.id &&
+															accionPendiente?.modo === 'copiar'}
+														title="Arrastrar para copiar o clic para elegir destino"
+														aria-label={`Copiar ${email.email} a otra etiqueta`}
+														disabled={guardandoEmail}
+														draggable={!guardandoEmail}
+														ondragstart={(evento) => {
+															evento.stopPropagation();
+															iniciarArrastre(evento, email, grupo.etiqueta.id, 'copiar');
+														}}
+														ondragend={terminarArrastre}
+														onclick={() => abrirAccionPendiente(email, grupo.etiqueta.id, 'copiar')}
+													>{@html iconos.copiar}</button>
+													<button
+														type="button"
+														class="btn-quitar-email"
+														title={`Quitar de ${grupo.etiqueta.nombre}`}
+														aria-label={`Quitar ${email.email} de ${grupo.etiqueta.nombre}`}
+														disabled={guardandoEmail}
+														onclick={() => quitarDeEtiqueta(email, grupo.etiqueta.id)}
+													>{@html iconos.papelera}</button>
+												</div>
+											</div>
+										{/each}
+									{/if}
+								</div>
 
-						{#if emails.length > 1 && emails.some((email) => email.uso !== 'COMPARTIDO')}
-							<button type="button" class="btn-unificar" disabled={guardandoEmail} onclick={unificarListas}>
-								Unificar listas: todos reciben ambos
-							</button>
-						{/if}
-					{/if}
-
-					<div class="alta-email">
-						<input
-							bind:value={nuevoEmail}
-							placeholder="compras@cliente.com; pagos@cliente.com"
-							aria-label="Nuevos emails (separados por punto y coma)"
-							onkeydown={(evento) => { if (evento.key === 'Enter') agregarEmail(); }}
-						/>
-						{#if etiquetas.length > 1}
-							<select bind:value={etiquetaDestino} aria-label="Etiqueta de los nuevos emails">
-								{#each etiquetasActivas() as etiqueta (etiqueta.id)}
-									<option value={etiqueta.id}>{etiqueta.nombre}</option>
-								{/each}
-							</select>
-						{/if}
-						<select bind:value={nuevoUso} aria-label="Destino de los nuevos emails">
-							<option value="COBRANZA">Solo cobranza</option>
-							<option value="FACTURACION">Solo facturación</option>
-							<option value="COMPARTIDO">Factura y cobranza</option>
-						</select>
-						<button type="button" class="btn-agregar-email" disabled={guardandoEmail || !nuevoEmail.trim()} onclick={agregarEmail}>Agregar</button>
+								<div class="grupo-pie">
+									<input
+										bind:value={nuevosPorEtiqueta[grupo.etiqueta.id]}
+										placeholder={`Agregar mail a ${grupo.etiqueta.nombre}…`}
+										aria-label={`Agregar mail a ${grupo.etiqueta.nombre}`}
+										disabled={!grupo.etiqueta.activo || guardandoEmail}
+										onkeydown={(evento) => {
+											if (evento.key === 'Enter') agregarEmailEnEtiqueta(grupo.etiqueta.id);
+										}}
+									/>
+									<select
+										value={usosPorEtiqueta[grupo.etiqueta.id] ?? 'COBRANZA'}
+										disabled={!grupo.etiqueta.activo || guardandoEmail}
+										aria-label={`Destino de los mails nuevos en ${grupo.etiqueta.nombre}`}
+										onchange={(evento) =>
+											(usosPorEtiqueta[grupo.etiqueta.id] = evento.currentTarget.value as UsoEmail)}
+									>
+										<option value="COMPARTIDO">Facturación y cobranza</option>
+										<option value="FACTURACION">Solo facturación</option>
+										<option value="COBRANZA">Solo cobranza</option>
+									</select>
+									<button
+										type="button"
+										class="btn-mini-agregar"
+										disabled={!grupo.etiqueta.activo ||
+											guardandoEmail ||
+											!(nuevosPorEtiqueta[grupo.etiqueta.id] ?? '').trim()}
+										onclick={() => agregarEmailEnEtiqueta(grupo.etiqueta.id)}
+									>
+										Agregar
+									</button>
+								</div>
+							</section>
+						{/each}
 					</div>
 				{/if}
+
+				{#if emails.length > 1 && emails.some((email) => email.uso !== 'COMPARTIDO')}
+					<button type="button" class="btn-unificar" disabled={guardandoEmail} onclick={unificarListas}>
+						Unificar listas: todos reciben ambos
+					</button>
+				{/if}
+
+				<p class="ayuda">
+					Arrastrá una fila para mover el mail de etiqueta, o el botón de copiar para sumarlo a
+					otra sin quitarlo de la actual. Quitar de una etiqueta no lo borra de las demás.
+				</p>
 
 				{#if errorEmails}<p class="aviso error-mensaje">{errorEmails}</p>{/if}
 				{#if mensajeEmails}<p class="aviso ok-mensaje">{mensajeEmails}</p>{/if}
@@ -631,7 +971,7 @@
 
 <style>
 	.fondo-modal { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 1.5rem; background: var(--velo-modal); }
-	.modal { display: grid; width: min(30rem, 100%); max-height: 88vh; overflow: auto; border-radius: 1rem; background: var(--modal-fondo); box-shadow: var(--sombra-modal); }
+	.modal { display: grid; width: min(34rem, 100%); max-height: 88vh; overflow: auto; border-radius: 1rem; background: var(--modal-fondo); box-shadow: var(--sombra-modal); }
 	.modal-cabecera { display: flex; align-items: start; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--borde-suave); }
 	.modal-cabecera h2 { margin: 0; font-size: .95rem; }
 	.meta { display: block; margin: .1rem 0 0; color: var(--texto-suave); font-size: .62rem; }
@@ -658,42 +998,82 @@
 	.switch input:checked + .pista::before { transform: translateX(1.05rem); }
 	.switch input:focus-visible + .pista { outline: 2px solid var(--foco); outline-offset: 2px; }
 
-	.seccion-emails { display: grid; gap: .55rem; padding: .75rem; border: 1px solid var(--borde-suave); border-radius: .7rem; background: var(--superficie-alta); }
+	.seccion-emails { display: grid; gap: .6rem; padding: .75rem; border: 1px solid var(--borde-suave); border-radius: .7rem; background: var(--superficie-alta); }
 	.emails-cabecera { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 	.emails-cabecera h3 { margin: 0; font-size: .8rem; color: var(--texto); }
 	.modo-emails { padding: .12rem .5rem; border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .58rem; font-weight: 800; text-align: right; }
 	.modo-emails.mixto { background: var(--alerta-tenue); color: var(--alerta-texto); }
-	.seccion-emails .ayuda { margin: 0; color: var(--texto-suave); font-size: .64rem; }
+	.seccion-emails .ayuda { margin: 0; color: var(--texto-suave); font-size: .64rem; line-height: 1.4; }
 	.etiquetas-servicio { display: grid; gap: .45rem; padding: .55rem; border: 1px dashed var(--borde); border-radius: .6rem; background: var(--superficie); }
 	.etiquetas-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .6rem; }
 	.etiquetas-cabecera strong { color: var(--texto); font-size: .72rem; }
 	.etiquetas-cabecera small { color: var(--texto-suave); font-size: .62rem; }
 	.etiquetas-lista { display: flex; flex-wrap: wrap; gap: .35rem; }
-	.etiqueta-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .55rem; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; }
+	.etiqueta-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .55rem; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; transition: border-color 120ms ease, background 120ms ease; }
 	.etiqueta-chip small { display: grid; min-width: 1.1rem; place-items: center; padding: 0 .25rem; border-radius: 999px; background: var(--borde-suave); color: var(--texto-suave); font-size: .58rem; }
 	.etiqueta-chip.activa { border-color: var(--primario-borde); color: var(--texto); }
 	.etiqueta-chip.seleccionada { border-color: var(--primario); background: var(--primario-tenue); color: var(--primario-texto); box-shadow: inset 0 0 0 1px var(--primario); }
 	.etiqueta-chip:not(.activa) { border-style: dashed; opacity: .6; }
+	.etiqueta-chip.soltar { border-style: dashed; border-color: var(--primario); }
+	.etiqueta-chip.resaltada { background: var(--primario); color: var(--texto-inverso); box-shadow: 0 0 0 2px var(--primario-borde); }
 	.etiquetas-acciones { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 	.etiquetas-acciones input { flex: 1 1 10rem; min-width: 8rem; padding: .4rem .5rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .68rem; }
 	.btn-etiqueta { border: 1px solid var(--primario-borde); border-radius: .5rem; padding: .38rem .6rem; background: var(--primario-tenue); color: var(--primario-texto); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; }
 	.btn-etiqueta.secundario { border-color: var(--borde); background: transparent; color: var(--texto-suave); }
 	.btn-etiqueta:disabled { opacity: .55; cursor: progress; }
-	.etiqueta-mini { padding: .15rem .4rem; border: 1px solid var(--borde-suave); border-radius: .4rem; color: var(--texto-suave); font-size: .6rem; font-weight: 700; }
-	.lista-emails { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
-	.lista-emails li { display: grid; gap: .3rem; padding: .45rem .5rem; border: 1px solid var(--borde-suave); border-radius: .55rem; background: var(--superficie); }
-	.lista-emails .email { color: var(--texto); font-size: .72rem; font-weight: 700; overflow-wrap: anywhere; }
-	.controles-email { display: flex; align-items: center; gap: .4rem; }
-	.controles-email select { flex: 1; padding: .3rem .45rem; border: 1px solid var(--borde); border-radius: .45rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .66rem; }
-	.btn-quitar-email { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 1px solid var(--peligro-borde); border-radius: .45rem; background: var(--peligro-tenue); color: var(--peligro-texto); cursor: pointer; }
+
+	.accion-pendiente { display: grid; gap: .45rem; padding: .55rem .65rem; border: 1px solid var(--primario-borde); border-radius: .6rem; background: var(--primario-tenue); color: var(--texto); font-size: .64rem; }
+	.accion-pendiente strong { color: var(--primario-texto); }
+	.destinos-pendientes { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+	.btn-destino { padding: .35rem .6rem; border: 1px solid var(--primario-borde); border-radius: .5rem; background: var(--superficie); color: var(--primario-texto); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; }
+	.btn-destino:disabled { opacity: .4; cursor: not-allowed; }
+
+	.alta-compartida { display: grid; gap: .45rem; padding: .6rem; border: 1px solid var(--primario-borde); border-radius: .6rem; background: var(--primario-tenue); }
+	.alta-fila { display: flex; gap: .4rem; }
+	.alta-fila input { flex: 1; min-width: 0; padding: .45rem .55rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .68rem; }
+	.alta-fila select { padding: .35rem .45rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .64rem; }
+	.alta-destinos { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+	.alta-destinos > span { font-size: .58rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--texto-suave); }
+	.destino-chip { padding: .25rem .5rem; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie); color: var(--texto-suave); font: inherit; font-size: .6rem; font-weight: 700; cursor: pointer; }
+	.destino-chip.activo { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
+	.btn-agregar-email { margin-left: auto; padding: .38rem .7rem; border: 0; border-radius: .5rem; background: var(--primario); color: var(--texto-inverso); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+	.btn-agregar-email:disabled { opacity: .55; cursor: not-allowed; }
+
+	.grupos-emails { display: grid; gap: .55rem; }
+	.grupo-email { border: 1px solid var(--borde-suave); border-radius: .6rem; background: var(--superficie); overflow: hidden; transition: border-color 120ms ease, box-shadow 120ms ease; }
+	.grupo-email.inactiva { opacity: .72; }
+	.grupo-email.soltar { border-style: dashed; border-color: var(--primario); }
+	.grupo-email.resaltada { border-color: var(--primario); box-shadow: 0 0 0 2px var(--primario-tenue); }
+	.grupo-cabecera { display: flex; align-items: center; gap: .45rem; padding: .5rem .65rem; border-bottom: 1px solid var(--borde-suave); background: rgba(255, 255, 255, .025); }
+	.grupo-cabecera strong { font-size: .64rem; letter-spacing: .07em; text-transform: uppercase; color: var(--texto); }
+	.conteo { display: inline-grid; place-items: center; min-width: 1.1rem; padding: 0 .25rem; border-radius: 999px; background: var(--borde-suave); color: var(--texto-suave); font-size: .58rem; font-weight: 700; }
+	.badge-inactiva { padding: .1rem .4rem; border: 1px dashed var(--borde); border-radius: 999px; color: var(--texto-suave); font-size: .54rem; font-weight: 700; }
+	.grupo-pista { margin-left: auto; color: var(--primario-texto); font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+	.grupo-lista { display: grid; }
+	.grupo-vacio { margin: 0; padding: .55rem .65rem; color: var(--texto-suave); font-size: .62rem; }
+	.mail { display: grid; grid-template-columns: minmax(0, 1fr) 9.2rem auto; align-items: center; gap: .4rem; padding: .45rem .65rem; cursor: grab; transition: background 120ms ease, opacity 120ms ease; }
+	.mail + .mail { border-top: 1px solid var(--borde-suave); }
+	.mail:active { cursor: grabbing; }
+	.mail.arrastrando { opacity: .45; }
+	.mail.con-accion { background: var(--primario-tenue); }
+	.mail-identidad { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+	.mail-email { color: var(--texto); font-size: .68rem; font-weight: 700; overflow-wrap: anywhere; }
+	.tag-compartido { padding: .05rem .35rem; border: 1px solid var(--primario-borde); border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .52rem; font-weight: 700; white-space: nowrap; }
+	.mail > select { width: 100%; padding: .3rem .4rem; border: 1px solid var(--borde); border-radius: .45rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .62rem; }
+	.mail-acciones { display: flex; align-items: center; gap: .2rem; }
+	.btn-accion-mail { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; padding: 0; border: 1px solid var(--borde); border-radius: .4rem; background: transparent; color: var(--texto-suave); font-size: .7rem; cursor: pointer; }
+	.btn-accion-mail:hover:not(:disabled), .btn-accion-mail.activa { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
+	.btn-accion-mail:disabled { opacity: .5; cursor: default; }
+	.btn-accion-mail[draggable='true'] { cursor: grab; }
+	.btn-quitar-email { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; padding: 0; border: 1px solid var(--peligro-borde); border-radius: .4rem; background: var(--peligro-tenue); color: var(--peligro-texto); font-size: .7rem; cursor: pointer; }
 	.btn-quitar-email:disabled { opacity: .5; cursor: progress; }
+	.grupo-pie { display: flex; align-items: center; gap: .35rem; padding: .4rem .65rem; border-top: 1px dashed var(--borde); }
+	.grupo-pie input { flex: 1; min-width: 0; padding: .32rem .45rem; border: 1px solid var(--borde); border-radius: .45rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .62rem; }
+	.grupo-pie select { padding: .28rem .35rem; border: 1px solid var(--borde); border-radius: .45rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .58rem; }
+	.btn-mini-agregar { padding: .32rem .55rem; border: 1px solid var(--primario-borde); border-radius: .45rem; background: var(--primario-tenue); color: var(--primario-texto); font: inherit; font-size: .6rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+	.btn-mini-agregar:disabled { opacity: .5; cursor: not-allowed; }
 	.btn-unificar { justify-self: start; padding: .4rem .65rem; border: 1px solid var(--primario-borde); border-radius: .5rem; background: var(--primario-tenue); color: var(--primario-texto); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; }
 	.btn-unificar:disabled { opacity: .55; cursor: progress; }
-	.alta-email { display: grid; grid-template-columns: 1fr auto auto; gap: .4rem; align-items: center; }
-	.alta-email input { grid-column: 1 / -1; padding: .45rem .55rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .7rem; }
-	.alta-email select { padding: .35rem .45rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .66rem; }
-	.btn-agregar-email { padding: .35rem .7rem; border: 0; border-radius: .5rem; background: var(--primario); color: var(--texto-inverso); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; }
-	.btn-agregar-email:disabled { opacity: .55; cursor: not-allowed; }
 	.seccion-emails .aviso { margin: 0; padding: .4rem .55rem; border-radius: .45rem; font-size: .64rem; }
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
