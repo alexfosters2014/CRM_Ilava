@@ -2264,17 +2264,6 @@
 									alcance={vista === 'facturador' ? 'solo esta factura' : undefined}
 									onToggle={vista === 'facturador' ? () => void alternarEnvioFactura(factura) : undefined}
 								/>
-								<button
-									type="button"
-									class="btn-icono"
-									class:con-auxiliares={conAuxiliares}
-									aria-label={`Editar ${factura.contactoFacturacion}`}
-									title="Editar factura"
-									onclick={() => abrirModal(factura)}
-								>
-									{@html iconos.lapiz}
-									{#if conAuxiliares}<PuntoAuxiliar />{/if}
-								</button>
 								{#if vista === 'facturador'}
 									<button
 										type="button"
@@ -2287,6 +2276,17 @@
 										{@html iconos.copiar}
 									</button>
 								{/if}
+								<button
+									type="button"
+									class="btn-icono"
+									class:con-auxiliares={conAuxiliares}
+									aria-label={`Editar ${factura.contactoFacturacion}`}
+									title="Editar factura"
+									onclick={() => abrirModal(factura)}
+								>
+									{@html iconos.lapiz}
+									{#if conAuxiliares}<PuntoAuxiliar />{/if}
+								</button>
 							</span>
 						</div>
 					{/each}
