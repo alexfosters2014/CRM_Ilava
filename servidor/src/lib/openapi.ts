@@ -724,6 +724,27 @@ export const especificacionOpenApi = {
 				}
 			}
 		},
+		'/api/facturas/{id}/copiar': {
+			post: {
+				tags: ['facturador'],
+				summary: 'Copia una factura del Facturador',
+				description:
+					'Duplica la cabecera y las líneas de la factura, sin copiar adjuntos ni documentos. Conserva la misma plantilla y el mismo período, y la copia nace en estado PROCESO.',
+				parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+				responses: {
+					'201': {
+						description: 'Factura copiada',
+						content: {
+							'application/json': {
+								schema: { $ref: '#/components/schemas/FacturaListado' }
+							}
+						}
+					},
+					'400': { description: 'Factura inválida' },
+					'404': { description: 'Factura no encontrada' }
+				}
+			}
+		},
 		'/api/facturas/{id}/estado': {
 			post: {
 				tags: ['facturador'],

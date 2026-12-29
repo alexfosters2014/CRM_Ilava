@@ -305,11 +305,19 @@ export async function crearDesdePlantillas(
 			.where(inArray(plantillasLineas.plantillaId, plantillaIds))
 			.orderBy(asc(plantillasLineas.id));
 
-		// Ya copiadas para ese período: no se duplican.
+		// Ya copiadas para ese período: no se duplican. Las copias manuales de
+		// una factura no cuentan: tienen su propio origen.
 		const existentes = await tx
 			.select({ plantillaId: facturas.plantillaId })
 			.from(facturas)
-			.where(and(inArray(facturas.plantillaId, plantillaIds), eq(facturas.periodo, periodo), isNull(facturas.eliminadoEn)));
+			.where(
+				and(
+					inArray(facturas.plantillaId, plantillaIds),
+					eq(facturas.periodo, periodo),
+					isNull(facturas.eliminadoEn),
+					isNull(facturas.facturaOrigenId)
+				)
+			);
 		const yaCopiadas = new Set(existentes.map((fila) => fila.plantillaId));
 
 		let facturasCreadas = 0;
@@ -379,6 +387,99 @@ export async function crearDesdePlantillas(
 
 		return { facturasCreadas, omitidas };
 	});
+}
+
+/**
+ * Copia una factura del Facturador: cabecera y líneas, con la misma plantilla
+ * y período. No copia documentos/adjuntos (viven en `documentos` por entidad).
+ * La copia nace en PROCESO para poder editarse antes de enviarla a Bandeja.
+ */
+export async function copiarFactura(id: number): Promise<FacturaListado> {
+	const nuevaId = await db.transaction(async (tx) => {
+		const [origen] = await tx
+			.select()
+			.from(facturas)
+			.where(and(eq(facturas.id, id), isNull(facturas.eliminadoEn)))
+			.limit(1);
+
+		if (!origen) throw new ErrorFactura('La factura no existe');
+
+		const [creada] = await tx
+			.insert(facturas)
+			.values({
+				grupoId: origen.grupoId,
+				plantillaId: origen.plantillaId,
+				facturaOrigenId: origen.id,
+				periodo: origen.periodo,
+				servicioId: origen.servicioId,
+				contactoFacturacion: origen.contactoFacturacion,
+				nombreFantasia: origen.nombreFantasia,
+				numeracion: origen.numeracion,
+				tipoNumeracion: origen.tipoNumeracion,
+				tipoGestion: origen.tipoGestion,
+				tipoCliente: origen.tipoCliente,
+				modalidadCobranza: origen.modalidadCobranza,
+				tipoGestionFacturacion: origen.tipoGestionFacturacion,
+				comentarioGestionFacturacion: origen.comentarioGestionFacturacion,
+				moneda: origen.moneda,
+				tipoComprobante: origen.tipoComprobante,
+				tipoPrecio: origen.tipoPrecio,
+				idCliente: origen.idCliente,
+				fecha: origen.fecha,
+				estado: 'PROCESO',
+				llevaAdjuntos: origen.llevaAdjuntos,
+				etiquetaEnvio: origen.etiquetaEnvio,
+				etiquetaId: origen.etiquetaId,
+				correoEnvio: origen.correoEnvio,
+				envioFactura: origen.envioFactura,
+				facturadoManual: false,
+				motivoPendiente: null,
+				facturadoEn: null,
+				facturadoPor: null,
+				facturadoVisto: false,
+				serie: origen.serie,
+				numero: origen.numero,
+				emitidoEn: null,
+				emitidoPor: null,
+				anuladaPorNota: null,
+				comentarioGeneral: origen.comentarioGeneral,
+				novedad: origen.novedad,
+				ordenManual: null,
+				variablesSnapshot: null,
+				idCompra: origen.idCompra,
+				detalleAuxiliar: origen.detalleAuxiliar,
+				uteVencimiento: origen.uteVencimiento,
+				informacionAdicional: origen.informacionAdicional
+			})
+			.returning({ id: facturas.id });
+
+		const lineasOrigen = await tx
+			.select()
+			.from(facturaLineas)
+			.where(eq(facturaLineas.facturaId, origen.id))
+			.orderBy(asc(facturaLineas.id));
+
+		if (lineasOrigen.length > 0) {
+			await tx.insert(facturaLineas).values(
+				lineasOrigen.map((linea) => ({
+					facturaId: creada.id,
+					articuloId: linea.articuloId,
+					codigo: linea.codigo,
+					descripcion: linea.descripcion,
+					cantidad: linea.cantidad,
+					importeUnitario: linea.importeUnitario,
+					detalle: linea.detalle,
+					comentario: linea.comentario
+				}))
+			);
+		}
+
+		return creada.id;
+	});
+
+	const copia = (await listarFacturas()).find((factura) => factura.id === nuevaId);
+	if (!copia) throw new ErrorFactura('No se pudo leer la factura copiada');
+	return copia;
 }
 
 /** Actualiza la cabecera editable de una factura. */

@@ -194,6 +194,7 @@ export {
 	actualizarLineaFactura,
 	agregarLineaFactura,
 	cambiarEstadoFactura,
+	copiarFactura,
 	crearVariable,
 	devolverAFacturador,
 	eliminarFacturas,
