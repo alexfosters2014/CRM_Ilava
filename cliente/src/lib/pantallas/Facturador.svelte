@@ -36,6 +36,7 @@
 	import { descargarPlanilla, nombreArchivo } from '#lib/servicios/multifacturacion.ts';
 	import ChipSelect from '#lib/componentes/ChipSelect.svelte';
 	import ChipAuxiliar from '#lib/componentes/ChipAuxiliar.svelte';
+	import TooltipTexto from '#lib/componentes/TooltipTexto.svelte';
 	import BarraLotes from '#lib/componentes/BarraLotes.svelte';
 	import BotonColapsar from '#lib/componentes/BotonColapsar.svelte';
 	import BotonNovedad from '#lib/componentes/BotonNovedad.svelte';
@@ -1742,14 +1743,16 @@
 										aria-label="Comentario general"
 									/>
 								{:else}
-									<button
-										type="button"
-										class="texto-editable"
-										onclick={() => empezarComentarioGeneral(factura)}
-										disabled={vista !== 'facturador'}
-									>
-										{factura.comentarioGeneral ?? '—'}
-									</button>
+									<TooltipTexto texto={factura.comentarioGeneral} bloque>
+										<button
+											type="button"
+											class="texto-editable"
+											onclick={() => empezarComentarioGeneral(factura)}
+											disabled={vista !== 'facturador'}
+										>
+											{factura.comentarioGeneral ?? '—'}
+										</button>
+									</TooltipTexto>
 								{/if}
 							</span>
 
@@ -2434,7 +2437,7 @@
 	.sub { display: block; padding: 2px 0; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.celda-editable { position: relative; }
 	.texto-editable { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.texto-editable:disabled { cursor: default; }
+	.texto-editable:disabled { cursor: default; pointer-events: none; }
 	.texto-editable:hover:not(:disabled) { color: var(--primario-texto); text-decoration: underline dotted rgba(80, 72, 245, .45); text-underline-offset: 3px; }
 	.texto-editable.codigo { text-decoration: underline dotted rgba(80, 72, 245, .35); text-underline-offset: 3px; }
 	.texto-editable.importe { font-size: .78rem; font-weight: 600; }
