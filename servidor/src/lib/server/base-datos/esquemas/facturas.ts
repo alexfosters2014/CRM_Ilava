@@ -59,10 +59,12 @@ export const facturas = pgTable(
 		grupoId: integer('grupo_id')
 			.notNull()
 			.references(() => gruposFacturacion.id),
-		plantillaId: integer('plantilla_id')
-			.notNull()
-			.references(() => plantillas.id),
-		/** Factura de la que esta es una copia (null si nació de una plantilla). */
+		/** Plantilla de origen. Null en facturas manuales creadas desde cero. */
+		plantillaId: integer('plantilla_id').references(() => plantillas.id),
+		/**
+		 * Origen de la factura: copia desde otra factura.
+		 * Null cuando nace de una plantilla o es una factura manual.
+		 */
 		facturaOrigenId: integer('factura_origen_id').references((): AnyPgColumn => facturas.id, {
 			onDelete: 'set null'
 		}),
@@ -146,12 +148,20 @@ export const facturas = pgTable(
 	},
 	(t) => [
 		// Una plantilla no puede copiarse dos veces al mismo período mientras siga viva.
-		// Las copias de una factura quedan fuera: pueden repetir plantilla y período.
+		// Las copias de una factura y las facturas manuales quedan fuera.
 		uniqueIndex('facturas_plantilla_periodo_uq')
 			.on(t.plantillaId, t.periodo)
-			.where(sql`${t.eliminadoEn} is null and ${t.facturaOrigenId} is null`),
+			.where(
+				sql`${t.eliminadoEn} is null and ${t.facturaOrigenId} is null and ${t.plantillaId} is not null`
+			),
 		index('facturas_factura_origen_idx').on(t.facturaOrigenId),
 		index('facturas_estado_idx').on(t.estado),
+		// Toda factura viene de una plantilla o de otra factura (copia), salvo la
+		// factura manual: se distingue con facturado_manual + plantilla_id null.
+		check(
+			'facturas_origen_chk',
+			sql`${t.plantillaId} is not null or ${t.facturaOrigenId} is not null or ${t.facturadoManual} = true`
+		),
 		check('facturas_envio_factura_chk', sql`${t.envioFactura} in ('SIEMPRE', 'NUNCA')`)
 	]
 );

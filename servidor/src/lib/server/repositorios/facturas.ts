@@ -57,7 +57,7 @@ export interface FacturaListado {
 	grupoNombre: string;
 	grupoColorFondo: string;
 	grupoColorTexto: string;
-	plantillaId: number;
+	plantillaId: number | null;
 	servicioId: number | null;
 	periodo: string;
 	contactoFacturacion: string;
@@ -480,6 +480,188 @@ export async function copiarFactura(id: number): Promise<FacturaListado> {
 	const copia = (await listarFacturas()).find((factura) => factura.id === nuevaId);
 	if (!copia) throw new ErrorFactura('No se pudo leer la factura copiada');
 	return copia;
+}
+
+/** Datos para crear una factura manual desde el Facturador (sin plantilla). */
+export interface DatosFacturaManual {
+	servicioId: number;
+	periodo: string;
+	fecha: string;
+	tipoComprobante: string;
+	tipoPrecio: string;
+	serie: string;
+	moneda: '$' | 'USD';
+	comentarioGeneral: string;
+	idCliente?: number | null;
+	idCompra?: string | null;
+	detalleAuxiliar?: string | null;
+	uteVencimiento?: string | null;
+	informacionAdicional?: string | null;
+	etiquetaId?: number | null;
+	envioFactura?: 'SIEMPRE' | 'NUNCA';
+	lineas: Array<{
+		codigo: string;
+		cantidad: number;
+		importeUnitario: number;
+		detalle?: string | null;
+		comentario?: string | null;
+	}>;
+}
+
+/**
+ * Crea una factura desde cero, sin plantilla ni factura de origen. Queda en
+ * PROCESO marcada como facturada manualmente para el circuito de Bandeja.
+ */
+export async function crearFacturaManual(datos: DatosFacturaManual): Promise<FacturaListado> {
+	const comentario = datos.comentarioGeneral.trim();
+	if (!comentario) throw new ErrorFactura('La adenda / comentario general es obligatoria');
+	if (!datos.lineas || datos.lineas.length === 0) {
+		throw new ErrorFactura('Agregá al menos una línea de facturación');
+	}
+
+	let hayImportePositivo = false;
+	for (const linea of datos.lineas) {
+		const codigo = linea.codigo.trim();
+		if (!codigo) throw new ErrorFactura('El código de la línea es obligatorio');
+		if (!Number.isFinite(linea.cantidad) || linea.cantidad < 0) {
+			throw new ErrorFactura(`La cantidad de la línea ${codigo} debe ser mayor o igual a 0`);
+		}
+		if (!Number.isFinite(linea.importeUnitario) || linea.importeUnitario < 0) {
+			throw new ErrorFactura(`El importe de la línea ${codigo} debe ser mayor o igual a 0`);
+		}
+		if (linea.importeUnitario > 0) hayImportePositivo = true;
+	}
+	if (!hayImportePositivo) {
+		throw new ErrorFactura('Al menos una línea debe tener un importe unitario mayor a 0');
+	}
+
+	const nuevaId = await db.transaction(async (tx) => {
+		const [servicio] = await tx
+			.select({
+				id: servicios.id,
+				grupoId: servicios.grupoId,
+				contactoFacturacion: servicios.contactoFacturacion,
+				nombreFantasia: servicios.nombreFantasia,
+				numeracion: servicios.numeracion,
+				tipoNumeracion: servicios.tipoNumeracion,
+				tipoGestion: tiposGestion.nombre,
+				tipoCliente: tiposCliente.nombre,
+				modalidadCobranza: modalidadesCobranza.nombre,
+				tipoGestionFacturacion: tiposGestionFacturacion.nombre,
+				comentarioGestionFacturacion: servicios.comentarioGestionFacturacion,
+				envioFactura: servicios.envioFactura
+			})
+			.from(servicios)
+			.leftJoin(tiposGestion, eq(servicios.tipoGestionId, tiposGestion.id))
+			.leftJoin(tiposCliente, eq(servicios.tipoClienteId, tiposCliente.id))
+			.leftJoin(modalidadesCobranza, eq(servicios.modalidadCobranzaId, modalidadesCobranza.id))
+			.leftJoin(
+				tiposGestionFacturacion,
+				eq(servicios.tipoGestionFacturacionId, tiposGestionFacturacion.id)
+			)
+			.where(and(eq(servicios.id, datos.servicioId), isNull(servicios.eliminadoEn)))
+			.limit(1);
+
+		if (!servicio) throw new ErrorFactura('El servicio elegido no existe');
+
+		let etiquetaEnvio: string | null = null;
+		if (datos.etiquetaId != null) {
+			const [etiqueta] = await tx
+				.select({ id: serviciosEtiquetas.id, nombre: serviciosEtiquetas.nombre, activo: serviciosEtiquetas.activo })
+				.from(serviciosEtiquetas)
+				.where(
+					and(
+						eq(serviciosEtiquetas.id, datos.etiquetaId),
+						eq(serviciosEtiquetas.servicioId, servicio.id)
+					)
+				)
+				.limit(1);
+			if (!etiqueta) throw new ErrorFactura('La etiqueta elegida no pertenece al servicio');
+			if (!etiqueta.activo) throw new ErrorFactura('La etiqueta elegida está desactivada');
+			etiquetaEnvio = etiqueta.nombre;
+		}
+
+		const lineasResueltas: Array<{
+			articuloId: number;
+			codigo: string;
+			descripcion: string;
+			cantidad: string;
+			importeUnitario: string;
+			detalle: string | null;
+			comentario: string | null;
+		}> = [];
+		for (const linea of datos.lineas) {
+			const articulo = await resolverArticulo(linea.codigo);
+			lineasResueltas.push({
+				articuloId: articulo.id,
+				codigo: articulo.codigo,
+				descripcion: articulo.descripcion,
+				cantidad: String(linea.cantidad),
+				importeUnitario: String(linea.importeUnitario),
+				detalle: linea.detalle?.trim() || null,
+				comentario: linea.comentario?.trim() || null
+			});
+		}
+
+		const [creada] = await tx
+			.insert(facturas)
+			.values({
+				grupoId: servicio.grupoId,
+				plantillaId: null,
+				facturaOrigenId: null,
+				periodo: datos.periodo,
+				servicioId: servicio.id,
+				contactoFacturacion: servicio.contactoFacturacion,
+				nombreFantasia: servicio.nombreFantasia,
+				numeracion: servicio.numeracion,
+				tipoNumeracion: servicio.tipoNumeracion,
+				tipoGestion: servicio.tipoGestion ?? 'NORMAL',
+				tipoCliente: servicio.tipoCliente ?? 'EMPRESA',
+				modalidadCobranza: servicio.modalidadCobranza ?? 'TRANSFERENCIA',
+				tipoGestionFacturacion: servicio.tipoGestionFacturacion ?? 'NORMAL',
+				comentarioGestionFacturacion: servicio.comentarioGestionFacturacion,
+				moneda: datos.moneda,
+				tipoComprobante: datos.tipoComprobante.trim(),
+				tipoPrecio: datos.tipoPrecio.trim(),
+				idCliente: datos.idCliente ?? null,
+				fecha: datos.fecha,
+				estado: 'PROCESO',
+				llevaAdjuntos: false,
+				etiquetaEnvio,
+				etiquetaId: datos.etiquetaId ?? null,
+				correoEnvio: null,
+				envioFactura: datos.envioFactura ?? servicio.envioFactura ?? 'SIEMPRE',
+				facturadoManual: true,
+				motivoPendiente: null,
+				facturadoEn: null,
+				facturadoPor: null,
+				facturadoVisto: false,
+				serie: datos.serie.trim(),
+				numero: null,
+				comentarioGeneral: comentario,
+				novedad: null,
+				ordenManual: null,
+				variablesSnapshot: null,
+				idCompra: datos.idCompra?.trim() || null,
+				detalleAuxiliar: datos.detalleAuxiliar?.trim() || null,
+				uteVencimiento: datos.uteVencimiento ?? null,
+				informacionAdicional: datos.informacionAdicional?.trim() || null
+			})
+			.returning({ id: facturas.id });
+
+		await tx.insert(facturaLineas).values(
+			lineasResueltas.map((linea) => ({
+				facturaId: creada.id,
+				...linea
+			}))
+		);
+
+		return creada.id;
+	});
+
+	const creada = (await listarFacturas()).find((factura) => factura.id === nuevaId);
+	if (!creada) throw new ErrorFactura('No se pudo leer la factura creada');
+	return creada;
 }
 
 /** Actualiza la cabecera editable de una factura. */

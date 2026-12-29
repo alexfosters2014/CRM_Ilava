@@ -118,6 +118,43 @@ export async function enviarAlFacturador(
 	return res.json();
 }
 
+export interface CrearFacturaManualDatos {
+	servicioId: number;
+	periodo: string;
+	fecha: string;
+	tipoComprobante: string;
+	tipoPrecio: string;
+	serie: string;
+	moneda: '$' | 'USD';
+	comentarioGeneral: string;
+	idCliente?: number | null;
+	idCompra?: string | null;
+	detalleAuxiliar?: string | null;
+	uteVencimiento?: string | null;
+	informacionAdicional?: string | null;
+	etiquetaId?: number | null;
+	envioFactura?: 'SIEMPRE' | 'NUNCA';
+	lineas: {
+		codigo: string;
+		cantidad: number;
+		importeUnitario: number;
+		detalle?: string | null;
+		comentario?: string | null;
+	}[];
+}
+
+/** Crea una factura desde cero en el Facturador (sin plantilla). */
+export async function crearFacturaManual(datos: CrearFacturaManualDatos): Promise<FacturaListado> {
+	const res = await fetch('/api/facturas/manual', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(datos)
+	});
+
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo crear la factura'));
+	return res.json();
+}
+
 /** Copia una factura del Facturador: mismos datos y líneas, sin adjuntos. */
 export async function copiarFactura(id: number): Promise<FacturaListado> {
 	const res = await fetch(`/api/facturas/${id}/copiar`, {

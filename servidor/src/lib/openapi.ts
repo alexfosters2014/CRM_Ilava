@@ -705,6 +705,77 @@ export const especificacionOpenApi = {
 				}
 			}
 		},
+		'/api/facturas/manual': {
+			post: {
+				tags: ['facturador'],
+				summary: 'Crea una factura manual desde cero en el Facturador',
+				description:
+					'Alta sin plantilla: elige un servicio existente, guarda un snapshot del servicio y crea las líneas contra el catálogo de artículos. Exige adenda y al menos una línea con importe mayor a 0.',
+				requestBody: {
+					required: true,
+					content: {
+						'application/json': {
+							schema: {
+								type: 'object',
+								required: [
+									'servicioId',
+									'periodo',
+									'fecha',
+									'tipoComprobante',
+									'tipoPrecio',
+									'serie',
+									'moneda',
+									'comentarioGeneral',
+									'lineas'
+								],
+								properties: {
+									servicioId: { type: 'integer' },
+									periodo: { type: 'string', example: '2026-12' },
+									fecha: { type: 'string', example: '2026-12-31' },
+									tipoComprobante: { type: 'string', example: 'Venta Crédito' },
+									tipoPrecio: { type: 'string', example: '30 días' },
+									serie: { type: 'string', example: 'A' },
+									moneda: { type: 'string', enum: ['$', 'USD'] },
+									comentarioGeneral: { type: 'string' },
+									idCliente: { type: 'integer', nullable: true },
+									idCompra: { type: 'string', nullable: true },
+									detalleAuxiliar: { type: 'string', nullable: true },
+									uteVencimiento: { type: 'string', nullable: true },
+									informacionAdicional: { type: 'string', nullable: true },
+									etiquetaId: { type: 'integer', nullable: true },
+									envioFactura: { type: 'string', enum: ['SIEMPRE', 'NUNCA'] },
+									lineas: {
+										type: 'array',
+										items: {
+											type: 'object',
+											required: ['codigo', 'cantidad', 'importeUnitario'],
+											properties: {
+												codigo: { type: 'string' },
+												cantidad: { type: 'number' },
+												importeUnitario: { type: 'number' },
+												detalle: { type: 'string', nullable: true },
+												comentario: { type: 'string', nullable: true }
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				},
+				responses: {
+					'201': {
+						description: 'Factura creada',
+						content: {
+							'application/json': {
+								schema: { $ref: '#/components/schemas/FacturaListado' }
+							}
+						}
+					},
+					'400': { description: 'Datos inválidos' }
+				}
+			}
+		},
 		'/api/facturas/{id}': {
 			patch: {
 				tags: ['facturador'],

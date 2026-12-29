@@ -28,6 +28,7 @@
 	} from './documento.ts';
 	import { formatearFecha, parsearFecha } from '#lib/servicios/fechas.ts';
 	import { formatearNumero } from '#lib/servicios/numeros.ts';
+	import { buscarServicios } from '#lib/servicios/busqueda-servicios.ts';
 
 	interface Props {
 		documento: DocumentoEditable;
@@ -80,10 +81,40 @@
 		onEliminarDocumento?: () => void;
 		/** Muestra el título tachado (factura facturada manualmente). */
 		tituloTachado?: boolean;
+		/**
+		 * Modo alta desde cero (factura manual): el título se reemplaza por un
+		 * buscador de servicios y el pie muestra "Crear factura".
+		 */
+		modoCreacion?: boolean;
+		/** Servicios donde buscar el cliente de la factura manual. */
+		servicios?: ServicioListado[];
+		servicioSeleccionadoId?: number | null;
+		onSeleccionarServicio?: (servicio: ServicioListado) => void;
+		/** Configuración de facturación vigente: periodo en proceso. */
+		periodoFacturacion?: string | null;
+		/** Persiste el alta. La valida el padre contra la API. */
+		onCrear?: () => void | Promise<void>;
+		/**
+		 * Si se omite, las líneas en modo creación son estado local del modal y
+		 * viajan en `documento.lineas` al llamar a `onCrear`.
+		 */
+		onLineaBorrador?: (linea: { key: number; codigo: string }, cambios: CambiosLineaDocumento) => void;
+		/** Agrega una línea borrador del alta (copiar línea). */
+		onAgregarBorrador?: (datos: {
+			codigo: string;
+			cantidad: number;
+			importeUnitario: number;
+			detalle?: string | null;
+			comentario?: string | null;
+		}) => void;
+		/** Quita una línea borrador del alta. */
+		onQuitarBorrador?: (linea: { key: number }) => void;
+		/** El alta está en curso: deshabilita botones. */
+		creando?: boolean;
 	}
 
 	let {
-		documento,
+		documento: documentoProp,
 		articulos,
 		opcionesMoneda,
 		opcionesComprobante,
@@ -108,8 +139,116 @@
 		onFacturadoManual,
 		onEliminarDocumento,
 		tituloTachado = false,
-		documentosEntidad
+		documentosEntidad,
+		modoCreacion = false,
+		servicios = [],
+		servicioSeleccionadoId = null,
+		onSeleccionarServicio,
+		periodoFacturacion = null,
+		onCrear,
+		onLineaBorrador,
+		onAgregarBorrador,
+		onQuitarBorrador,
+		creando = false
 	}: Props = $props();
+
+	let documento = $derived(documentoProp);
+
+	// Estado del buscador de servicios (solo modo creación).
+	let consultaServicio = $state('');
+	let listaAbierta = $state(false);
+	let indiceSugerencia = $state(0);
+	let servicioElegido = $derived(
+		servicios.find((servicio) => servicio.id === servicioSeleccionadoId) ?? null
+	);
+	let sugerenciasServicio = $derived(
+		buscarServicios(servicios, consultaServicio, 40, true)
+	);
+
+	let documentoVista = $derived.by((): DocumentoEditable => {
+		if (!modoCreacion) return documento;
+		return {
+			...documento,
+			comentarioGeneral:
+				borradoresComentario !== null ? borradoresComentario : documento.comentarioGeneral,
+			lineas: borradoresCreacion.map((borrador) => ({
+				id: borrador.key,
+				codigo: borrador.codigo,
+				descripcion: '',
+				detalle: borrador.detalle,
+				comentario: borrador.comentario ?? null,
+				cantidad: borrador.cantidad,
+				importeUnitario: borrador.importeUnitario
+			}))
+		};
+	});
+
+	$effect(() => {
+		if (!listaAbierta) return;
+		if (indiceSugerencia >= sugerenciasServicio.length) {
+			indiceSugerencia = Math.max(0, sugerenciasServicio.length - 1);
+		}
+	});
+
+	function escribirConsulta(valor: string) {
+		consultaServicio = valor;
+		indiceSugerencia = 0;
+		listaAbierta = true;
+	}
+
+	function elegirServicio(servicio: ServicioListado) {
+		consultaServicio = servicio.contactoFacturacion;
+		listaAbierta = false;
+		errorAlta = null;
+		onSeleccionarServicio?.(servicio);
+	}
+
+	function cerrarBusquedaServicio() {
+		// Al salir sin elegir una coincidencia, vuelve el último servicio elegido.
+		consultaServicio = servicioElegido?.contactoFacturacion ?? '';
+		listaAbierta = false;
+	}
+
+	function tecladoBusquedaServicio(evento: KeyboardEvent) {
+		if (evento.key === 'ArrowDown') {
+			evento.preventDefault();
+			listaAbierta = true;
+			if (sugerenciasServicio.length > 0) {
+				indiceSugerencia = Math.min(indiceSugerencia + 1, sugerenciasServicio.length - 1);
+			}
+			return;
+		}
+		if (evento.key === 'ArrowUp') {
+			evento.preventDefault();
+			indiceSugerencia = Math.max(indiceSugerencia - 1, 0);
+			return;
+		}
+		if (evento.key === 'Enter') {
+			evento.preventDefault();
+			const elegido = sugerenciasServicio[indiceSugerencia];
+			if (elegido) elegirServicio(elegido);
+			return;
+		}
+		if (evento.key === 'Escape') {
+			evento.stopPropagation();
+			listaAbierta = false;
+		}
+	}
+
+	function textoCreacion(
+		campo: 'serie' | 'comentarioGeneral',
+		valor: string,
+		obligatorio = false
+	) {
+		if (soloLectura) return;
+		const limpio = valor.trim();
+		if (obligatorio && !limpio) {
+			errorAlta = campo === 'serie' ? 'La serie es obligatoria' : 'La adenda / comentario general es obligatoria';
+			return;
+		}
+		errorAlta = null;
+		aplicarCabecera(campo, limpio === '' ? null : limpio);
+	}
 
 	let textareaAdenda: HTMLTextAreaElement | undefined = $state();
 	let variablesExtra = $state<string[]>([]);
@@ -127,14 +266,16 @@
 
 	// Líneas nuevas: borradores locales editables como una planilla. Se
 	// persisten al cerrar el modal si todo el documento es válido.
-	interface LineaBorrador {
+	export interface LineaBorrador {
 		key: number;
 		codigo: string;
 		detalle: string;
 		cantidad: string;
 		importeUnitario: string;
+		comentario?: string | null;
 	}
 	let borradores = $state<LineaBorrador[]>([]);
+	let borradoresCreacion = $state<LineaBorrador[]>([]);
 	let siguienteBorrador = -1;
 	let cerrando = $state(false);
 	let huboCambios = $state(false);
@@ -146,17 +287,43 @@
 	/** Marca que el documento cambió y delega el guardado granular al padre. */
 	function aplicarCabecera(campo: CampoDocumento, valor: string | number | null) {
 		huboCambios = true;
+		if (modoCreacion && campo === 'comentarioGeneral') {
+			borradoresComentario = String(valor ?? '');
+		}
 		onCabecera(campo, valor);
 	}
 
+	let borradoresComentario = $state<string | null>(null);
+
 	function aplicarLinea(lineaId: number, cambios: CambiosLineaDocumento) {
 		huboCambios = true;
+		if (modoCreacion) {
+			const indice = borradoresCreacion.findIndex((item) => item.key === lineaId);
+			if (indice >= 0) {
+				const actual = borradoresCreacion[indice];
+				const actualizado: LineaBorrador = {
+					...actual,
+					...(cambios.codigo !== undefined ? { codigo: cambios.codigo } : {}),
+					...(cambios.detalle !== undefined ? { detalle: cambios.detalle ?? '' } : {}),
+					...(cambios.comentario !== undefined ? { comentario: cambios.comentario } : {}),
+					...(cambios.cantidad !== undefined ? { cantidad: String(cambios.cantidad) } : {}),
+					...(cambios.importeUnitario !== undefined
+						? { importeUnitario: String(cambios.importeUnitario) }
+						: {})
+				};
+				borradoresCreacion = borradoresCreacion.map((item, i) =>
+					i === indice ? actualizado : item
+				);
+				onLineaBorrador?.(actual, cambios);
+			}
+			return;
+		}
 		onLinea(lineaId, cambios);
 	}
 
 	let total = $derived.by(() => {
 		let suma = 0;
-		for (const linea of documento.lineas) {
+		for (const linea of documentoVista.lineas) {
 			const cantidad = Number(linea.cantidad);
 			const importe = Number(linea.importeUnitario);
 			if (Number.isFinite(cantidad) && Number.isFinite(importe)) suma += cantidad * importe;
@@ -173,6 +340,16 @@
 
 	function formatearImporte(valor: number): string {
 		return `${simbolo} ${formatearNumero(valor)}`;
+	}
+
+	function etiquetaPeriodo(periodo: string | null): string {
+		if (!periodo || !/^\d{4}-\d{2}$/.test(periodo)) return 'Sin período configurado';
+		const [anio, mes] = periodo.split('-');
+		const meses = [
+			'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+			'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+		];
+		return `${meses[Number(mes) - 1] ?? mes} ${anio}`;
 	}
 
 	/** Inserta `{{nombre}}` en la adenda, en la posición del cursor. */
@@ -319,21 +496,30 @@
 	function agregarBorrador() {
 		if (soloLectura || ocupado || cerrando) return;
 		errorAlta = null;
-		borradores = [
-			...borradores,
-			{
-				key: siguienteBorrador--,
-				codigo: '',
-				detalle: '',
-				cantidad: '1',
-				importeUnitario: '0'
-			}
-		];
+		const nuevo: LineaBorrador = {
+			key: siguienteBorrador--,
+			codigo: '',
+			detalle: '',
+			cantidad: '1',
+			importeUnitario: '0'
+		};
+		if (modoCreacion) {
+			borradoresCreacion = [...borradoresCreacion, nuevo];
+			return;
+		}
+		borradores = [...borradores, nuevo];
 	}
 
 	function quitarBorrador(key: number) {
 		if (soloLectura || cerrando) return;
-		borradores = borradores.filter((borrador) => borrador.key !== key);
+		if (modoCreacion) {
+			const borrador = borradoresCreacion.find((item) => item.key === key);
+			borradoresCreacion = borradoresCreacion.filter((item) => item.key !== key);
+			errorAlta = null;
+			if (borrador) onQuitarBorrador?.(borrador);
+			return;
+		}
+		borradores = borradores.filter((item) => item.key !== key);
 		errorAlta = null;
 	}
 
@@ -345,6 +531,26 @@
 		const importe = Number(linea.importeUnitario);
 		if (!Number.isFinite(cantidad) || !Number.isFinite(importe)) {
 			errorAlta = 'La línea tiene valores inválidos y no se puede copiar';
+			return;
+		}
+		if (modoCreacion) {
+			const key = siguienteBorrador--;
+			const duplicada: LineaBorrador = {
+				key,
+				codigo: linea.codigo,
+				detalle: linea.detalle ?? linea.descripcion ?? '',
+				cantidad: String(linea.cantidad),
+				importeUnitario: String(linea.importeUnitario),
+				comentario: linea.comentario
+			};
+			borradoresCreacion = [...borradoresCreacion, duplicada];
+			onAgregarBorrador?.({
+				codigo: duplicada.codigo,
+				cantidad,
+				importeUnitario: importe,
+				detalle: duplicada.detalle,
+				comentario: duplicada.comentario
+			});
 			return;
 		}
 		try {
@@ -363,6 +569,15 @@
 
 	/** Valida cabecera y todas las líneas antes de cerrar el modal. */
 	function validarDocumento(): string | null {
+		if (modoCreacion) {
+			if (!servicioElegido) return 'Elegí un servicio con el buscador.';
+			if (!documento.comentarioGeneral?.trim()) {
+				return 'Completá la adenda / comentario general.';
+			}
+			if (!documento.tipoComprobante?.trim()) return 'Elegí el tipo de comprobante.';
+			if (!documento.tipoPrecio?.trim()) return 'Elegí el tipo de precio.';
+			if (!documento.moneda?.trim()) return 'Elegí la moneda.';
+		}
 		const faltantesCabecera: string[] = [];
 		if (mostrarFecha && !documento.fecha) faltantesCabecera.push('Fecha');
 		if (!documento.tipoComprobante?.trim()) faltantesCabecera.push('Tipo de comprobante');
@@ -402,6 +617,38 @@
 			return null;
 		};
 
+		if (modoCreacion) {
+			let hayImportePositivo = false;
+			for (let i = 0; i < documentoVista.lineas.length; i++) {
+				const linea = documentoVista.lineas[i];
+				const problema = revisarLinea(
+					i + 1,
+					linea.codigo,
+					linea.detalle,
+					linea.cantidad,
+					linea.importeUnitario
+				);
+				if (problema) return problema;
+				const cantidad = Number(linea.cantidad.replace(',', '.'));
+				const importe = Number(linea.importeUnitario.replace(',', '.'));
+				if (importe < 0 || cantidad < 0) {
+					return `Completá la línea ${i + 1}: valores no negativos.`;
+				}
+				const existe = articulos.some(
+					(articulo) =>
+						articulo.codigo.trim().toLowerCase() === linea.codigo.trim().toLowerCase()
+				);
+				if (!existe) {
+					return `El código "${linea.codigo.trim()}" de la línea ${i + 1} no existe en artículos.`;
+				}
+				if (importe > 0) hayImportePositivo = true;
+			}
+			if (!hayImportePositivo) {
+				return 'Al menos una línea debe tener un importe unitario mayor a 0.';
+			}
+			return null;
+		}
+
 		for (let i = 0; i < documento.lineas.length; i++) {
 			const linea = documento.lineas[i];
 			const problema = revisarLinea(
@@ -434,10 +681,28 @@
 		return null;
 	}
 
+	/** Alta de factura manual: valida el documento completo y pide crear. */
+	async function intentarCrear() {
+		if (creando || ocupado || cerrando) return;
+		errorAlta = null;
+		const problema = validarDocumento();
+		if (problema) {
+			errorAlta = problema;
+			notificar(problema, 'advertencia', 4000);
+			return;
+		}
+		await onCrear?.();
+	}
+
 	/** Valida y, si todo está bien, persiste borradores y cierra el modal. */
 	async function intentarCerrar() {
 		if (cerrando || modalFacturadoManual || procesandoFacturadoManual || modalServicioAbierta) return;
 		if (soloLectura) {
+			onCerrar();
+			return;
+		}
+		if (modoCreacion) {
+			// En alta no se valida al cerrar: si el usuario cancela, se descarta.
 			onCerrar();
 			return;
 		}
@@ -594,11 +859,80 @@
 			}
 		}}
 	>
-		<header class="modal-cabecera">
-			<div>
-				<h2 class:tachado={tituloTachado}>{documento.titulo}</h2>
-				<p class="subtitulo">{documento.subtitulo}</p>
-			</div>
+		<header class="modal-cabecera" class:creacion={modoCreacion}>
+			{#if modoCreacion}
+				<div class="cabecera-creacion">
+					<div class="buscador-servicio">
+						<span class="buscador-icono" aria-hidden="true">{@html iconos.buscar}</span>
+						<input
+							type="text"
+							value={consultaServicio}
+							placeholder="Buscar servicio por nombre, contacto o parte..."
+							aria-label="Buscar servicio"
+							role="combobox"
+							aria-autocomplete="list"
+							aria-expanded={listaAbierta}
+							aria-controls="sugerencias-servicio-nuevo"
+							autocomplete="off"
+							disabled={ocupado || creando}
+							oninput={(evento) => escribirConsulta(evento.currentTarget.value)}
+							onfocus={() => {
+								listaAbierta = true;
+								indiceSugerencia = 0;
+							}}
+							onblur={() => cerrarBusquedaServicio()}
+							onkeydown={tecladoBusquedaServicio}
+						/>
+						{#if listaAbierta}
+							<ul
+								id="sugerencias-servicio-nuevo"
+								class="sugerencias-servicio"
+								role="listbox"
+								aria-label="Servicios"
+							>
+								{#if sugerenciasServicio.length === 0}
+									<li class="sugerencia-vacia" role="option" aria-selected="false">
+										Sin coincidencias
+									</li>
+								{:else}
+									{#each sugerenciasServicio as servicio, indice (servicio.id)}
+										<li role="presentation">
+											<button
+												type="button"
+												role="option"
+												aria-selected={indice === indiceSugerencia}
+												class:sugerencia-activa={indice === indiceSugerencia}
+												class:sugerencia-elegida={servicio.id === servicioSeleccionadoId}
+												class:sugerencia-inactivo={!servicio.habilitado}
+												onmousedown={(evento) => evento.preventDefault()}
+												onmouseenter={() => (indiceSugerencia = indice)}
+												onclick={() => elegirServicio(servicio)}
+											>
+												<strong>{servicio.contactoFacturacion}</strong>
+												<span>
+													{#if servicio.nombreFantasia}{servicio.nombreFantasia} · {/if}
+													{servicio.grupoNombre}
+													{#if !servicio.habilitado} · Deshabilitado{/if}
+												</span>
+											</button>
+										</li>
+									{/each}
+								{/if}
+							</ul>
+						{/if}
+					</div>
+					<p class="subtitulo">
+						{servicioElegido
+							? `${servicioElegido.contactoFacturacion} · ${servicioElegido.grupoNombre}`
+							: 'Factura manual sin plantilla · elegí un servicio para facturar'}
+					</p>
+				</div>
+			{:else}
+				<div>
+					<h2 class:tachado={tituloTachado}>{documento.titulo}</h2>
+					<p class="subtitulo">{documento.subtitulo}</p>
+				</div>
+			{/if}
 			<button type="button" class="btn-cerrar" aria-label="Cerrar" onclick={() => void intentarCerrar()}>×</button>
 		</header>
 
@@ -648,6 +982,13 @@
 									Editar servicio (etiquetas y mails)
 								</button>
 							{/if}
+						</div>
+					{/if}
+
+					{#if modoCreacion}
+						<div class="campo">
+							<span>Período de facturación</span>
+							<div class="valor-periodo">{etiquetaPeriodo(periodoFacturacion)}</div>
 						</div>
 					{/if}
 
@@ -724,7 +1065,10 @@
 							type="text"
 							value={documento.serie ?? ''}
 							disabled={soloLectura}
-							onblur={(evento) => guardarTexto('serie', evento.currentTarget.value, documento.serie)}
+							onblur={(evento) =>
+								modoCreacion
+									? textoCreacion('serie', evento.currentTarget.value, true)
+									: guardarTexto('serie', evento.currentTarget.value, documento.serie)}
 						/>
 					</label>
 
@@ -751,7 +1095,9 @@
 							disabled={soloLectura}
 							value={documento.comentarioGeneral ?? ''}
 							onblur={(evento) =>
-								guardarTexto('comentarioGeneral', evento.currentTarget.value, documento.comentarioGeneral)}
+								modoCreacion
+									? textoCreacion('comentarioGeneral', evento.currentTarget.value, true)
+									: guardarTexto('comentarioGeneral', evento.currentTarget.value, documento.comentarioGeneral)}
 						></textarea>
 					</label>
 					{#if !soloLectura}
@@ -796,8 +1142,8 @@
 						<span aria-hidden="true"></span>
 					</div>
 
-					{#each documento.lineas as linea (linea.id)}
-						<div class="fila-linea">
+					{#each documentoVista.lineas as linea (linea.id)}
+						<div class="fila-linea" class:alta-fila={modoCreacion}>
 							<span class="celda-codigo">
 								<CampoArticulo
 									codigo={linea.codigo}
@@ -851,7 +1197,7 @@
 									class="btn-copiar"
 									aria-label={`Copiar la línea ${linea.codigo}`}
 									title="Copiar línea"
-									disabled={soloLectura || ocupado}
+									disabled={soloLectura || ocupado || creando}
 									onclick={() => copiarLinea(linea)}
 								>
 									{@html iconos.copiar}
@@ -859,10 +1205,11 @@
 								<button
 									type="button"
 									class="btn-baja"
-									aria-label={`Eliminar la línea ${linea.codigo}`}
-									title="Eliminar línea definitivamente"
-									disabled={soloLectura || ocupado}
-									onclick={() => confirmarBaja(linea)}
+									aria-label={modoCreacion ? `Quitar la línea ${linea.codigo}` : `Eliminar la línea ${linea.codigo}`}
+									title={modoCreacion ? 'Quitar línea' : 'Eliminar línea definitivamente'}
+									disabled={soloLectura || ocupado || creando}
+									onclick={() =>
+										modoCreacion ? quitarBorrador(linea.id) : confirmarBaja(linea)}
 								>
 									×
 								</button>
@@ -870,7 +1217,7 @@
 						</div>
 					{/each}
 
-					{#each borradores as borrador (borrador.key)}
+					{#each modoCreacion ? [] : borradores as borrador (borrador.key)}
 						<div class="fila-linea alta-fila">
 							<span class="celda-codigo">
 								<CampoArticulo
@@ -914,12 +1261,33 @@
 								/>
 							</span>
 							<span class="acciones">
+								{#if modoCreacion}
+								<button
+									type="button"
+									class="btn-copiar"
+									aria-label={`Copiar la línea nueva ${borrador.codigo || ''}`.trim()}
+									title="Copiar línea"
+									disabled={ocupado || cerrando || creando}
+									onclick={() =>
+										copiarLinea({
+											id: borrador.key,
+											codigo: borrador.codigo,
+											descripcion: '',
+											detalle: borrador.detalle,
+											cantidad: borrador.cantidad,
+											importeUnitario: borrador.importeUnitario,
+											comentario: borrador.comentario ?? null
+										})}
+								>
+									{@html iconos.copiar}
+								</button>
+								{/if}
 								<button
 									type="button"
 									class="btn-baja"
 									aria-label="Quitar línea nueva"
 									title="Quitar línea"
-									disabled={ocupado || cerrando}
+									disabled={ocupado || cerrando || creando}
 									onclick={() => quitarBorrador(borrador.key)}
 								>
 									×
@@ -1011,6 +1379,24 @@
 		<footer class="modal-pie">
 			<span class="total">Total: <strong>{formatearImporte(total)}</strong></span>
 			<div class="acciones-pie">
+				{#if modoCreacion}
+					<button
+						type="button"
+						class="btn-pie"
+						disabled={creando || ocupado}
+						onclick={() => void intentarCerrar()}
+					>
+						Cancelar
+					</button>
+					<button
+						type="button"
+						class="btn-pie primario"
+						disabled={creando || ocupado || cerrando}
+						onclick={() => void intentarCrear()}
+					>
+						{creando ? 'Creando…' : 'Crear factura'}
+					</button>
+				{/if}
 				{#if onFacturadoManual}
 					<button
 						type="button"
@@ -1031,14 +1417,16 @@
 						Eliminar factura
 					</button>
 				{/if}
-				<button
-					type="button"
-					class="btn-cerrar-pie"
-					disabled={cerrando}
-					onclick={() => void intentarCerrar()}
-				>
-					{cerrando ? 'Guardando…' : 'Cerrar'}
-				</button>
+				{#if !modoCreacion}
+					<button
+						type="button"
+						class="btn-cerrar-pie"
+						disabled={cerrando}
+						onclick={() => void intentarCerrar()}
+					>
+						{cerrando ? 'Guardando…' : 'Cerrar'}
+					</button>
+				{/if}
 			</div>
 		</footer>
 	</div>
@@ -1240,6 +1628,126 @@
 		margin: 0.15rem 0 0;
 		font-size: 0.66rem;
 		color: var(--texto-suave);
+	}
+
+	.modal-cabecera.creacion {
+		align-items: flex-start;
+	}
+
+	.cabecera-creacion {
+		display: grid;
+		gap: 0.15rem;
+		flex: 1;
+		min-width: 0;
+	}
+
+	.buscador-servicio {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		width: min(32rem, 100%);
+		padding: 0.35rem 0.55rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.6rem;
+		background: var(--superficie);
+	}
+
+	.buscador-servicio:focus-within {
+		outline: 2px solid var(--foco);
+		outline-offset: 1px;
+	}
+
+	.buscador-icono {
+		display: grid;
+		place-items: center;
+		color: var(--texto-suave);
+		font-size: 0.8rem;
+	}
+
+	.buscador-servicio input {
+		width: 100%;
+		min-width: 0;
+		border: 0;
+		outline: 0;
+		background: transparent;
+		color: var(--texto);
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 700;
+	}
+
+	.sugerencias-servicio {
+		position: absolute;
+		top: calc(100% + 0.25rem);
+		left: 0;
+		right: 0;
+		z-index: 80;
+		display: grid;
+		max-height: 16rem;
+		margin: 0;
+		padding: 0.25rem;
+		overflow-y: auto;
+		list-style: none;
+		border: 1px solid var(--borde);
+		border-radius: 0.6rem;
+		background: var(--modal-fondo);
+		box-shadow: 0 14px 30px rgba(30, 43, 96, 0.22);
+	}
+
+	.sugerencias-servicio li {
+		display: block;
+	}
+
+	.sugerencias-servicio button {
+		display: grid;
+		gap: 0.1rem;
+		width: 100%;
+		padding: 0.4rem 0.5rem;
+		border: 0;
+		border-radius: 0.45rem;
+		background: transparent;
+		color: var(--texto);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.sugerencias-servicio button strong {
+		font-size: 0.72rem;
+	}
+
+	.sugerencias-servicio button span {
+		font-size: 0.58rem;
+		color: var(--texto-suave);
+	}
+
+	.sugerencias-servicio button.sugerencia-activa,
+	.sugerencias-servicio button:hover {
+		background: var(--primario-tenue);
+	}
+
+	.sugerencias-servicio button.sugerencia-elegida {
+		box-shadow: inset 2px 0 0 var(--primario);
+	}
+
+	.sugerencias-servicio button.sugerencia-inactivo {
+		opacity: 0.6;
+	}
+
+	.sugerencia-vacia {
+		padding: 0.45rem 0.5rem;
+		font-size: 0.66rem;
+		color: var(--texto-suave);
+	}
+
+	.valor-periodo {
+		padding: 0.3rem 0.45rem;
+		border: 1px dashed var(--borde);
+		border-radius: 0.4rem;
+		color: var(--texto);
+		font-size: 0.72rem;
+		font-weight: 700;
 	}
 
 	.btn-cerrar,

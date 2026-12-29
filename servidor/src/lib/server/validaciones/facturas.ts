@@ -34,6 +34,46 @@ export const crearFacturasSchema = z.object({
 	fecha: fechaIso
 });
 
+/** Body de POST /api/facturas/manual: alta desde cero en el Facturador. */
+export const crearFacturaManualSchema = z
+	.object({
+		servicioId: z.number().int().positive('Elegí un servicio'),
+		periodo,
+		fecha: fechaIso,
+		tipoComprobante: z.string().trim().min(1, 'El tipo de comprobante es obligatorio').max(120),
+		tipoPrecio: z.string().trim().min(1, 'El tipo de precio es obligatorio').max(80),
+		serie: z.string().trim().min(1, 'La serie es obligatoria').max(20),
+		moneda: monedaSchema,
+		comentarioGeneral: z
+			.string()
+			.trim()
+			.min(1, 'La adenda / comentario general es obligatoria')
+			.max(2000),
+		idCliente: z.number().int().positive().nullish(),
+		idCompra: z.string().trim().max(80).nullish(),
+		detalleAuxiliar: z.string().nullish(),
+		uteVencimiento: fechaIso.nullish(),
+		informacionAdicional: z.string().nullish(),
+		etiquetaId: z.number().int().positive().nullish(),
+		envioFactura: z.enum(['SIEMPRE', 'NUNCA']).optional(),
+		lineas: z
+			.array(
+				z.object({
+					codigo: z.string().trim().min(1, 'El código es obligatorio').max(30),
+					cantidad: z.number().finite().min(0, 'La cantidad debe ser mayor o igual a 0'),
+					importeUnitario: z.number().finite().min(0, 'El importe debe ser mayor o igual a 0'),
+					detalle: z.string().nullish(),
+					comentario: z.string().nullish()
+				})
+			)
+			.min(1, 'Agregá al menos una línea de facturación')
+			.max(200)
+			.refine(
+				(lineas) => lineas.some((linea) => linea.importeUnitario > 0),
+				'Al menos una línea debe tener un importe unitario mayor a 0'
+			)
+	});
+
 /** Body de PATCH /api/facturas/[id]: cabecera editable. */
 export const actualizarFacturaSchema = z
 	.object({
@@ -123,6 +163,7 @@ export const variablesGuardarSchema = z.object({
 });
 
 export type CrearFacturas = z.infer<typeof crearFacturasSchema>;
+export type CrearFacturaManual = z.infer<typeof crearFacturaManualSchema>;
 export type ActualizarFactura = z.infer<typeof actualizarFacturaSchema>;
 export type ActualizarLinea = z.infer<typeof actualizarLineaSchema>;
 export type CambioEstado = z.infer<typeof cambioEstadoSchema>;

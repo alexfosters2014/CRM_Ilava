@@ -189,12 +189,15 @@ export type {
 	OrigenConfiguracionGoogle
 } from './google.ts';
 
+export type { CrearFacturaManualDatos } from './facturas.ts';
+
 export {
 	actualizarFactura,
 	actualizarLineaFactura,
 	agregarLineaFactura,
 	cambiarEstadoFactura,
 	copiarFactura,
+	crearFacturaManual,
 	crearVariable,
 	devolverAFacturador,
 	eliminarFacturas,
