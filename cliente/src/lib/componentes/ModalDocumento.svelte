@@ -12,10 +12,12 @@
 	 */
 	import CampoArticulo from './CampoArticulo.svelte';
 	import DocumentosEntidad from './DocumentosEntidad.svelte';
+	import ModalServicio from './ModalServicio.svelte';
 	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
 	import { iconos } from './iconos.ts';
 	import { confirmar } from './confirmacion.svelte.ts';
 	import { notificar } from './notificaciones.svelte.ts';
+	import type { ServicioListado } from '#lib/servicios-datos-api/index.ts';
 	import { crearVariable, type Variable } from '#lib/servicios-datos-api/index.ts';
 	import type {
 		Articulo,
@@ -39,6 +41,12 @@
 		variables?: string[];
 		/** Notifica al padre cuando se crea una variable nueva desde el modal. */
 		onVariableCreada?: (variable: Variable) => void;
+		/** Servicio asociado al documento; habilita el acceso a editar etiquetas y mails. */
+		servicio?: ServicioListado | null;
+		/** Se llama cuando cambian etiquetas o mails del servicio desde el modal. */
+		onServicioCambiado?: () => void | Promise<void>;
+		/** Se llama después de guardar los datos generales del servicio. */
+		onServicioGuardado?: () => void | Promise<void>;
 		soloLectura?: boolean;
 		ocupado?: boolean;
 		error?: string | null;
@@ -83,6 +91,9 @@
 		opcionesEtiqueta = [],
 		variables = [],
 		onVariableCreada,
+		servicio = null,
+		onServicioCambiado,
+		onServicioGuardado,
 		soloLectura = false,
 		ocupado = false,
 		error = null,
@@ -109,6 +120,7 @@
 		)
 	]);
 	let modalVariableAbierta = $state(false);
+	let modalServicioAbierta = $state(false);
 	let nombreVariableNueva = $state('');
 	let errorVariableNueva = $state<string | null>(null);
 	let creandoVariable = $state(false);
@@ -181,6 +193,20 @@
 		textarea.focus();
 		textarea.setSelectionRange(cursor, cursor);
 		aplicarCabecera('comentarioGeneral', nuevo);
+	}
+
+	function abrirModalServicio() {
+		if (!servicio || soloLectura || ocupado || cerrando) return;
+		modalServicioAbierta = true;
+	}
+
+	function cerrarModalServicio() {
+		modalServicioAbierta = false;
+	}
+
+	async function guardarServicioDesdeModal() {
+		modalServicioAbierta = false;
+		await onServicioGuardado?.();
 	}
 
 	function abrirModalVariable() {
@@ -410,7 +436,7 @@
 
 	/** Valida y, si todo está bien, persiste borradores y cierra el modal. */
 	async function intentarCerrar() {
-		if (cerrando || modalFacturadoManual || procesandoFacturadoManual) return;
+		if (cerrando || modalFacturadoManual || procesandoFacturadoManual || modalServicioAbierta) return;
 		if (soloLectura) {
 			onCerrar();
 			return;
@@ -523,6 +549,10 @@
 	onkeydown={(evento) => {
 		if (evento.key === 'Escape') {
 			evento.preventDefault();
+			if (modalServicioAbierta) {
+				cerrarModalServicio();
+				return;
+			}
 			if (modalFacturadoManual) {
 				cerrarModalFacturadoManual();
 				return;
@@ -551,6 +581,10 @@
 		onkeydown={(evento) => {
 			if (evento.key === 'Escape') {
 				evento.stopPropagation();
+				if (modalServicioAbierta) {
+					cerrarModalServicio();
+					return;
+				}
 				if (modalFacturadoManual) {
 					cerrarModalFacturadoManual();
 					return;
@@ -587,8 +621,8 @@
 			<section class="bloque">
 				<h3>Datos de facturación</h3>
 				<div class="grilla">
-					{#if opcionesEtiqueta.length > 0}
-						<label class="campo">
+					{#if servicio || opcionesEtiqueta.length > 0}
+						<div class="campo campo-destino">
 							<span>Destino del envío</span>
 							<select
 								value={documento.etiquetaId ?? ''}
@@ -604,7 +638,17 @@
 									<option value={etiqueta.id}>{etiqueta.nombre}</option>
 								{/each}
 							</select>
-						</label>
+							{#if servicio && !soloLectura}
+								<button
+									type="button"
+									class="btn-editar-servicio"
+									disabled={ocupado || cerrando}
+									onclick={abrirModalServicio}
+								>
+									Editar servicio (etiquetas y mails)
+								</button>
+							{/if}
+						</div>
 					{/if}
 
 					<div class="campo">
@@ -1147,6 +1191,15 @@
 	</div>
 {/if}
 
+{#if modalServicioAbierta && servicio}
+	<ModalServicio
+		servicio={servicio}
+		onCerrar={cerrarModalServicio}
+		onCambio={onServicioCambiado}
+		onGuardado={guardarServicioDesdeModal}
+	/>
+{/if}
+
 <style>
 	.fondo-modal {
 		position: fixed;
@@ -1301,6 +1354,35 @@
 
 	.campo textarea {
 		resize: vertical;
+	}
+
+	.campo-destino {
+		align-content: start;
+	}
+
+	.btn-editar-servicio {
+		justify-self: start;
+		margin-top: 0.15rem;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--primario-texto);
+		font: inherit;
+		font-size: 0.58rem;
+		font-weight: 700;
+		text-align: left;
+		text-decoration: underline dotted;
+		text-underline-offset: 2px;
+		cursor: pointer;
+	}
+
+	.btn-editar-servicio:hover:not(:disabled) {
+		text-decoration: underline;
+	}
+
+	.btn-editar-servicio:disabled {
+		opacity: 0.55;
+		cursor: default;
 	}
 
 	.entrada.numero {
