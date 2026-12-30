@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	asociarArchivos,
+	coincideEtiqueta,
+	coincidePeriodo,
 	normalizarNombre,
+	periodoEnNombre,
 	puntajeCoincidencia,
 	tokensSignificativos,
 	type ArchivoParaDetalles,
@@ -92,5 +95,78 @@ describe('detalles automáticos: asociación', () => {
 		const { asignados } = asociarArchivos(noObligatoria, [archivo('ANEP CEIP.pdf')]);
 
 		expect(asignados.get(1)).toHaveLength(1);
+	});
+});
+
+describe('detalles automáticos: etiqueta y período', () => {
+	it('detecta el período en distintas formas del nombre', () => {
+		expect(periodoEnNombre('utec melo diciembre 2026.xlsm')).toBe('2026-12');
+		expect(periodoEnNombre('UTEC DURAZNO Diciembre de 2026.pdf')).toBe('2026-12');
+		expect(periodoEnNombre('factura 2026-12 utec.pdf')).toBe('2026-12');
+		expect(periodoEnNombre('factura 12-2026 utec.pdf')).toBe('2026-12');
+		expect(periodoEnNombre('factura 12_2026 utec.pdf')).toBe('2026-12');
+		expect(periodoEnNombre('utec melo.pdf')).toBeNull();
+		expect(periodoEnNombre('factura 2026-13 utec.pdf')).toBeNull();
+	});
+
+	it('compara etiqueta y período contra la factura', () => {
+		const facturaUtec: FacturaParaDetalles = {
+			id: 10,
+			contactoFacturacion: 'UTEC SA',
+			nombreFantasia: 'UTEC',
+			etiquetaEnvio: 'MELO',
+			periodo: '2026-12'
+		};
+		expect(coincideEtiqueta('utec melo diciembre 2026.xlsm', facturaUtec)).toBe(true);
+		expect(coincideEtiqueta('utec durazno diciembre 2026.xlsx', facturaUtec)).toBe(false);
+		expect(coincidePeriodo('utec melo diciembre 2026.xlsm', facturaUtec)).toBe(true);
+		expect(coincidePeriodo('utec melo noviembre 2026.xlsm', facturaUtec)).toBe(false);
+	});
+
+	it('con 3 facturas UTEC del mismo servicio reparte por etiqueta y período', () => {
+		const utec: FacturaParaDetalles[] = [
+			{ id: 1, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'MELO', periodo: '2026-11' },
+			{ id: 2, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'DURAZNO', periodo: '2026-12' },
+			{ id: 3, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'MELO', periodo: '2026-12' }
+		];
+
+		const { asignados } = asociarArchivos(utec, [
+			archivo('utec melo diciembre 2026.xlsm'),
+			archivo('utec durazno diciembre 2026.xlsx'),
+			archivo('utec melo noviembre 2026.xlsm')
+		]);
+
+		expect(asignados.get(3)?.map((item) => item.nombre)).toEqual(['utec melo diciembre 2026.xlsm']);
+		expect(asignados.get(2)?.map((item) => item.nombre)).toEqual(['utec durazno diciembre 2026.xlsx']);
+		expect(asignados.get(1)?.map((item) => item.nombre)).toEqual(['utec melo noviembre 2026.xlsm']);
+	});
+
+	it('la etiqueta desempata aunque el período no coincida; sin etiqueta gana la obligatoria', () => {
+		const utec: FacturaParaDetalles[] = [
+			{ id: 1, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'MELO', periodo: '2026-12' },
+			{ id: 2, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'DURAZNO', periodo: '2026-12' }
+		];
+		const { asignados } = asociarArchivos(utec, [archivo('utec durazno.pdf')]);
+		expect(asignados.get(2)?.map((item) => item.nombre)).toEqual(['utec durazno.pdf']);
+		expect(asignados.has(1)).toBe(false);
+	});
+
+	it('una etiqueta o período solos no crean coincidencia con un servicio que no aparece', () => {
+		const utec: FacturaParaDetalles[] = [
+			{ id: 1, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'MELO', periodo: '2026-12' }
+		];
+		const { asignados, sinCoincidencia } = asociarArchivos(utec, [archivo('melo diciembre 2026.pdf')]);
+		expect(asignados.size).toBe(0);
+		expect(sinCoincidencia).toHaveLength(1);
+	});
+
+	it('si dos facturas coinciden en etiqueta, el período elige la correcta', () => {
+		const utec: FacturaParaDetalles[] = [
+			{ id: 1, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'MELO', periodo: '2026-11' },
+			{ id: 2, contactoFacturacion: 'UTEC SA', nombreFantasia: 'UTEC', etiquetaEnvio: 'MELO', periodo: '2026-12' }
+		];
+		const { asignados } = asociarArchivos(utec, [archivo('utec melo diciembre 2026.xlsm')]);
+		expect(asignados.get(2)?.map((item) => item.nombre)).toEqual(['utec melo diciembre 2026.xlsm']);
+		expect(asignados.has(1)).toBe(false);
 	});
 });

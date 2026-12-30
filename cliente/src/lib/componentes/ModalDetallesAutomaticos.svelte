@@ -237,6 +237,62 @@
 				automáticamente. Se priorizan las facturas con adjunto obligatorio; las demás también
 				se reconocen si coinciden.
 			</p>
+			<div class="como-reconoce">
+				<span class="como-titulo">Cómo reconoce los adjuntos</span>
+				<ul>
+					<li>
+						<strong>Por el nombre del archivo:</strong> se compara con el contacto de
+						facturación y el nombre de fantasía de cada servicio.
+					</li>
+					<li>
+						<strong>Palabras completas:</strong> busca las palabras significativas del
+						nombre (3 letras o más, sin acentos). Ignora conectores y palabras genéricas
+						como <em>de, la, SA, factura, PDF, mes</em> o los nombres de meses.
+					</li>
+					<li>
+						<strong>Sin acentos ni mayúsculas:</strong> da igual escribir
+						<code>factura_nutria.pdf</code> o <code>NUTRIA-Enero.pdf</code>.
+					</li>
+					<li>
+						<strong>Puntaje:</strong> pesa más el nombre completo o una porción contigua
+						(p. ej. <em>nutria</em> dentro de <code>factura-nutria-cooperativa.pdf</code>);
+						si no, cuenta cuántas palabras coinciden y su largo.
+					</li>
+					<li>
+						<strong>Etiqueta del envío:</strong> si el nombre menciona la etiqueta de
+						una factura (p. ej. <em>MELO</em> o <em>DURAZNO</em>), esa factura suma y
+						gana ante otras del mismo servicio.
+					</li>
+					<li>
+						<strong>Período de la factura:</strong> si el nombre menciona el mes y año
+						(<code>diciembre 2026</code>, <code>2026-12</code>, <code>12-2026</code>) se
+						prefiere la factura de ese período; primero pesa la etiqueta y después el
+						período.
+					</li>
+					<li>
+						<strong>Ejemplo:</strong> con facturas del mismo servicio UTEC, un archivo
+						<code>utec melo diciembre 2026.xlsm</code> se asigna a la factura UTEC MELO
+						diciembre 2026, y <code>utec durazno diciembre 2026.xlsx</code> a la factura
+						UTEC DURAZNO diciembre 2026.
+					</li>
+					<li>
+						<strong>Mejor coincidencia:</strong> cada archivo se asigna a la factura con
+						más coincidencias. Primero se prueban las facturas con adjunto obligatorio y
+						después el resto. La etiqueta o el período solos no alcanzan: el nombre del
+						servicio tiene que coincidir.
+					</li>
+					<li>
+						<strong>Extensiones y tamaño:</strong> se aceptan PDF, imágenes (JPG, PNG,
+						WebP, GIF), Excel y Word; hasta 20 MB por archivo y carpetas de hasta 3 niveles
+						(500 archivos). Los demás archivos se ignoran.
+					</li>
+					<li>
+						<strong>Revisión manual:</strong> después del cruce se pueden cambiar los
+						archivos con el clip o elegir uno para las facturas sin coincidencia; los
+						archivos sin reconocer no se suben.
+					</li>
+				</ul>
+			</div>
 			<span class="chip alerta">
 				{facturasSinAdjunto.length}
 				{facturasSinAdjunto.length === 1 ? 'factura sin adjunto' : 'facturas sin adjunto'}
@@ -433,6 +489,11 @@
 	.inicio p { max-width: 32rem; margin: 0; color: var(--texto-suave); font-size: 0.75rem; line-height: 1.5; }
 	.sin-facturas { color: var(--alerta-texto) !important; font-weight: 700; }
 	.nota-api { color: var(--texto-tenue); font-size: 0.66rem; }
+	.como-reconoce { width: min(40rem, 100%); margin-top: 4px; padding: 0.7rem 0.85rem; border: 1px solid var(--borde); border-radius: 0.65rem; background: var(--superficie); text-align: left; }
+	.como-titulo { display: block; margin-bottom: 0.35rem; color: var(--texto-suave); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; }
+	.como-reconoce ul { display: grid; gap: 0.3rem; margin: 0; padding-left: 1.05rem; color: var(--texto-suave); font-size: 0.68rem; line-height: 1.45; }
+	.como-reconoce li strong { color: var(--texto); }
+	.como-reconoce code { padding: 0.05rem 0.25rem; border: 1px solid var(--borde-suave); border-radius: 0.25rem; background: var(--superficie-alta); color: var(--texto); font-size: 0.64rem; }
 	.btn-central { margin-top: 4px; padding: 0 1rem; min-height: 2.35rem; display: inline-flex; align-items: center; gap: 0.4rem; }
 	.btn-central svg { width: 0.95rem; height: 0.95rem; }
 

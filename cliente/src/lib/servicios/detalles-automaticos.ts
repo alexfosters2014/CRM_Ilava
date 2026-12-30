@@ -2,8 +2,9 @@
  * Capa: Servicios (frontend) — Detalles automáticos.
  *
  * Cruza los archivos elegidos desde una carpeta local con las facturas del
- * Facturador usando el nombre del servicio y el nombre de fantasía, y expone
- * el selector de carpetas nativo del navegador (File System Access API).
+ * Facturador usando el nombre del servicio, el nombre de fantasía, la etiqueta
+ * de envío y el período de la factura, y expone el selector de carpetas nativo
+ * del navegador (File System Access API).
  */
 
 export const MAX_BYTES_ADJUNTO = 20 * 1024 * 1024;
@@ -126,8 +127,89 @@ export interface FacturaParaDetalles {
 	id: number;
 	contactoFacturacion: string;
 	nombreFantasia: string | null;
+	/** Etiqueta de destino del envío (p. ej. MELO / DURAZNO). */
+	etiquetaEnvio?: string | null;
+	/** Etiqueta resuelta de la etiqueta del servicio, si vino en el listado. */
+	etiquetaNombre?: string | null;
+	/** Período de la factura (`YYYY-MM`). */
+	periodo?: string | null;
 	/** Las obligatorias tienen prioridad en el reconocimiento y en la lista. */
 	llevaAdjuntos?: boolean;
+}
+
+const MESES_PERIODO: Record<string, number> = {
+	enero: 1,
+	febrero: 2,
+	marzo: 3,
+	abril: 4,
+	mayo: 5,
+	junio: 6,
+	julio: 7,
+	agosto: 8,
+	setiembre: 9,
+	septiembre: 9,
+	octubre: 10,
+	noviembre: 11,
+	diciembre: 12
+};
+
+/**
+ * Período (`YYYY-MM`) que el nombre del archivo menciona, o null si no
+ * menciona ninguno. Acepta `2026-12`, `12-2026`, `12/2026`, `2026_12`,
+ * `diciembre 2026` y `diciembre de 2026`.
+ */
+export function periodoEnNombre(nombreArchivo: string): string | null {
+	const base = normalizarNombre(sinExtension(nombreArchivo));
+	if (!base) return null;
+
+	const numerico = base.match(/(?:^|\s)(\d{4})\s+(\d{1,2})(?:\s|$)/);
+	if (numerico) {
+		const mes = Number(numerico[2]);
+		if (mes >= 1 && mes <= 12) return `${numerico[1]}-${String(mes).padStart(2, '0')}`;
+	}
+	const invertido = base.match(/(?:^|\s)(\d{1,2})\s+(\d{4})(?:\s|$)/);
+	if (invertido) {
+		const mes = Number(invertido[1]);
+		if (mes >= 1 && mes <= 12) return `${invertido[2]}-${String(mes).padStart(2, '0')}`;
+	}
+
+	const palabras = base.split(' ');
+	for (let i = 0; i < palabras.length; i++) {
+		const mes = MESES_PERIODO[palabras[i]];
+		if (!mes) continue;
+		// El año puede estar justo después o a una palabra de distancia ("diciembre de 2026").
+		for (const salto of [1, 2]) {
+			const anio = palabras[i + salto];
+			if (anio && /^\d{4}$/.test(anio)) {
+				return `${anio}-${String(mes).padStart(2, '0')}`;
+			}
+		}
+	}
+	return null;
+}
+
+/** Tokens de la etiqueta de envío de una factura (sin genéricos). */
+function tokensEtiqueta(factura: FacturaParaDetalles): string[] {
+	const vistos = new Set<string>();
+	for (const etiqueta of [factura.etiquetaEnvio, factura.etiquetaNombre]) {
+		if (!etiqueta?.trim()) continue;
+		for (const token of tokensSignificativos(etiqueta)) vistos.add(token);
+	}
+	return [...vistos];
+}
+
+/** ¿El nombre del archivo menciona la etiqueta de la factura? */
+export function coincideEtiqueta(nombreArchivo: string, factura: FacturaParaDetalles): boolean {
+	const etiquetaTokens = tokensEtiqueta(factura);
+	if (etiquetaTokens.length === 0) return false;
+	const archivoTokens = new Set(tokensSignificativos(sinExtension(nombreArchivo)));
+	return etiquetaTokens.every((token) => archivoTokens.has(token));
+}
+
+/** ¿El nombre del archivo menciona el período de la factura? */
+export function coincidePeriodo(nombreArchivo: string, factura: FacturaParaDetalles): boolean {
+	if (!factura.periodo) return false;
+	return periodoEnNombre(nombreArchivo) === factura.periodo;
 }
 
 export interface ArchivoParaDetalles {
@@ -141,6 +223,11 @@ export function puntajeCoincidencia(
 	nombreArchivo: string,
 	factura: FacturaParaDetalles
 ): number {
+	// Cada una vale menos que el nombre del servicio: si un archivo coincide con
+	// varias facturas del mismo servicio, gana la que también coincide en etiqueta.
+	const PUNTAJE_ETIQUETA = 80;
+	const PUNTAJE_PERIODO = 40;
+
 	const nombre = normalizarNombre(sinExtension(nombreArchivo));
 	if (!nombre) return 0;
 	const tokensArchivo = new Set(tokensSignificativos(sinExtension(nombreArchivo)));
@@ -150,8 +237,9 @@ export function puntajeCoincidencia(
 		const objetivo = normalizarNombre(campo);
 		if (!objetivo) continue;
 
-		if (nombre === objetivo) return 1000;
-		if (nombre.includes(objetivo) || objetivo.includes(nombre)) {
+		if (nombre === objetivo) {
+			mejor = Math.max(mejor, 1000);
+		} else if (nombre.includes(objetivo) || objetivo.includes(nombre)) {
 			mejor = Math.max(mejor, 500 + objetivo.length);
 		}
 
@@ -170,6 +258,12 @@ export function puntajeCoincidencia(
 			mejor = Math.max(mejor, 100 * coincidencias + caracteres + proporcion * 50);
 		}
 	}
+
+	// Etiqueta y período no crean coincidencia por sí solos: solo desempatan
+	// facturas del mismo servicio.
+	if (mejor === 0) return 0;
+	if (coincideEtiqueta(nombreArchivo, factura)) mejor += PUNTAJE_ETIQUETA;
+	if (coincidePeriodo(nombreArchivo, factura)) mejor += PUNTAJE_PERIODO;
 	return mejor;
 }
 
@@ -193,11 +287,24 @@ export function asociarArchivos<T extends ArchivoParaDetalles>(
 		for (const archivo of pendientes) {
 			let mejorFactura: FacturaParaDetalles | null = null;
 			let mejorPuntaje = 0;
+			let mejorEtiqueta = false;
+			let mejorPeriodo = false;
 			for (const factura of grupo) {
 				const puntaje = puntajeCoincidencia(archivo.nombre, factura);
-				if (puntaje > mejorPuntaje) {
+				if (puntaje === 0) continue;
+				const etiqueta = coincideEtiqueta(archivo.nombre, factura);
+				const periodo = coincidePeriodo(archivo.nombre, factura);
+				// En empates: primero la que coincide en etiqueta, después período.
+				const gana =
+					puntaje > mejorPuntaje ||
+					(puntaje === mejorPuntaje &&
+						((etiqueta && !mejorEtiqueta) ||
+							(etiqueta === mejorEtiqueta && periodo && !mejorPeriodo)));
+				if (gana) {
 					mejorPuntaje = puntaje;
 					mejorFactura = factura;
+					mejorEtiqueta = etiqueta;
+					mejorPeriodo = periodo;
 				}
 			}
 			if (!mejorFactura) {
