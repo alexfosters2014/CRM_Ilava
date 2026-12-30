@@ -952,7 +952,7 @@
 				</div>
 			{/if}
 
-			<section class="bloque">
+			<section class="bloque datos">
 				<h3>Datos de facturación</h3>
 				<div class="grilla">
 					{#if servicio || opcionesEtiqueta.length > 0}
@@ -1088,7 +1088,7 @@
 
 			</section>
 
-			<section class="bloque">
+			<section class="bloque ambar">
 				<h3>Líneas de facturación</h3>
 				<div class="tabla-lineas">
 					<div class="fila-linea cabecera">
@@ -1269,7 +1269,7 @@
 				{/if}
 			</section>
 
-			<section class="bloque">
+			<section class="bloque ambar adenda">
 				<div class="campo-adenda">
 					<label class="campo">
 						<span>Adenda / comentario general</span>
@@ -1372,7 +1372,7 @@
 			</section>
 
 			{#if documentosEntidad}
-				<section class="bloque">
+				<section class="bloque documentos">
 					<h3>Documentos</h3>
 					<DocumentosEntidad {...documentosEntidad} {soloLectura} />
 				</section>
@@ -1799,8 +1799,103 @@
 	}
 
 	.bloque.auxiliares {
-		background: var(--primario-tenue);
-		border-color: var(--primario-borde);
+		background: var(--bloque-aux-fondo);
+		border-color: var(--bloque-aux-borde);
+	}
+
+	.bloque.auxiliares h3 {
+		color: var(--bloque-aux-texto);
+	}
+
+	.bloque.datos {
+		background: var(--bloque-datos-fondo);
+		border-color: var(--bloque-datos-borde);
+	}
+
+	.bloque.datos h3 {
+		color: var(--bloque-datos-texto);
+	}
+
+	.bloque.datos .campo input,
+	.bloque.datos .campo select {
+		background: var(--bloque-datos-campo);
+		border-color: var(--bloque-datos-campo-borde);
+	}
+
+	.bloque.ambar {
+		background: var(--bloque-ambar-fondo);
+		border-color: var(--bloque-ambar-borde);
+	}
+
+	.bloque.ambar h3 {
+		color: var(--bloque-ambar-texto);
+	}
+
+	.bloque.ambar .campo textarea {
+		background: var(--bloque-ambar-campo);
+		border-color: var(--bloque-ambar-campo-borde);
+	}
+
+	.bloque.ambar .fila-linea.cabecera {
+		color: var(--bloque-ambar-texto);
+	}
+
+	.bloque.ambar .btn-agregar-linea {
+		border-color: var(--bloque-ambar-acento-borde);
+		background: var(--bloque-ambar-acento-fondo);
+		color: var(--bloque-ambar-acento-texto);
+	}
+
+	.bloque.ambar .chip-variable {
+		border-color: var(--bloque-ambar-acento-borde);
+		background: transparent;
+		color: var(--bloque-ambar-acento-texto);
+	}
+
+	.bloque.ambar .chip-variable:hover {
+		background: var(--bloque-ambar-acento-borde);
+		color: #1a1408;
+	}
+
+	.bloque.ambar .btn-copiar {
+		border-color: var(--bloque-ambar-acento-borde);
+		background: transparent;
+		color: var(--bloque-ambar-acento-texto);
+	}
+
+	.bloque.ambar .alta-fila {
+		border-color: var(--bloque-ambar-acento-borde);
+		background: var(--bloque-ambar-acento-fondo);
+	}
+
+	.bloque.ambar .fila-linea:not(.cabecera) .entrada {
+		background: var(--bloque-ambar-campo);
+		border-color: var(--bloque-ambar-campo-borde);
+	}
+
+	.bloque.documentos {
+		background: var(--bloque-docs-fondo);
+		border-color: var(--bloque-docs-borde);
+	}
+
+	.bloque.documentos h3 {
+		color: var(--bloque-docs-texto);
+	}
+
+	.bloque.documentos :global(.btn-subir) {
+		border-color: var(--bloque-docs-btn-borde);
+		background: var(--bloque-docs-btn-fondo);
+		color: var(--bloque-docs-btn-texto);
+	}
+
+	.bloque.documentos :global(.ayuda),
+	.bloque.documentos :global(.estado) {
+		color: var(--bloque-docs-ayuda);
+	}
+
+	.bloque.documentos :global(.lista li) {
+		border-color: var(--bloque-docs-btn-borde);
+		background: var(--bloque-docs-btn-fondo);
 	}
 
 	.ayuda {
