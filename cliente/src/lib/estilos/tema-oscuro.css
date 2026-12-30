@@ -128,6 +128,14 @@
 	--bloque-docs-btn-fondo: rgba(250, 204, 21, 0.14);
 	--bloque-docs-btn-borde: rgba(250, 204, 21, 0.55);
 	--bloque-docs-btn-texto: #fef9c3;
+	--bloque-verde-fondo: rgba(45, 212, 191, 0.09);
+	--bloque-verde-borde: rgba(45, 212, 191, 0.34);
+	--bloque-verde-texto: #5eead4;
+	--bloque-verde-campo: rgba(11, 24, 34, 0.72);
+	--bloque-verde-campo-borde: rgba(45, 212, 191, 0.26);
+	--bloque-verde-acento-fondo: rgba(45, 212, 191, 0.12);
+	--bloque-verde-acento-borde: rgba(45, 212, 191, 0.5);
+	--bloque-verde-acento-texto: #ccfbf1;
 
 	/* Sombras y foco */
 	--sombra-panel: 0 18px 45px rgba(0, 0, 0, 0.45);

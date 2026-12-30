@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
 	/**
 	 * Modal de edición de un servicio: datos generales, etiquetas de destino y
 	 * mails agrupados por etiqueta.
@@ -88,8 +88,8 @@
 	let nuevoEmail = $state('');
 	let nuevoUso = $state<UsoEmail>('COBRANZA');
 	let destinosSeleccionados = $state<number[]>([]);
-	let nuevosPorEtiqueta = $state<Record<number, string>>({});
-	let usosPorEtiqueta = $state<Record<number, UsoEmail>>({});
+	/** Modal flotante de alta de mails, anclado al botón Agregar mails. */
+	let modalAltaAbierto = $state(false);
 	// Gestión de etiquetas del servicio.
 	let nuevaEtiquetaNombre = $state('');
 	let etiquetaSeleccionada = $state<number | ''>('');
@@ -215,6 +215,18 @@
 			: [...destinosSeleccionados, etiquetaId];
 	}
 
+	function abrirModalAlta() {
+		if (guardandoEmail || guardandoEtiqueta) return;
+		errorEmails = null;
+		if (!destinosSeleccionados.some((id) => etiquetas.some((etiqueta) => etiqueta.id === id && etiqueta.activo))) {
+			const general =
+				etiquetas.find((etiqueta) => etiqueta.activo && esEtiquetaGeneral(etiqueta.nombre)) ??
+				etiquetas.find((etiqueta) => etiqueta.activo);
+			destinosSeleccionados = general ? [general.id] : [];
+		}
+		modalAltaAbierto = true;
+	}
+
 	async function guardarEdicion() {
 		guardando = true;
 		error = null;
@@ -254,29 +266,9 @@
 		try {
 			const resultado = await agregarEmailsServicio(servicio.id, texto, nuevoUso, destinos);
 			nuevoEmail = '';
+			modalAltaAbierto = false;
 			await refrescarEmails();
 			mensajeEmails = mensajeAlta(resultado, destinos);
-			await avisarCambio();
-		} catch (e) {
-			errorEmails = (e as Error).message;
-		} finally {
-			guardandoEmail = false;
-		}
-	}
-
-	async function agregarEmailEnEtiqueta(etiquetaId: number) {
-		if (guardandoEmail) return;
-		const texto = (nuevosPorEtiqueta[etiquetaId] ?? '').trim();
-		if (!texto) return;
-		const uso = usosPorEtiqueta[etiquetaId] ?? 'COBRANZA';
-		guardandoEmail = true;
-		errorEmails = null;
-		mensajeEmails = '';
-		try {
-			const resultado = await agregarEmailsServicio(servicio.id, texto, uso, [etiquetaId]);
-			nuevosPorEtiqueta = { ...nuevosPorEtiqueta, [etiquetaId]: '' };
-			await refrescarEmails();
-			mensajeEmails = mensajeAlta(resultado, [etiquetaId]);
 			await avisarCambio();
 		} catch (e) {
 			errorEmails = (e as Error).message;
@@ -562,7 +554,12 @@
 	role="presentation"
 	tabindex="-1"
 	use:cerrarAlClicFondo={() => {
-		if (!guardando) onCerrar();
+		if (guardando) return;
+		if (modalAltaAbierto) {
+			modalAltaAbierto = false;
+			return;
+		}
+		onCerrar();
 	}}
 >
 	<div
@@ -574,7 +571,17 @@
 		onclick={(evento) => evento.stopPropagation()}
 		onkeydown={(evento) => {
 			evento.stopPropagation();
-			if (evento.key === 'Escape') onCerrar();
+			if (evento.key === 'Escape') {
+				if (modalAltaAbierto) {
+					modalAltaAbierto = false;
+					return;
+				}
+				if (editandoEtiqueta) {
+					editandoEtiqueta = false;
+					return;
+				}
+				onCerrar();
+			}
 		}}
 	>
 		<header class="modal-cabecera">
@@ -590,6 +597,8 @@
 				<p class="aviso error-mensaje" role="alert">{error}</p>
 			{/if}
 
+			<div class="bloque datos">
+			<h3>Datos del servicio</h3>
 			<label class="campo">
 				<span>Nombre de fantasía</span>
 				<input bind:value={edicion.nombreFantasia} placeholder="Opcional" />
@@ -659,7 +668,9 @@
 				</label>
 				<small>Default para nuevas plantillas; las existentes conservan su propia decisión.</small>
 			</div>
+			</div>
 
+			<div class="bloque ambar">
 			<div class="seccion-emails">
 				<div class="emails-cabecera">
 					<h3>Emails</h3>
@@ -672,10 +683,10 @@
 					botón Guardar.
 				</p>
 
-				<div class="etiquetas-servicio">
+				<div class="etiquetas-servicio bloque-verde">
 					<div class="etiquetas-cabecera">
 						<strong>Etiquetas de destino</strong>
-						<small>Arrastrá un mail a otra etiqueta para moverlo; usá el botón de copiar para sumarlo a otro destino.</small>
+						<small>Elegí una etiqueta para filtrar los mails; renombrar o desactivar actúa sobre la seleccionada.</small>
 					</div>
 					<div class="etiquetas-lista">
 						{#each etiquetas as etiqueta (etiqueta.id)}
@@ -764,45 +775,75 @@
 					</div>
 				{/if}
 
-				<div class="alta-compartida">
-					<div class="alta-fila">
-						<input
-							bind:value={nuevoEmail}
-							placeholder="correo@cliente.com; otro@cliente.com"
-							aria-label="Nuevos emails (separados por punto y coma)"
-							onkeydown={(evento) => { if (evento.key === 'Enter') agregarEmailCompartido(); }}
-						/>
-						<select bind:value={nuevoUso} aria-label="Destino de los nuevos emails">
-							<option value="COMPARTIDO">Facturación y cobranza</option>
-							<option value="FACTURACION">Solo facturación</option>
-							<option value="COBRANZA">Solo cobranza</option>
-						</select>
-					</div>
-					<div class="alta-destinos">
-						<span>Aplicar a</span>
-						{#each etiquetasActivas as etiqueta (etiqueta.id)}
-							{@const elegida = destinosSeleccionados.includes(etiqueta.id)}
-							<button
-								type="button"
-								class="destino-chip"
-								class:activo={elegida}
-								aria-pressed={elegida}
-								onclick={() => toggleDestino(etiqueta.id)}
-							>
-								{#if elegida}✓{/if} {etiqueta.nombre}
-							</button>
-						{/each}
-						<button
-							type="button"
-							class="btn-agregar-email"
-							disabled={guardandoEmail || !nuevoEmail.trim() || destinosActivosSeleccionados.length === 0}
-							onclick={agregarEmailCompartido}
+				<div class="fila-agregar-mails">
+					<button
+						type="button"
+						class="btn-abrir-mails"
+						aria-expanded={modalAltaAbierto}
+						aria-controls="modal-alta-mails"
+						onclick={() => abrirModalAlta()}
+					>
+						{@html iconos.agregar} Agregar mails
+					</button>
+					<span class="ayuda">Ingresá uno o varios correos y elegí a qué etiquetas aplicarlos.</span>
+
+					{#if modalAltaAbierto}
+						<div
+							id="modal-alta-mails"
+							class="modal-chico"
+							role="dialog"
+							aria-modal="false"
+							aria-label="Agregar mails"
 						>
-							{destinosActivosSeleccionados.length === 1
-								? 'Agregar'
-								: `Agregar a ${destinosActivosSeleccionados.length} destinos`}
-						</button>
-					</div>
+							<h4>Agregar mails</h4>
+							<label class="campo">
+								<span>Correos</span>
+								<input
+									bind:value={nuevoEmail}
+									placeholder="correo@cliente.com; otro@cliente.com"
+									aria-label="Nuevos emails (separados por punto y coma)"
+									onkeydown={(evento) => { if (evento.key === 'Enter') agregarEmailCompartido(); }}
+								/>
+							</label>
+							<label class="campo">
+								<span>Cuándo usarlo</span>
+								<select bind:value={nuevoUso} aria-label="Destino de los nuevos emails">
+									<option value="COMPARTIDO">Facturación y cobranza</option>
+									<option value="FACTURACION">Solo facturación</option>
+									<option value="COBRANZA">Solo cobranza</option>
+								</select>
+							</label>
+							<div class="alta-destinos">
+								<span>Aplicar a</span>
+								{#each etiquetasActivas as etiqueta (etiqueta.id)}
+									{@const elegida = destinosSeleccionados.includes(etiqueta.id)}
+									<button
+										type="button"
+										class="destino-chip"
+										class:activo={elegida}
+										aria-pressed={elegida}
+										onclick={() => toggleDestino(etiqueta.id)}
+									>
+										{#if elegida}✓{/if} {etiqueta.nombre}
+									</button>
+								{/each}
+							</div>
+							{#if errorEmails}<p class="aviso error-mensaje">{errorEmails}</p>{/if}
+							<div class="modal-chico-pie">
+								<button type="button" class="btn-modal-cancelar" onclick={() => (modalAltaAbierto = false)}>
+									Cancelar
+								</button>
+								<button
+									type="button"
+									class="btn-modal-agregar"
+									disabled={guardandoEmail || !nuevoEmail.trim() || destinosActivosSeleccionados.length === 0}
+									onclick={agregarEmailCompartido}
+								>
+									{guardandoEmail ? 'Agregando…' : 'Agregar'}
+								</button>
+							</div>
+						</div>
+					{/if}
 				</div>
 
 				{#if cargandoEmails}
@@ -905,38 +946,6 @@
 									{/if}
 								</div>
 
-								<div class="grupo-pie">
-									<input
-										bind:value={nuevosPorEtiqueta[grupo.etiqueta.id]}
-										placeholder={`Agregar mail a ${grupo.etiqueta.nombre}…`}
-										aria-label={`Agregar mail a ${grupo.etiqueta.nombre}`}
-										disabled={!grupo.etiqueta.activo || guardandoEmail}
-										onkeydown={(evento) => {
-											if (evento.key === 'Enter') agregarEmailEnEtiqueta(grupo.etiqueta.id);
-										}}
-									/>
-									<select
-										value={usosPorEtiqueta[grupo.etiqueta.id] ?? 'COBRANZA'}
-										disabled={!grupo.etiqueta.activo || guardandoEmail}
-										aria-label={`Destino de los mails nuevos en ${grupo.etiqueta.nombre}`}
-										onchange={(evento) =>
-											(usosPorEtiqueta[grupo.etiqueta.id] = evento.currentTarget.value as UsoEmail)}
-									>
-										<option value="COMPARTIDO">Facturación y cobranza</option>
-										<option value="FACTURACION">Solo facturación</option>
-										<option value="COBRANZA">Solo cobranza</option>
-									</select>
-									<button
-										type="button"
-										class="btn-mini-agregar"
-										disabled={!grupo.etiqueta.activo ||
-											guardandoEmail ||
-											!(nuevosPorEtiqueta[grupo.etiqueta.id] ?? '').trim()}
-										onclick={() => agregarEmailEnEtiqueta(grupo.etiqueta.id)}
-									>
-										Agregar
-									</button>
-								</div>
 							</section>
 						{/each}
 					</div>
@@ -955,6 +964,7 @@
 
 				{#if errorEmails}<p class="aviso error-mensaje">{errorEmails}</p>{/if}
 				{#if mensajeEmails}<p class="aviso ok-mensaje">{mensajeEmails}</p>{/if}
+			</div>
 			</div>
 		</div>
 
@@ -998,13 +1008,35 @@
 	.switch input:checked + .pista::before { transform: translateX(1.05rem); }
 	.switch input:focus-visible + .pista { outline: 2px solid var(--foco); outline-offset: 2px; }
 
-	.seccion-emails { display: grid; gap: .6rem; padding: .75rem; border: 1px solid var(--borde-suave); border-radius: .7rem; background: var(--superficie-alta); }
+	/* Bloques de color por sección (mismo esquema que el modal de documento). */
+	.bloque { display: grid; gap: .55rem; padding: .8rem .9rem; border: 1px solid var(--borde-suave); border-radius: .7rem; }
+	.bloque > h3 { margin: 0; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-suave); }
+	.bloque.datos { background: var(--bloque-datos-fondo); border-color: var(--bloque-datos-borde); }
+	.bloque.datos > h3, .bloque.datos .campo > span { color: var(--bloque-datos-texto); }
+	.bloque.datos .campo input, .bloque.datos .campo select, .bloque.datos .campo textarea { background: var(--bloque-datos-campo); border-color: var(--bloque-datos-campo-borde); }
+	.bloque.ambar { background: var(--bloque-ambar-fondo); border-color: var(--bloque-ambar-borde); }
+	.bloque.ambar .seccion-emails { padding: 0; border: 0; background: transparent; }
+	.bloque.ambar .emails-cabecera h3 { color: var(--bloque-ambar-texto); }
+	.bloque.ambar .modo-emails { background: var(--bloque-ambar-acento-fondo); color: var(--bloque-ambar-acento-texto); }
+	.bloque-verde { background: var(--bloque-verde-fondo); border-color: var(--bloque-verde-borde); }
+	.bloque-verde .etiquetas-cabecera strong { color: var(--bloque-verde-texto); }
+	.bloque-verde .etiqueta-chip { border-color: var(--bloque-verde-acento-borde); background: var(--bloque-verde-campo); color: var(--bloque-verde-texto); }
+	.bloque-verde .etiqueta-chip small { background: var(--bloque-verde-acento-fondo); color: var(--bloque-verde-texto); }
+	.bloque-verde .etiqueta-chip.seleccionada { background: var(--bloque-verde-acento-fondo); border-color: var(--bloque-verde-acento-borde); box-shadow: inset 0 0 0 1px var(--bloque-verde-acento-borde); }
+	.bloque-verde .etiqueta-chip:not(.activa) { border-style: dashed; opacity: .6; }
+	.bloque-verde .etiqueta-chip.soltar { border-style: dashed; border-color: var(--bloque-verde-acento-borde); }
+	.bloque-verde .etiqueta-chip.resaltada { background: var(--bloque-verde-acento-borde); color: var(--bloque-verde-acento-texto); }
+	.bloque-verde .etiquetas-acciones input { background: var(--bloque-verde-campo); border-color: var(--bloque-verde-campo-borde); }
+	.bloque-verde .btn-etiqueta { border-color: var(--bloque-verde-acento-borde); background: var(--bloque-verde-acento-fondo); color: var(--bloque-verde-acento-texto); }
+	.bloque-verde .btn-etiqueta.secundario { background: transparent; color: var(--texto-suave); border-color: var(--borde); }
+
+	.seccion-emails { display: grid; gap: .6rem; }
 	.emails-cabecera { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 	.emails-cabecera h3 { margin: 0; font-size: .8rem; color: var(--texto); }
 	.modo-emails { padding: .12rem .5rem; border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .58rem; font-weight: 800; text-align: right; }
 	.modo-emails.mixto { background: var(--alerta-tenue); color: var(--alerta-texto); }
 	.seccion-emails .ayuda { margin: 0; color: var(--texto-suave); font-size: .64rem; line-height: 1.4; }
-	.etiquetas-servicio { display: grid; gap: .45rem; padding: .55rem; border: 1px dashed var(--borde); border-radius: .6rem; background: var(--superficie); }
+	.etiquetas-servicio { display: grid; gap: .45rem; padding: .55rem; border: 1px solid var(--borde); border-radius: .6rem; background: var(--superficie); }
 	.etiquetas-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .6rem; }
 	.etiquetas-cabecera strong { color: var(--texto); font-size: .72rem; }
 	.etiquetas-cabecera small { color: var(--texto-suave); font-size: .62rem; }
@@ -1022,56 +1054,59 @@
 	.btn-etiqueta.secundario { border-color: var(--borde); background: transparent; color: var(--texto-suave); }
 	.btn-etiqueta:disabled { opacity: .55; cursor: progress; }
 
+	/* Alta de mails: botón + modal chico flotante anclado debajo. */
+	.fila-agregar-mails { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+	.btn-abrir-mails { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .55rem; padding: .45rem .8rem; background: var(--bloque-ambar-acento-fondo); color: var(--bloque-ambar-acento-texto); font: inherit; font-size: .68rem; font-weight: 800; cursor: pointer; }
+	.btn-abrir-mails :global(svg) { width: .8rem; height: .8rem; }
+	.btn-abrir-mails:disabled { opacity: .55; cursor: progress; }
+	.modal-chico { position: absolute; top: calc(100% + .45rem); left: 0; z-index: 6; display: grid; gap: .6rem; width: min(22rem, 100%); padding: .9rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .8rem; background: var(--modal-fondo); box-shadow: var(--sombra-modal); }
+	.modal-chico h4 { margin: 0; font-size: .78rem; color: var(--bloque-ambar-texto); }
+	.modal-chico .campo input, .modal-chico .campo select { padding: .45rem .55rem; border: 1px solid var(--bloque-ambar-campo-borde); border-radius: .6rem; background: var(--bloque-ambar-campo); color: var(--texto); font: inherit; font-size: .7rem; }
+	.modal-chico .campo > span { color: var(--bloque-ambar-texto); }
+	.modal-chico-pie { display: flex; justify-content: flex-end; gap: .45rem; }
+	.btn-modal-cancelar { border: 1px solid var(--borde); border-radius: .5rem; padding: .45rem .8rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; }
+	.btn-modal-agregar { border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .5rem; padding: .45rem .85rem; background: var(--bloque-ambar-acento-borde); color: var(--bloque-ambar-acento-texto); font: inherit; font-size: .66rem; font-weight: 800; cursor: pointer; }
+	.btn-modal-agregar:disabled { opacity: .55; cursor: not-allowed; }
+
 	.accion-pendiente { display: grid; gap: .45rem; padding: .55rem .65rem; border: 1px solid var(--primario-borde); border-radius: .6rem; background: var(--primario-tenue); color: var(--texto); font-size: .64rem; }
 	.accion-pendiente strong { color: var(--primario-texto); }
 	.destinos-pendientes { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 	.btn-destino { padding: .35rem .6rem; border: 1px solid var(--primario-borde); border-radius: .5rem; background: var(--superficie); color: var(--primario-texto); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; }
 	.btn-destino:disabled { opacity: .4; cursor: not-allowed; }
 
-	.alta-compartida { display: grid; gap: .45rem; padding: .6rem; border: 1px solid var(--primario-borde); border-radius: .6rem; background: var(--primario-tenue); }
-	.alta-fila { display: flex; gap: .4rem; }
-	.alta-fila input { flex: 1; min-width: 0; padding: .45rem .55rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .68rem; }
-	.alta-fila select { padding: .35rem .45rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie); color: var(--texto); font: inherit; font-size: .64rem; }
 	.alta-destinos { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 	.alta-destinos > span { font-size: .58rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--texto-suave); }
-	.destino-chip { padding: .25rem .5rem; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie); color: var(--texto-suave); font: inherit; font-size: .6rem; font-weight: 700; cursor: pointer; }
-	.destino-chip.activo { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
-	.btn-agregar-email { margin-left: auto; padding: .38rem .7rem; border: 0; border-radius: .5rem; background: var(--primario); color: var(--texto-inverso); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
-	.btn-agregar-email:disabled { opacity: .55; cursor: not-allowed; }
+	.destino-chip { padding: .25rem .5rem; border: 1px solid var(--bloque-verde-acento-borde); border-radius: 999px; background: transparent; color: var(--bloque-verde-texto); font: inherit; font-size: .6rem; font-weight: 700; cursor: pointer; }
+	.destino-chip.activo { background: var(--bloque-verde-acento-fondo); box-shadow: inset 0 0 0 1px var(--bloque-verde-acento-borde); }
 
 	.grupos-emails { display: grid; gap: .55rem; }
-	.grupo-email { border: 1px solid var(--borde-suave); border-radius: .6rem; background: var(--superficie); overflow: hidden; transition: border-color 120ms ease, box-shadow 120ms ease; }
+	.grupo-email { border: 1px solid var(--bloque-ambar-borde); border-radius: .6rem; background: var(--bloque-ambar-fondo); overflow: hidden; transition: border-color 120ms ease, box-shadow 120ms ease; }
 	.grupo-email.inactiva { opacity: .72; }
-	.grupo-email.soltar { border-style: dashed; border-color: var(--primario); }
-	.grupo-email.resaltada { border-color: var(--primario); box-shadow: 0 0 0 2px var(--primario-tenue); }
-	.grupo-cabecera { display: flex; align-items: center; gap: .45rem; padding: .5rem .65rem; border-bottom: 1px solid var(--borde-suave); background: rgba(255, 255, 255, .025); }
-	.grupo-cabecera strong { font-size: .64rem; letter-spacing: .07em; text-transform: uppercase; color: var(--texto); }
-	.conteo { display: inline-grid; place-items: center; min-width: 1.1rem; padding: 0 .25rem; border-radius: 999px; background: var(--borde-suave); color: var(--texto-suave); font-size: .58rem; font-weight: 700; }
+	.grupo-email.soltar { border-style: dashed; border-color: var(--bloque-ambar-acento-borde); }
+	.grupo-email.resaltada { border-color: var(--bloque-ambar-acento-borde); box-shadow: 0 0 0 2px var(--bloque-ambar-acento-fondo); }
+	.grupo-cabecera { display: flex; align-items: center; gap: .45rem; padding: .5rem .65rem; border-bottom: 1px solid var(--bloque-ambar-campo-borde); background: var(--bloque-verde-acento-fondo); }
+	.grupo-cabecera strong { font-size: .64rem; letter-spacing: .07em; text-transform: uppercase; color: var(--bloque-verde-texto); }
+	.conteo { display: inline-grid; place-items: center; min-width: 1.1rem; padding: 0 .25rem; border-radius: 999px; background: var(--bloque-verde-campo); color: var(--bloque-verde-texto); font-size: .58rem; font-weight: 700; }
 	.badge-inactiva { padding: .1rem .4rem; border: 1px dashed var(--borde); border-radius: 999px; color: var(--texto-suave); font-size: .54rem; font-weight: 700; }
 	.grupo-pista { margin-left: auto; color: var(--primario-texto); font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
 	.grupo-lista { display: grid; }
 	.grupo-vacio { margin: 0; padding: .55rem .65rem; color: var(--texto-suave); font-size: .62rem; }
-	.mail { display: grid; grid-template-columns: minmax(0, 1fr) 9.2rem auto; align-items: center; gap: .4rem; padding: .45rem .65rem; cursor: grab; transition: background 120ms ease, opacity 120ms ease; }
-	.mail + .mail { border-top: 1px solid var(--borde-suave); }
+	.mail { display: grid; grid-template-columns: minmax(0, 1fr) 9.2rem auto; align-items: center; gap: .4rem; padding: .45rem .65rem; background: var(--bloque-ambar-acento-fondo); cursor: grab; transition: background 120ms ease, opacity 120ms ease; }
+	.mail + .mail { border-top: 1px solid var(--bloque-ambar-campo-borde); }
 	.mail:active { cursor: grabbing; }
 	.mail.arrastrando { opacity: .45; }
-	.mail.con-accion { background: var(--primario-tenue); }
+	.mail.con-accion { background: var(--bloque-ambar-acento-fondo); box-shadow: inset 2px 0 0 var(--bloque-ambar-acento-borde); }
 	.mail-identidad { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 	.mail-email { color: var(--texto); font-size: .68rem; font-weight: 700; overflow-wrap: anywhere; }
-	.tag-compartido { padding: .05rem .35rem; border: 1px solid var(--primario-borde); border-radius: 999px; background: var(--primario-tenue); color: var(--primario-texto); font-size: .52rem; font-weight: 700; white-space: nowrap; }
-	.mail > select { width: 100%; padding: .3rem .4rem; border: 1px solid var(--borde); border-radius: .45rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .62rem; }
+	.tag-compartido { padding: .05rem .35rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: 999px; background: var(--bloque-ambar-acento-fondo); color: var(--bloque-ambar-acento-texto); font-size: .52rem; font-weight: 700; white-space: nowrap; }
+	.mail > select { width: 100%; padding: .3rem .4rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .45rem; background: var(--bloque-ambar-campo); color: var(--bloque-ambar-acento-texto); font: inherit; font-size: .62rem; }
 	.mail-acciones { display: flex; align-items: center; gap: .2rem; }
-	.btn-accion-mail { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; padding: 0; border: 1px solid var(--borde); border-radius: .4rem; background: transparent; color: var(--texto-suave); font-size: .7rem; cursor: pointer; }
-	.btn-accion-mail:hover:not(:disabled), .btn-accion-mail.activa { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
+	.btn-accion-mail { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; padding: 0; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .4rem; background: transparent; color: var(--bloque-ambar-acento-texto); font-size: .7rem; cursor: pointer; }
+	.btn-accion-mail:hover:not(:disabled), .btn-accion-mail.activa { border-color: var(--bloque-ambar-acento-borde); background: var(--bloque-ambar-acento-fondo); color: var(--bloque-ambar-acento-texto); }
 	.btn-accion-mail:disabled { opacity: .5; cursor: default; }
 	.btn-accion-mail[draggable='true'] { cursor: grab; }
 	.btn-quitar-email { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; padding: 0; border: 1px solid var(--peligro-borde); border-radius: .4rem; background: var(--peligro-tenue); color: var(--peligro-texto); font-size: .7rem; cursor: pointer; }
 	.btn-quitar-email:disabled { opacity: .5; cursor: progress; }
-	.grupo-pie { display: flex; align-items: center; gap: .35rem; padding: .4rem .65rem; border-top: 1px dashed var(--borde); }
-	.grupo-pie input { flex: 1; min-width: 0; padding: .32rem .45rem; border: 1px solid var(--borde); border-radius: .45rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .62rem; }
-	.grupo-pie select { padding: .28rem .35rem; border: 1px solid var(--borde); border-radius: .45rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .58rem; }
-	.btn-mini-agregar { padding: .32rem .55rem; border: 1px solid var(--primario-borde); border-radius: .45rem; background: var(--primario-tenue); color: var(--primario-texto); font: inherit; font-size: .6rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
-	.btn-mini-agregar:disabled { opacity: .5; cursor: not-allowed; }
 	.btn-unificar { justify-self: start; padding: .4rem .65rem; border: 1px solid var(--primario-borde); border-radius: .5rem; background: var(--primario-tenue); color: var(--primario-texto); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; }
 	.btn-unificar:disabled { opacity: .55; cursor: progress; }
 	.seccion-emails .aviso { margin: 0; padding: .4rem .55rem; border-radius: .45rem; font-size: .64rem; }
