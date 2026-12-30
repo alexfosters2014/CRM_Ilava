@@ -119,6 +119,14 @@
 	--bloque-docs-btn-fondo: #fdf3cf;
 	--bloque-docs-btn-borde: #c9a227;
 	--bloque-docs-btn-texto: #6b4e00;
+	--bloque-verde-fondo: rgba(45, 212, 191, 0.14);
+	--bloque-verde-borde: rgba(45, 212, 191, 0.55);
+	--bloque-verde-texto: #0f766e;
+	--bloque-verde-campo: #f5fffd;
+	--bloque-verde-campo-borde: #a7e5dd;
+	--bloque-verde-acento-fondo: #ccfbf1;
+	--bloque-verde-acento-borde: #0f766e;
+	--bloque-verde-acento-texto: #0f766e;
 
 	--sombra-panel: 0 12px 30px rgba(49, 64, 129, 0.08);
 	--sombra-flotante: 0 24px 60px rgba(19, 27, 56, 0.35);
