@@ -90,6 +90,8 @@
 	let destinosSeleccionados = $state<number[]>([]);
 	/** Modal flotante de alta de mails, anclado al botón Agregar mails. */
 	let modalAltaAbierto = $state(false);
+	/** Modal flotante de alta de etiqueta, anclado al botón Agregar etiqueta. */
+	let modalEtiquetaAbierto = $state(false);
 	// Gestión de etiquetas del servicio.
 	let nuevaEtiquetaNombre = $state('');
 	let etiquetaSeleccionada = $state<number | ''>('');
@@ -454,6 +456,7 @@
 		try {
 			const creada = await crearEtiquetaServicio(servicio.id, nombre);
 			nuevaEtiquetaNombre = '';
+			modalEtiquetaAbierto = false;
 			await refrescarEmails();
 			etiquetaSeleccionada = creada.id;
 			if (!destinosSeleccionados.includes(creada.id)) {
@@ -559,6 +562,10 @@
 			modalAltaAbierto = false;
 			return;
 		}
+		if (modalEtiquetaAbierto) {
+			modalEtiquetaAbierto = false;
+			return;
+		}
 		onCerrar();
 	}}
 >
@@ -574,6 +581,10 @@
 			if (evento.key === 'Escape') {
 				if (modalAltaAbierto) {
 					modalAltaAbierto = false;
+					return;
+				}
+				if (modalEtiquetaAbierto) {
+					modalEtiquetaAbierto = false;
 					return;
 				}
 				if (editandoEtiqueta) {
@@ -686,13 +697,14 @@
 				<div class="etiquetas-servicio bloque-verde">
 					<div class="etiquetas-cabecera">
 						<strong>Etiquetas de destino</strong>
-						<small>Elegí una etiqueta para filtrar los mails; renombrar o desactivar actúa sobre la seleccionada.</small>
+						<small>Elegí una etiqueta para filtrar los mails; el lápiz renombra la etiqueta.</small>
 					</div>
 					<div class="etiquetas-lista">
 						{#each etiquetas as etiqueta (etiqueta.id)}
-							<button
-								type="button"
+							<span
 								class="etiqueta-chip"
+								role="group"
+								aria-label={`Etiqueta ${etiqueta.nombre}`}
 								class:activa={etiqueta.activo}
 								class:seleccionada={etiquetaSeleccionada === etiqueta.id}
 								class:resaltada={destinoResaltado === etiqueta.id}
@@ -700,53 +712,107 @@
 								title={etiqueta.activo
 									? `${emails.filter((email) => email.etiquetaIds.includes(etiqueta.id)).length} mail(s)`
 									: 'Etiqueta inactiva'}
-								onclick={() => {
-									etiquetaSeleccionada = etiqueta.id;
-									editandoEtiqueta = false;
-									errorEtiqueta = null;
-								}}
 								ondragover={(evento) => permitirSoltar(evento, etiqueta.id)}
 								ondrop={(evento) => alSoltar(evento, etiqueta.id)}
 							>
-								<span>{etiqueta.nombre}</span>
-								<small>{emails.filter((email) => email.etiquetaIds.includes(etiqueta.id)).length}</small>
-							</button>
+								<button
+									type="button"
+									class="etiqueta-nombre"
+									onclick={() => {
+										etiquetaSeleccionada = etiqueta.id;
+										editandoEtiqueta = false;
+										errorEtiqueta = null;
+									}}
+								>
+									<span>{etiqueta.nombre}</span>
+									<small>{emails.filter((email) => email.etiquetaIds.includes(etiqueta.id)).length}</small>
+								</button>
+								<button
+									type="button"
+									class="etiqueta-lapiz"
+									title={`Renombrar ${etiqueta.nombre}`}
+									aria-label={`Renombrar ${etiqueta.nombre}`}
+									disabled={guardandoEtiqueta}
+									onclick={() => {
+										etiquetaSeleccionada = etiqueta.id;
+										errorEtiqueta = null;
+										editandoEtiqueta = true;
+										nombreEtiquetaBorrador = etiqueta.nombre;
+									}}
+								>
+									{@html iconos.lapiz}
+								</button>
+								{#if editandoEtiqueta && etiquetaSeleccionada === etiqueta.id}
+									<span class="renombre-inline">
+										<input
+											bind:value={nombreEtiquetaBorrador}
+											maxlength="40"
+											aria-label={`Nuevo nombre de ${etiqueta.nombre}`}
+											onkeydown={(evento) => {
+												evento.stopPropagation();
+												if (evento.key === 'Enter') guardarRenombre();
+												if (evento.key === 'Escape') editandoEtiqueta = false;
+											}}
+										/>
+										<button type="button" class="btn-etiqueta" disabled={guardandoEtiqueta} onclick={guardarRenombre}>Guardar</button>
+										<button type="button" class="btn-etiqueta secundario" onclick={() => (editandoEtiqueta = false)}>Cancelar</button>
+									</span>
+								{/if}
+							</span>
 						{/each}
 					</div>
 
-					{#if editandoEtiqueta}
-						<div class="etiquetas-acciones">
-							<input
-								bind:value={nombreEtiquetaBorrador}
-								maxlength="40"
-								aria-label="Nuevo nombre de la etiqueta"
-								onkeydown={(evento) => {
-									if (evento.key === 'Enter') guardarRenombre();
-									if (evento.key === 'Escape') editandoEtiqueta = false;
-								}}
-							/>
-							<button type="button" class="btn-etiqueta" disabled={guardandoEtiqueta} onclick={guardarRenombre}>Guardar</button>
-							<button type="button" class="btn-etiqueta secundario" onclick={() => (editandoEtiqueta = false)}>Cancelar</button>
-						</div>
-					{:else}
-						<div class="etiquetas-acciones">
-							<input
-								bind:value={nuevaEtiquetaNombre}
-								maxlength="40"
-								placeholder="Nueva etiqueta (ej. MELO)"
-								aria-label="Nombre de la nueva etiqueta"
-								onkeydown={(evento) => { if (evento.key === 'Enter') crearEtiqueta(); }}
-							/>
-							<button type="button" class="btn-etiqueta" disabled={guardandoEtiqueta || !nuevaEtiquetaNombre.trim()} onclick={crearEtiqueta}>Agregar</button>
-							{#if etiquetaSeleccionada !== ''}
-								<button type="button" class="btn-etiqueta secundario" disabled={guardandoEtiqueta} onclick={empezarRenombre}>Renombrar</button>
-								<button type="button" class="btn-etiqueta secundario" disabled={guardandoEtiqueta} onclick={alternarEtiqueta}>
-									{etiquetas.find((etiqueta) => etiqueta.id === etiquetaSeleccionada)?.activo ? 'Desactivar' : 'Activar'}
-								</button>
-							{/if}
-						</div>
-					{/if}
-					{#if errorEtiqueta}<p class="aviso error-mensaje">{errorEtiqueta}</p>{/if}
+					<div class="fila-agregar-etiqueta fila-agregar-mails">
+						<button
+							type="button"
+							class="btn-abrir-etiqueta"
+							aria-expanded={modalEtiquetaAbierto}
+							aria-controls="modal-nueva-etiqueta"
+							disabled={guardandoEtiqueta}
+							onclick={() => {
+								errorEtiqueta = null;
+								modalEtiquetaAbierto = true;
+							}}
+						>
+							{@html iconos.agregar} Agregar etiqueta
+						</button>
+						{#if modalEtiquetaAbierto}
+							<div
+								id="modal-nueva-etiqueta"
+								class="modal-chico"
+								role="dialog"
+								aria-modal="false"
+								aria-label="Agregar etiqueta"
+							>
+								<h4>Agregar etiqueta</h4>
+								<label class="campo">
+									<span>Nombre de la etiqueta</span>
+									<input
+										bind:value={nuevaEtiquetaNombre}
+										maxlength="40"
+										placeholder="Ej. MELO"
+										aria-label="Nombre de la nueva etiqueta"
+										onkeydown={(evento) => { if (evento.key === 'Enter') crearEtiqueta(); }}
+									/>
+								</label>
+								{#if errorEtiqueta}<p class="aviso error-mensaje">{errorEtiqueta}</p>{/if}
+								<div class="modal-chico-pie">
+									<button type="button" class="btn-modal-cancelar" onclick={() => (modalEtiquetaAbierto = false)}>
+										Cancelar
+									</button>
+									<button
+										type="button"
+										class="btn-modal-agregar"
+										disabled={guardandoEtiqueta || !nuevaEtiquetaNombre.trim()}
+										onclick={crearEtiqueta}
+									>
+										{guardandoEtiqueta ? 'Agregando…' : 'Agregar'}
+									</button>
+								</div>
+							</div>
+						{/if}
+					</div>
+					{#if errorEtiqueta && !modalEtiquetaAbierto}<p class="aviso error-mensaje">{errorEtiqueta}</p>{/if}
 				</div>
 
 				{#if accionPendiente && emailAccionPendiente}
@@ -1026,7 +1092,6 @@
 	.bloque-verde .etiqueta-chip:not(.activa) { border-style: dashed; opacity: .6; }
 	.bloque-verde .etiqueta-chip.soltar { border-style: dashed; border-color: var(--bloque-verde-acento-borde); }
 	.bloque-verde .etiqueta-chip.resaltada { background: var(--bloque-verde-acento-borde); color: var(--bloque-verde-acento-texto); }
-	.bloque-verde .etiquetas-acciones input { background: var(--bloque-verde-campo); border-color: var(--bloque-verde-campo-borde); }
 	.bloque-verde .btn-etiqueta { border-color: var(--bloque-verde-acento-borde); background: var(--bloque-verde-acento-fondo); color: var(--bloque-verde-acento-texto); }
 	.bloque-verde .btn-etiqueta.secundario { background: transparent; color: var(--texto-suave); border-color: var(--borde); }
 
@@ -1041,22 +1106,35 @@
 	.etiquetas-cabecera strong { color: var(--texto); font-size: .72rem; }
 	.etiquetas-cabecera small { color: var(--texto-suave); font-size: .62rem; }
 	.etiquetas-lista { display: flex; flex-wrap: wrap; gap: .35rem; }
-	.etiqueta-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .55rem; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; transition: border-color 120ms ease, background 120ms ease; }
+	.etiqueta-chip { position: relative; display: inline-flex; align-items: center; gap: .15rem; padding: .25rem .35rem .25rem .7rem; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 700; transition: border-color 120ms ease, background 120ms ease; }
+	.etiqueta-nombre { display: inline-flex; align-items: center; gap: .4rem; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 	.etiqueta-chip small { display: grid; min-width: 1.1rem; place-items: center; padding: 0 .25rem; border-radius: 999px; background: var(--borde-suave); color: var(--texto-suave); font-size: .58rem; }
+	.etiqueta-lapiz { display: grid; place-items: center; width: 1.2rem; height: 1.2rem; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; opacity: .75; font-size: .62rem; cursor: pointer; }
+	.etiqueta-lapiz:hover:not(:disabled) { opacity: 1; background: var(--bloque-verde-acento-fondo); }
+	.etiqueta-lapiz:disabled { opacity: .4; cursor: default; }
+	.etiqueta-lapiz :global(svg) { width: .7rem; height: .7rem; }
 	.etiqueta-chip.activa { border-color: var(--primario-borde); color: var(--texto); }
 	.etiqueta-chip.seleccionada { border-color: var(--primario); background: var(--primario-tenue); color: var(--primario-texto); box-shadow: inset 0 0 0 1px var(--primario); }
 	.etiqueta-chip:not(.activa) { border-style: dashed; opacity: .6; }
 	.etiqueta-chip.soltar { border-style: dashed; border-color: var(--primario); }
 	.etiqueta-chip.resaltada { background: var(--primario); color: var(--texto-inverso); box-shadow: 0 0 0 2px var(--primario-borde); }
-	.etiquetas-acciones { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
-	.etiquetas-acciones input { flex: 1 1 10rem; min-width: 8rem; padding: .4rem .5rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie-alta); color: var(--texto); font: inherit; font-size: .68rem; }
-	.btn-etiqueta { border: 1px solid var(--primario-borde); border-radius: .5rem; padding: .38rem .6rem; background: var(--primario-tenue); color: var(--primario-texto); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; }
+	.renombre-inline { display: inline-flex; align-items: center; gap: .3rem; padding-left: .3rem; }
+	.renombre-inline input { width: 7.5rem; padding: .22rem .4rem; border: 1px solid var(--bloque-verde-acento-borde); border-radius: .45rem; background: var(--bloque-verde-campo); color: var(--texto); font: inherit; font-size: .62rem; }
+	.btn-etiqueta { border: 1px solid var(--bloque-verde-acento-borde); border-radius: .5rem; padding: .38rem .6rem; background: var(--bloque-verde-acento-fondo); color: var(--bloque-verde-acento-texto); font: inherit; font-size: .64rem; font-weight: 700; cursor: pointer; }
 	.btn-etiqueta.secundario { border-color: var(--borde); background: transparent; color: var(--texto-suave); }
 	.btn-etiqueta:disabled { opacity: .55; cursor: progress; }
 
-	/* Alta de mails: botón + modal chico flotante anclado debajo. */
+	/* Alta de mails y etiquetas: botón + modal chico flotante anclado debajo. */
 	.fila-agregar-mails { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 	.btn-abrir-mails { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .55rem; padding: .45rem .8rem; background: var(--bloque-ambar-acento-fondo); color: var(--bloque-ambar-acento-texto); font: inherit; font-size: .68rem; font-weight: 800; cursor: pointer; }
+	.btn-abrir-etiqueta { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--bloque-verde-acento-borde); border-radius: .55rem; padding: .42rem .75rem; background: var(--bloque-verde-acento-fondo); color: var(--bloque-verde-acento-texto); font: inherit; font-size: .66rem; font-weight: 800; cursor: pointer; }
+	.btn-abrir-etiqueta :global(svg), .btn-abrir-mails :global(svg) { width: .8rem; height: .8rem; }
+	.btn-abrir-etiqueta:disabled { opacity: .55; cursor: progress; }
+	.fila-agregar-etiqueta { margin-top: -.1rem; }
+	.fila-agregar-etiqueta .modal-chico { border-color: var(--bloque-verde-acento-borde); }
+	.fila-agregar-etiqueta .modal-chico h4, .fila-agregar-etiqueta .modal-chico .campo > span { color: var(--bloque-verde-texto); }
+	.fila-agregar-etiqueta .modal-chico .campo input { background: var(--bloque-verde-campo); border-color: var(--bloque-verde-campo-borde); }
+	.fila-agregar-etiqueta .btn-modal-agregar { border-color: var(--bloque-verde-acento-borde); background: var(--bloque-verde-acento-borde); color: var(--bloque-verde-acento-texto); }
 	.btn-abrir-mails :global(svg) { width: .8rem; height: .8rem; }
 	.btn-abrir-mails:disabled { opacity: .55; cursor: progress; }
 	.modal-chico { position: absolute; top: calc(100% + .45rem); left: 0; z-index: 6; display: grid; gap: .6rem; width: min(22rem, 100%); padding: .9rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .8rem; background: var(--modal-fondo); box-shadow: var(--sombra-modal); }
