@@ -445,8 +445,24 @@
 		motivo = factura.motivoPendiente ?? '';
 		if (factura.servicioId) {
 			void cargarEtiquetasFactura(factura.servicioId);
+			void cargarServiciosParaModal();
 		} else {
 			etiquetasFactura = [];
+		}
+	}
+
+	function servicioDeFactura(factura: FacturaListado | null): ServicioListado | null {
+		if (!factura?.servicioId) return null;
+		return servicios.find((servicio) => servicio.id === factura.servicioId) ?? null;
+	}
+
+	async function cargarServiciosParaModal() {
+		if (serviciosCargados) return;
+		try {
+			servicios = await listarServicios();
+			serviciosCargados = true;
+		} catch {
+			// El modal de la factura funciona igual: solo se oculta el acceso al servicio.
 		}
 	}
 
@@ -2368,6 +2384,10 @@
 		opcionesComprobante={(catalogos?.tiposComprobantes ?? []).map((comprobante) => comprobante.nombre)}
 		opcionesPrecio={preciosParaMoneda(documentoModal.moneda).map((precio) => precio.nombre)}
 		opcionesEtiqueta={opcionesEtiquetaFactura()}
+		servicio={servicioDeFactura(modalFactura)}
+		onServicioCambiado={() => {
+			if (modalFactura?.servicioId) void cargarEtiquetasFactura(modalFactura.servicioId);
+		}}
 		variables={variables.map((variable) => variable.nombre)}
 		onVariableCreada={registrarVariableCreada}
 		soloLectura={vista !== 'facturador'}
