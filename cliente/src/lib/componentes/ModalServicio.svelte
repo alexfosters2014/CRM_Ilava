@@ -1079,7 +1079,7 @@
 	.bloque > h3 { margin: 0; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-suave); }
 	.bloque.datos { background: var(--bloque-datos-fondo); border-color: var(--bloque-datos-borde); }
 	.bloque.datos > h3, .bloque.datos .campo > span { color: var(--bloque-datos-texto); }
-	.bloque.datos .campo input, .bloque.datos .campo select, .bloque.datos .campo textarea { background: var(--bloque-datos-campo); border-color: var(--bloque-datos-campo-borde); }
+	.bloque.datos .campo input, .bloque.datos .campo select, .bloque.datos .campo textarea { background-color: var(--bloque-datos-campo); border-color: var(--bloque-datos-campo-borde); }
 	.bloque.ambar { background: var(--bloque-ambar-fondo); border-color: var(--bloque-ambar-borde); }
 	.bloque.ambar .seccion-emails { padding: 0; border: 0; background: transparent; }
 	.bloque.ambar .emails-cabecera h3 { color: var(--bloque-ambar-texto); }
@@ -1139,7 +1139,8 @@
 	.btn-abrir-mails:disabled { opacity: .55; cursor: progress; }
 	.modal-chico { position: absolute; top: calc(100% + .45rem); left: 0; z-index: 6; display: grid; gap: .6rem; width: min(22rem, 100%); padding: .9rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .8rem; background: var(--modal-fondo); box-shadow: var(--sombra-modal); }
 	.modal-chico h4 { margin: 0; font-size: .78rem; color: var(--bloque-ambar-texto); }
-	.modal-chico .campo input, .modal-chico .campo select { padding: .45rem .55rem; border: 1px solid var(--bloque-ambar-campo-borde); border-radius: .6rem; background: var(--bloque-ambar-campo); color: var(--texto); font: inherit; font-size: .7rem; }
+	.modal-chico .campo input, .modal-chico .campo select { padding: .45rem .55rem; border: 1px solid var(--bloque-ambar-campo-borde); border-radius: .6rem; background-color: var(--bloque-ambar-campo); color: var(--texto); font: inherit; font-size: .7rem; }
+	.modal-chico .campo select { min-height: 2.3rem; appearance: none; padding-right: 2rem; background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right .7rem center; background-size: .65rem; }
 	.modal-chico .campo > span { color: var(--bloque-ambar-texto); }
 	.modal-chico-pie { display: flex; justify-content: flex-end; gap: .45rem; }
 	.btn-modal-cancelar { border: 1px solid var(--borde); border-radius: .5rem; padding: .45rem .8rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .66rem; font-weight: 700; cursor: pointer; }
@@ -1177,7 +1178,7 @@
 	.mail-identidad { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 	.mail-email { color: var(--texto); font-size: .68rem; font-weight: 700; overflow-wrap: anywhere; }
 	.tag-compartido { padding: .05rem .35rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: 999px; background: var(--bloque-ambar-acento-fondo); color: var(--bloque-ambar-acento-texto); font-size: .52rem; font-weight: 700; white-space: nowrap; }
-	.mail > select { width: 100%; padding: .3rem .4rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .45rem; background: var(--bloque-ambar-campo); color: var(--bloque-ambar-acento-texto); font: inherit; font-size: .62rem; }
+	.mail > select { width: 100%; padding: .3rem 1.7rem .3rem .4rem; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .45rem; appearance: none; background-color: var(--bloque-ambar-campo); background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right .5rem center; background-size: .55rem; color: var(--bloque-ambar-acento-texto); font: inherit; font-size: .62rem; }
 	.mail-acciones { display: flex; align-items: center; gap: .2rem; }
 	.btn-accion-mail { display: grid; place-items: center; width: 1.55rem; height: 1.55rem; padding: 0; border: 1px solid var(--bloque-ambar-acento-borde); border-radius: .4rem; background: transparent; color: var(--bloque-ambar-acento-texto); font-size: .7rem; cursor: pointer; }
 	.btn-accion-mail:hover:not(:disabled), .btn-accion-mail.activa { border-color: var(--bloque-ambar-acento-borde); background: var(--bloque-ambar-acento-fondo); color: var(--bloque-ambar-acento-texto); }
