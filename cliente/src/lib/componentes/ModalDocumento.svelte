@@ -1481,6 +1481,10 @@
 					estén completos e iguales a la factura realizada manualmente.
 				</p>
 				<p>Así el sistema podrá encontrar la numeración y la factura en PDF.</p>
+				<p>
+					Esta acción indica que la factura ya fue emitida manualmente: no se incluirá en el
+					facturador externo, pero seguirá el circuito de captura hasta su cierre.
+				</p>
 				{#if errorFacturadoManual}
 					<p class="mensaje error" role="alert">{errorFacturadoManual}</p>
 				{/if}
@@ -1818,7 +1822,7 @@
 
 	.bloque.datos .campo input,
 	.bloque.datos .campo select {
-		background: var(--bloque-datos-campo);
+		background-color: var(--bloque-datos-campo);
 		border-color: var(--bloque-datos-campo-borde);
 	}
 
@@ -1832,7 +1836,7 @@
 	}
 
 	.bloque.ambar .campo textarea {
-		background: var(--bloque-ambar-campo);
+		background-color: var(--bloque-ambar-campo);
 		border-color: var(--bloque-ambar-campo-borde);
 	}
 
