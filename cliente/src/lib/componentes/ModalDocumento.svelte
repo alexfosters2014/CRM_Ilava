@@ -1086,49 +1086,6 @@
 					</label>
 				</div>
 
-				<div class="campo-adenda">
-					<label class="campo">
-						<span>Adenda / comentario general</span>
-						<textarea
-							bind:this={textareaAdenda}
-							rows="2"
-							disabled={soloLectura}
-							value={documento.comentarioGeneral ?? ''}
-							onblur={(evento) =>
-								modoCreacion
-									? textoCreacion('comentarioGeneral', evento.currentTarget.value, true)
-									: guardarTexto('comentarioGeneral', evento.currentTarget.value, documento.comentarioGeneral)}
-						></textarea>
-					</label>
-					{#if !soloLectura}
-						<div class="variables-adenda" aria-label="Variables disponibles">
-							{#each variablesDisponibles as nombre (nombre)}
-								<button
-									type="button"
-									class="chip-variable"
-									disabled={ocupado}
-									title={`Insertar {{${nombre}}}`}
-									aria-label={`Insertar variable ${nombre}`}
-									onmousedown={(evento) => evento.preventDefault()}
-									onclick={() => insertarVariable(nombre)}
-								>
-									{nombre}
-								</button>
-							{/each}
-							<button
-								type="button"
-								class="chip-variable chip-variable-agregar"
-								disabled={ocupado || cerrando}
-								title="Agregar nueva variable"
-								aria-label="Agregar nueva variable"
-								onmousedown={(evento) => evento.preventDefault()}
-								onclick={abrirModalVariable}
-							>
-								+
-							</button>
-						</div>
-					{/if}
-				</div>
 			</section>
 
 			<section class="bloque">
@@ -1310,6 +1267,52 @@
 						</button>
 					</div>
 				{/if}
+			</section>
+
+			<section class="bloque">
+				<div class="campo-adenda">
+					<label class="campo">
+						<span>Adenda / comentario general</span>
+						<textarea
+							bind:this={textareaAdenda}
+							rows="2"
+							disabled={soloLectura}
+							value={documento.comentarioGeneral ?? ''}
+							onblur={(evento) =>
+								modoCreacion
+									? textoCreacion('comentarioGeneral', evento.currentTarget.value, true)
+									: guardarTexto('comentarioGeneral', evento.currentTarget.value, documento.comentarioGeneral)}
+						></textarea>
+					</label>
+					{#if !soloLectura}
+						<div class="variables-adenda" aria-label="Variables disponibles">
+							{#each variablesDisponibles as nombre (nombre)}
+								<button
+									type="button"
+									class="chip-variable"
+									disabled={ocupado}
+									title={`Insertar {{${nombre}}}`}
+									aria-label={`Insertar variable ${nombre}`}
+									onmousedown={(evento) => evento.preventDefault()}
+									onclick={() => insertarVariable(nombre)}
+								>
+									{nombre}
+								</button>
+							{/each}
+							<button
+								type="button"
+								class="chip-variable chip-variable-agregar"
+								disabled={ocupado || cerrando}
+								title="Agregar nueva variable"
+								aria-label="Agregar nueva variable"
+								onmousedown={(evento) => evento.preventDefault()}
+								onclick={abrirModalVariable}
+							>
+								+
+							</button>
+						</div>
+					{/if}
+				</div>
 			</section>
 
 			<section class="bloque auxiliares">
