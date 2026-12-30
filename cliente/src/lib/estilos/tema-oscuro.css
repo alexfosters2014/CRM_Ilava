@@ -104,6 +104,31 @@
 	--rosa-tenue: #4a1030;
 	--rosa-borde: #9d174d;
 
+	/* Bloques del modal de documento (claro + oscuro). */
+	--bloque-datos-fondo: rgba(45, 212, 191, 0.09);
+	--bloque-datos-borde: rgba(45, 212, 191, 0.34);
+	--bloque-datos-texto: #5eead4;
+	--bloque-datos-campo: rgba(11, 24, 34, 0.72);
+	--bloque-datos-campo-borde: rgba(45, 212, 191, 0.26);
+	--bloque-ambar-fondo: rgba(251, 191, 36, 0.08);
+	--bloque-ambar-borde: rgba(251, 191, 36, 0.36);
+	--bloque-ambar-texto: #fcd34d;
+	--bloque-ambar-campo: rgba(26, 20, 8, 0.72);
+	--bloque-ambar-campo-borde: rgba(251, 191, 36, 0.26);
+	--bloque-ambar-acento-fondo: rgba(251, 191, 36, 0.12);
+	--bloque-ambar-acento-borde: rgba(251, 191, 36, 0.5);
+	--bloque-ambar-acento-texto: #fef3c7;
+	--bloque-aux-fondo: var(--primario-tenue);
+	--bloque-aux-borde: var(--primario-borde);
+	--bloque-aux-texto: var(--primario-texto);
+	--bloque-docs-fondo: rgba(250, 204, 21, 0.08);
+	--bloque-docs-borde: rgba(250, 204, 21, 0.38);
+	--bloque-docs-texto: #fde047;
+	--bloque-docs-ayuda: #d9c88a;
+	--bloque-docs-btn-fondo: rgba(250, 204, 21, 0.14);
+	--bloque-docs-btn-borde: rgba(250, 204, 21, 0.55);
+	--bloque-docs-btn-texto: #fef9c3;
+
 	/* Sombras y foco */
 	--sombra-panel: 0 18px 45px rgba(0, 0, 0, 0.45);
 	--sombra-flotante: 0 24px 60px rgba(0, 0, 0, 0.55);
