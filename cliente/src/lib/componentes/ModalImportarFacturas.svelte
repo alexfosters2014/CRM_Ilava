@@ -279,7 +279,7 @@
 											<td class="nombre">{c.campo}</td>
 											<td class="antes">{c.antes || '—'}</td>
 											<td class="flecha">→</td>
-											<td class="col-nuevo">{c.despues || '—'}</td>
+											<td class="col-nuevo cambio-efectivo">{c.despues || '—'}</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -315,7 +315,7 @@
 								</thead>
 								<tbody>
 									{#each comp.diferencias.lineas as linea, idx (linea.lineaOriginalId ?? `nueva-${idx}`)}
-										<tr>
+										<tr class:nueva={linea.tipo === 'nueva'}>
 											<td class="idx">
 												{linea.tipo === 'nueva' ? '+' : linea.tipo === 'falta' ? '−' : idx + 1}
 											</td>
@@ -346,7 +346,7 @@
 									<tr>
 										<td class="antes">{comp.diferencias.anda.antes || '—'}</td>
 										<td class="flecha">→</td>
-										<td class="col-nuevo">{comp.diferencias.anda.despues || '—'}</td>
+										<td class="col-nuevo cambio-efectivo">{comp.diferencias.anda.despues || '—'}</td>
 									</tr>
 								</tbody>
 							</table>
@@ -369,7 +369,7 @@
 											<td class="nombre">{c.campo}</td>
 											<td class="antes">{c.antes || '—'}</td>
 											<td class="flecha">→</td>
-											<td class="col-nuevo">{c.despues || '—'}</td>
+											<td class="col-nuevo cambio-efectivo">{c.despues || '—'}</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -538,7 +538,11 @@
 	table.dif-lineas td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--borde); }
 	table.dif-lineas td.antes { color: var(--texto-tenue); text-decoration: line-through; text-decoration-color: rgba(107, 122, 148, 0.5); }
 	table.dif-lineas td.col-nuevo { background: rgba(245, 158, 11, 0.16); border-left: 1px solid #b45309; color: var(--texto); }
-	table.dif-lineas td.col-nuevo.ahora { color: var(--alerta-texto); font-weight: 700; }
+	table.dif-lineas td.col-nuevo.ahora { color: #f87171; font-weight: 700; }
+	/* Cambios efectivos: lo cambiado en General / Adenda / Auxiliares en rojo */
+	table.dif-tabla td.col-nuevo.cambio-efectivo { color: #f87171; }
+	/* Línea nueva (no existía en la original): todo su lado nuevo es cambio efectivo */
+	table.dif-lineas tr.nueva td.col-nuevo { color: #f87171; font-weight: 700; }
 	table.dif-lineas .idx { color: var(--texto-tenue); font-size: 0.7rem; font-weight: 700; }
 
 	.pie {
