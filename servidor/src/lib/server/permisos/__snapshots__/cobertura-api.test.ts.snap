@@ -17,6 +17,9 @@ exports[`cobertura de permisos de la API > mapa completo de rutas a llaves 1`] =
   "/api/captura/bandeja": [
     "captura",
   ],
+  "/api/captura/comprobantes/verificar": [
+    "captura",
+  ],
   "/api/captura/emisiones/[id]/facturas": [
     "captura",
   ],

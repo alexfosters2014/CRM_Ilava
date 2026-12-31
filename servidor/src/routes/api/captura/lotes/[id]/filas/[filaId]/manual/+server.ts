@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { capturaRepositorio } from '#lib/server/repositorios/index.ts';
+import { capturaRepositorio, comprobantesRepositorio } from '#lib/server/repositorios/index.ts';
+import { mensajeConflictoComprobante } from '#lib/server/servicios/captura/comprobantes.ts';
 import { repositorioDocumentosDrizzle } from '#lib/server/repositorios/documentos.ts';
 import { almacenCarpetasDrizzle } from '#lib/server/repositorios/drive-carpetas.ts';
 import { clienteDriveActivo } from '#lib/server/servicios/drive.ts';
@@ -88,9 +89,22 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			{ status: 409 }
 		);
 	}
-	if (await capturaRepositorio.numeroEnUso(loteId, serie, numero, filaId)) {
+	if (!fila.periodoFactura) {
+		return json({ error: 'La factura de la fila no tiene período' }, { status: 409 });
+	}
+	const conflicto = await comprobantesRepositorio.buscarConflictoComprobante({
+		serie,
+		numero,
+		periodo: fila.periodoFactura,
+		excluirFacturaIds: [fila.facturaId],
+		excluirFilaIds: [filaId]
+	});
+	if (conflicto) {
 		return json(
-			{ error: `El comprobante ${serie}-${numero} ya está asignado a otra fila del lote` },
+			{
+				error: mensajeConflictoComprobante(serie, numero, conflicto),
+				conflicto
+			},
 			{ status: 409 }
 		);
 	}
@@ -134,7 +148,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if ('error' in resultado) {
 		if (resultado.error === 'DUPLICADO') {
 			return json(
-				{ error: `El comprobante ${serie}-${numero} ya está asignado a otra fila del lote` },
+				{
+					error: mensajeConflictoComprobante(serie, numero, resultado.conflicto),
+					conflicto: resultado.conflicto
+				},
 				{ status: 409 }
 			);
 		}

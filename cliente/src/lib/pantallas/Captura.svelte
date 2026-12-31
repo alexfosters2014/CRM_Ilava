@@ -15,6 +15,8 @@
 		reprocesarCaptura,
 		resolverFilaManual,
 		unirLotesCaptura,
+		verificarComprobanteCaptura,
+		type ConflictoComprobanteCaptura,
 		type ContextoLote,
 		type DetalleLote,
 		type EstadoBandeja,
@@ -72,6 +74,16 @@
 	let archivoManual = $state<File | null>(null);
 	let errorManual = $state<string | null>(null);
 	let guardandoManual = $state(false);
+
+	type EstadoVerificacionComprobante =
+		| { estado: 'inicial' }
+		| { estado: 'verificando' }
+		| { estado: 'disponible' }
+		| { estado: 'conflicto'; mensaje: string; conflicto: ConflictoComprobanteCaptura }
+		| { estado: 'error'; mensaje: string };
+	let verificacionComprobante = $state<EstadoVerificacionComprobante>({ estado: 'inicial' });
+	let temporizadorVerificacion: ReturnType<typeof setTimeout> | null = null;
+	let secuenciaVerificacion = 0;
 
 	// Resolución manual: intercambio de numeración entre dos filas.
 	let filaSeleccionada = $state<number | null>(null);
@@ -354,7 +366,12 @@
 
 	function claseProceso(estado: string): string {
 		if (estado === 'PDF en Drive' || estado === 'Número OK') return 'ok';
-		if (estado.includes('Error') || estado.includes('no encontrado') || estado.includes('no encontrada')) {
+		if (
+			estado === 'Comprobante duplicado' ||
+			estado.includes('Error') ||
+			estado.includes('no encontrado') ||
+			estado.includes('no encontrada')
+		) {
 			return 'error';
 		}
 		if (estado === 'En cola') return '';
@@ -584,6 +601,65 @@
 		void iniciar(modalFechas, rango);
 	}
 
+	function limpiarVerificacionComprobante() {
+		if (temporizadorVerificacion) {
+			clearTimeout(temporizadorVerificacion);
+			temporizadorVerificacion = null;
+		}
+		secuenciaVerificacion += 1;
+		verificacionComprobante = { estado: 'inicial' };
+	}
+
+	function programarVerificacionComprobante() {
+		if (!revisionManual) return;
+		const { loteId, filaId } = revisionManual;
+		const serie = borradorManual.serie.trim();
+		const numero = borradorManual.numero.trim();
+		if (temporizadorVerificacion) {
+			clearTimeout(temporizadorVerificacion);
+			temporizadorVerificacion = null;
+		}
+		const secuencia = ++secuenciaVerificacion;
+		if (!serie || !numero) {
+			verificacionComprobante = { estado: 'inicial' };
+			return;
+		}
+		verificacionComprobante = { estado: 'verificando' };
+		temporizadorVerificacion = setTimeout(async () => {
+			temporizadorVerificacion = null;
+			try {
+				const resultado = await verificarComprobanteCaptura(loteId, filaId, serie, numero);
+				if (secuencia !== secuenciaVerificacion) return;
+				if (resultado.disponible) {
+					verificacionComprobante = { estado: 'disponible' };
+				} else if (resultado.conflicto) {
+					verificacionComprobante = {
+						estado: 'conflicto',
+						mensaje: resultado.mensaje ?? 'El comprobante ya está asignado a otra factura',
+						conflicto: resultado.conflicto
+					};
+				} else {
+					verificacionComprobante = {
+						estado: 'error',
+						mensaje: 'La verificación no devolvió el detalle del conflicto'
+					};
+				}
+			} catch (e) {
+				if (secuencia !== secuenciaVerificacion) return;
+				verificacionComprobante = {
+					estado: 'error',
+					mensaje: (e as Error).message || 'No se pudo verificar el comprobante'
+				};
+			}
+		}, 300);
+	}
+
+	function actualizarBorradorManual(campo: 'serie' | 'numero', valor: string) {
+		borradorManual = { ...borradorManual, [campo]: valor };
+		errorManual = null;
+		programarVerificacionComprobante();
+	}
+
 	function abrirRevision(loteId: number, factura: FacturaLoteVista) {
 		if (factura.filaId === null) return;
 		borradorManual = {
@@ -592,11 +668,14 @@
 		};
 		archivoManual = null;
 		errorManual = null;
+		limpiarVerificacionComprobante();
 		revisionManual = { loteId, filaId: factura.filaId, factura };
+		programarVerificacionComprobante();
 	}
 
 	function cerrarRevision() {
 		if (guardandoManual) return;
+		limpiarVerificacionComprobante();
 		revisionManual = null;
 		archivoManual = null;
 		errorManual = null;
@@ -609,6 +688,8 @@
 
 	async function guardarRevision() {
 		if (!revisionManual || guardandoManual) return;
+		if (verificacionComprobante.estado === 'conflicto') return;
+		if (verificacionComprobante.estado === 'verificando') return;
 		const serie = borradorManual.serie.trim();
 		const numero = borradorManual.numero.trim();
 		if (!serie || !numero) {
@@ -621,6 +702,7 @@
 		errorManual = null;
 		try {
 			await resolverFilaManual(loteId, filaId, { serie, numero, archivo: archivoManual });
+			limpiarVerificacionComprobante();
 			revisionManual = null;
 			archivoManual = null;
 			aviso = `Revisión resuelta: ${serie.toUpperCase()}-${numero}${conPdf ? ' · PDF adjunto' : ''}.`;
@@ -895,6 +977,7 @@
 	});
 
 	onDestroy(detenerTodo);
+	onDestroy(limpiarVerificacionComprobante);
 </script>
 
 <section class="pantalla">
@@ -1275,7 +1358,12 @@
 							</div>
 							{#each visibles as factura, indice (factura.facturaId)}
 								{@const conteo = conteosDocumentos[factura.facturaId]}
-								<div class="fila" class:par={indice % 2 === 1} role="row">
+								<div
+									class="fila"
+									class:par={indice % 2 === 1}
+									class:duplicada={factura.estadoProceso === 'Comprobante duplicado'}
+									role="row"
+								>
 									<span class="celda cliente" role="cell" title={factura.contacto}>
 										{factura.contacto}
 									</span>
@@ -1675,7 +1763,8 @@
 								type="text"
 								maxlength="20"
 								placeholder="A"
-								bind:value={borradorManual.serie}
+								value={borradorManual.serie}
+								oninput={(evento) => actualizarBorradorManual('serie', evento.currentTarget.value)}
 								disabled={guardandoManual}
 							/>
 						</label>
@@ -1685,11 +1774,31 @@
 								type="text"
 								maxlength="40"
 								placeholder="41080"
-								bind:value={borradorManual.numero}
+								value={borradorManual.numero}
+								oninput={(evento) => actualizarBorradorManual('numero', evento.currentTarget.value)}
 								disabled={guardandoManual}
 							/>
 						</label>
 					</div>
+
+					{#if verificacionComprobante.estado === 'verificando'}
+						<p class="verificacion-comprobante verificando" role="status">
+							Verificando disponibilidad del comprobante…
+						</p>
+					{:else if verificacionComprobante.estado === 'disponible'}
+						<p class="verificacion-comprobante disponible" role="status">
+							Comprobante disponible.
+						</p>
+					{:else if verificacionComprobante.estado === 'conflicto'}
+						<div class="aviso error verificacion-conflicto" role="alert">
+							<span class="aviso-icono">{@html iconos.alerta}</span>
+							<p>{verificacionComprobante.mensaje}</p>
+						</div>
+					{:else if verificacionComprobante.estado === 'error'}
+						<p class="verificacion-comprobante error-verificacion" role="status">
+							No se pudo verificar ahora: {verificacionComprobante.mensaje}. Se validará al guardar.
+						</p>
+					{/if}
 
 					<label class="campo-archivo">
 						<span>PDF del comprobante <small>(opcional)</small></span>
@@ -1722,7 +1831,11 @@
 						type="button"
 						class="btn-primario"
 						onclick={guardarRevision}
-						disabled={guardandoManual || !borradorManual.serie.trim() || !borradorManual.numero.trim()}
+						disabled={guardandoManual ||
+							!borradorManual.serie.trim() ||
+							!borradorManual.numero.trim() ||
+							verificacionComprobante.estado === 'conflicto' ||
+							verificacionComprobante.estado === 'verificando'}
 					>
 						<span class="icono-boton">{@html iconos.tilda}</span>
 						{guardandoManual ? 'Guardando…' : 'Guardar revisión'}
@@ -2223,6 +2336,10 @@
 		background: var(--fila-par-fondo, var(--superficie-suave));
 		color: var(--fila-par-texto, var(--texto));
 	}
+	.fila.duplicada {
+		background: var(--alerta-tenue);
+		box-shadow: inset 3px 0 0 var(--alerta-borde);
+	}
 	.fila:hover {
 		background-image: linear-gradient(var(--fila-hover-fondo), var(--fila-hover-fondo));
 	}
@@ -2692,6 +2809,29 @@
 	.modal-motivo :global(svg) {
 		flex: 0 0 auto;
 		margin-top: 0.1rem;
+	}
+	.verificacion-comprobante {
+		margin: 0;
+		padding: 0.5rem 0.65rem;
+		border: 1px solid var(--borde);
+		border-radius: 0.5rem;
+		background: var(--superficie-suave);
+		color: var(--texto-suave);
+		font-size: 0.7rem;
+		line-height: 1.4;
+	}
+	.verificacion-comprobante.disponible {
+		border-color: var(--exito-borde);
+		background: var(--exito-tenue);
+		color: var(--exito-texto);
+	}
+	.verificacion-comprobante.error-verificacion {
+		border-color: var(--alerta-borde);
+		background: var(--alerta-tenue);
+		color: var(--alerta-texto);
+	}
+	.verificacion-conflicto {
+		margin: 0;
 	}
 	.campo-archivo {
 		display: grid;

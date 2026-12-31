@@ -1,9 +1,18 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { capturaRepositorio, serviciosRepositorio } from '../../repositorios/index.ts';
+import {
+	capturaRepositorio,
+	comprobantesRepositorio,
+	serviciosRepositorio
+} from '../../repositorios/index.ts';
 import { obtenerAccesosZureo } from '../../repositorios/configuracion.ts';
 import { matchearDiario, type FilaDiario, type FacturaLote } from './matcher.ts';
+import {
+	claveComprobante,
+	marcarComprobantesDuplicados,
+	ventanaPeriodosDe
+} from './comprobantes.ts';
 import { contarFaltantesPdf, faltaPdf } from './bandeja.ts';
 import { almacenCarpetasDrizzle } from '../../repositorios/drive-carpetas.ts';
 import { repositorioDocumentosDrizzle } from '../../repositorios/documentos.ts';
@@ -236,7 +245,8 @@ async function monitorearJob(
 	const detalle = await capturaRepositorio.obtenerLote(loteId);
 	if (!detalle) throw new Error('El lote desapareció durante la captura');
 
-	const facturas = (await capturaRepositorio.facturasDeEmision(detalle.lote.emisionId)).map(
+	const filasFacturas = await capturaRepositorio.facturasDeEmision(detalle.lote.emisionId);
+	const facturas = filasFacturas.map(
 		(fila): FacturaLote => ({
 			facturaId: fila.facturaId,
 			orden: fila.orden ?? 0,
@@ -254,13 +264,29 @@ async function monitorearJob(
 	const rutsCompartidos = await serviciosRepositorio.numeracionesCompartidas();
 	const resultados = matchearDiario(diarioCrudo.filas, facturas, { rutsCompartidos });
 
+	// Comprobantes ya ocupados en la ventana (período de la factura + 2 meses):
+	// si el matcheo automático cae en uno repetido, se degrada a REVISAR y se
+	// conserva la serie/número tentativos para que el usuario lo vea y resuelva.
+	const periodosVentana = ventanaPeriodosDe(filasFacturas.map((fila) => fila.periodo));
+	const ocupados = await comprobantesRepositorio.comprobantesOcupados(
+		periodosVentana,
+		filasFacturas.map((fila) => fila.facturaId)
+	);
+	const duplicados = marcarComprobantesDuplicados(resultados, ocupados);
+
 	// ALCANCE: solo las facturas de la emisión; las notas de crédito solo si
 	// anulan una factura del lote. Todo lo demás del diario se ignora.
 	const resultadosLote = resultados.filter(
 		(r) => r.facturaId !== null || (r.esNotaCredito && r.facturaAnuladaId !== null)
 	);
 
-	const numeros = [...new Set(resultadosLote.filter((r) => r.n !== '').map((r) => r.numero))];
+	const numeros = [
+		...new Set(
+			resultadosLote
+				.filter((r) => r.n !== '' && r.matchTipo !== 'REVISAR')
+				.map((r) => r.numero)
+		)
+	];
 	await writeFile(
 		path.join(directorio, 'numeros.json'),
 		JSON.stringify({ numeros }, null, 2),
@@ -297,7 +323,9 @@ async function monitorearJob(
 	});
 	await capturaRepositorio.agregarLog(
 		loteId,
-		`Matcheo: ${resultadosLote.length} filas del lote · ${matchedLote} match · ${revisarLote} revisar · ${numeros.length} comprobantes a descargar`
+		`Matcheo: ${resultadosLote.length} filas del lote · ${matchedLote} match · ${revisarLote} revisar · ${numeros.length} comprobantes a descargar${
+			duplicados > 0 ? ` · ${duplicados} duplicado(s)` : ''
+		}`
 	);
 
 	// ---- Fase 2: PDFs descargados por el worker ----
@@ -326,12 +354,20 @@ async function monitorearJob(
 
 	// ---- Guardado masivo: numeración + estados (una transacción por fase) ----
 	const filas = await capturaRepositorio.filasDelLote(loteId);
-	const filaPorNumero = new Map(filas.filter((fila) => fila.numero).map((fila) => [fila.numero, fila]));
+	const filaPorComprobante = new Map(
+		filas
+			.filter((fila) => fila.serie && fila.numero)
+			.map((fila) => [claveComprobante(fila.serie, fila.numero), fila])
+	);
 
 	const cambiosNumeracion = resultados
-		.filter((r) => r.facturaId !== null || (r.esNotaCredito && r.facturaAnuladaId !== null))
+		.filter(
+			(r) =>
+				(r.facturaId !== null && r.matchTipo !== 'REVISAR') ||
+				(r.esNotaCredito && r.facturaAnuladaId !== null)
+		)
 		.map((r) => {
-			const fila = filaPorNumero.get(r.numero);
+			const fila = filaPorComprobante.get(claveComprobante(r.serie, r.numero));
 			if (!fila) return null;
 			return {
 				filaId: fila.id,

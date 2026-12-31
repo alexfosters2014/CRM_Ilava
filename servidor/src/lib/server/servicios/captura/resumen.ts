@@ -92,7 +92,10 @@ export async function construirResumenLote(
 		}
 
 		if (fila) {
-			if (fila.matchTipo === 'REVISAR' && !fila.serie) {
+			if (fila.matchTipo === 'REVISAR' && fila.serie) {
+				estadoProceso = 'Comprobante duplicado';
+				detalleEstado = fila.error ?? null;
+			} else if (fila.matchTipo === 'REVISAR' && !fila.serie) {
 				estadoProceso = 'Número no encontrado';
 				detalleEstado = fila.error ?? null;
 			} else if (fila.serie) {

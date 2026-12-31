@@ -21,6 +21,12 @@ import {
 } from '../base-datos/index.ts';
 import { resolverArticulo, ErrorArticuloInexistente } from '../servicios/articulos.ts';
 import {
+	mensajeConflictoComprobante,
+	normalizarNumeroComprobante,
+	normalizarSerieComprobante
+} from '../servicios/captura/comprobantes.ts';
+import { bloquearComprobante, buscarConflictoComprobante } from './comprobantes.ts';
+import {
 	facturasSinAdjuntoObligatorio,
 	mensajeAdjuntosObligatorios
 } from '../servicios/adjuntos-facturas.ts';
@@ -868,6 +874,61 @@ export async function actualizarFactura(
 			if (!etiqueta.activo) throw new Error('La etiqueta elegida está desactivada');
 			cambiosFinales.etiquetaEnvio = etiqueta.nombre;
 		}
+	}
+
+	if (cambios.serie !== undefined || cambios.numero !== undefined) {
+		return db.transaction(async (tx) => {
+			const [actual] = await tx
+				.select({
+					id: facturas.id,
+					periodo: facturas.periodo,
+					serie: facturas.serie,
+					numero: facturas.numero
+				})
+				.from(facturas)
+				.where(and(eq(facturas.id, id), isNull(facturas.eliminadoEn)))
+				.limit(1);
+			if (!actual) return undefined;
+
+			const serieFinal =
+				cambios.serie !== undefined
+					? cambios.serie === null
+						? null
+						: normalizarSerieComprobante(cambios.serie) || null
+					: actual.serie;
+			const numeroFinal =
+				cambios.numero !== undefined
+					? cambios.numero === null
+						? null
+						: normalizarNumeroComprobante(cambios.numero) || null
+					: actual.numero;
+
+			if (serieFinal && numeroFinal) {
+				await bloquearComprobante(tx, serieFinal, numeroFinal);
+				const conflicto = await buscarConflictoComprobante(
+					{
+						serie: serieFinal,
+						numero: numeroFinal,
+						periodo: actual.periodo,
+						excluirFacturaIds: [id]
+					},
+					tx
+				);
+				if (conflicto) {
+					throw new ErrorFactura(mensajeConflictoComprobante(serieFinal, numeroFinal, conflicto));
+				}
+			}
+
+			if (cambios.serie !== undefined) cambiosFinales.serie = serieFinal;
+			if (cambios.numero !== undefined) cambiosFinales.numero = numeroFinal;
+
+			const [actualizada] = await tx
+				.update(facturas)
+				.set({ ...cambiosFinales, actualizadoEn: new Date() })
+				.where(and(eq(facturas.id, id), isNull(facturas.eliminadoEn)))
+				.returning({ id: facturas.id });
+			return actualizada?.id;
+		});
 	}
 
 	const [actualizada] = await db

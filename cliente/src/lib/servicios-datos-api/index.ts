@@ -17,10 +17,12 @@ export {
 	loteActivoCaptura,
 	obtenerLoteCaptura,
 	reintentarCaptura,
-	reprocesarCaptura
+	reprocesarCaptura,
+	verificarComprobanteCaptura
 } from './captura.ts';
 export type {
 	BandejaCaptura,
+	ConflictoComprobanteCaptura,
 	ContextoLote,
 	DetalleLote,
 	EstadoBandeja,
@@ -29,7 +31,8 @@ export type {
 	FilaCaptura,
 	LoteActivo,
 	LoteBandeja,
-	LoteCola
+	LoteCola,
+	VerificacionComprobanteCaptura
 } from './captura.ts';
 
 export {

@@ -20,6 +20,18 @@ import {
 	erroresBandeja,
 	type EstadoBandeja
 } from '../servicios/captura/bandeja.ts';
+import {
+	mensajeConflictoComprobante,
+	normalizarNumeroComprobante,
+	normalizarSerieComprobante,
+	type ConflictoComprobante
+} from '../servicios/captura/comprobantes.ts';
+import {
+	bloquearComprobante,
+	bloquearComprobantes,
+	buscarConflictoComprobante,
+	ErrorComprobanteDuplicado
+} from './comprobantes.ts';
 
 /**
  * Repositorio: captura de emisión (Fase 2).
@@ -407,28 +419,74 @@ export async function aplicarNumeracion(
 	await db.transaction(async (tx) => {
 		// Numeración de facturas normales: una sola sentencia multi-fila para el
 		// estado, y serie/número por factura (cada una tiene la suya).
-		const normales = cambios.filter((c) => c.facturaId !== null && !c.esNotaCredito);
+		const normales = cambios
+			.filter((c) => c.facturaId !== null && !c.esNotaCredito)
+			.map((c) => ({
+				...c,
+				serie: normalizarSerieComprobante(c.serie),
+				numero: normalizarNumeroComprobante(c.numero)
+			}));
 		const facturaIds = normales.map((c) => c.facturaId as number);
 		if (facturaIds.length > 0) {
+			const filasFactura = await tx
+				.select({ id: facturas.id, periodo: facturas.periodo })
+				.from(facturas)
+				.where(inArray(facturas.id, facturaIds));
+			const periodoPorFactura = new Map(filasFactura.map((fila) => [fila.id, fila.periodo]));
+
+			await bloquearComprobantes(
+				tx,
+				normales.filter((cambio) => cambio.serie && cambio.numero)
+			);
+
+			// Todo el lote se aplica junto: las facturas/filas de este mismo lote
+			// se excluyen del chequeo (pueden estar reasignándose en un reproceso).
+			const excluirFacturaIds = normales.map((cambio) => cambio.facturaId as number);
+			const excluirFilaIds = cambios.map((cambio) => cambio.filaId);
+			for (const cambio of normales) {
+				if (!cambio.serie || !cambio.numero) continue;
+				const periodo = periodoPorFactura.get(cambio.facturaId as number);
+				if (!periodo) {
+					throw new Error(`La factura #${cambio.facturaId} no existe o no tiene período`);
+				}
+				const conflicto = await buscarConflictoComprobante(
+					{
+						serie: cambio.serie,
+						numero: cambio.numero,
+						periodo,
+						excluirFacturaIds,
+						excluirFilaIds
+					},
+					tx
+				);
+				if (conflicto) {
+					throw new ErrorComprobanteDuplicado(
+						mensajeConflictoComprobante(cambio.serie, cambio.numero, conflicto),
+						conflicto
+					);
+				}
+			}
+
 			await tx
 				.update(facturas)
 				.set({ estado: 'EMITIDA', emitidoEn: ahora, emitidoPor: usuario ?? 'CAPTURA', actualizadoEn: ahora })
 				.where(and(inArray(facturas.id, facturaIds), isNull(facturas.eliminadoEn)));
-		}
-		for (const cambio of normales) {
-			await tx
-				.update(facturas)
-				.set({ serie: cambio.serie, numero: cambio.numero, actualizadoEn: ahora })
-				.where(eq(facturas.id, cambio.facturaId as number));
+			for (const cambio of normales) {
+				await tx
+					.update(facturas)
+					.set({ serie: cambio.serie, numero: cambio.numero, actualizadoEn: ahora })
+					.where(eq(facturas.id, cambio.facturaId as number));
+			}
 		}
 
 		// Filas del lote: serie y número (multi-fila).
 		for (const cambio of cambios) {
+			const esNormal = cambio.facturaId !== null && !cambio.esNotaCredito;
 			await tx
 				.update(loteCapturaFilas)
 				.set({
-					serie: cambio.serie,
-					numero: cambio.numero,
+					serie: esNormal ? normalizarSerieComprobante(cambio.serie) : cambio.serie,
+					numero: esNormal ? normalizarNumeroComprobante(cambio.numero) : cambio.numero,
 					actualizadoEn: ahora
 				})
 				.where(and(eq(loteCapturaFilas.id, cambio.filaId), eq(loteCapturaFilas.loteId, loteId)));
@@ -458,6 +516,7 @@ export async function facturasDeEmision(emisionId: number) {
 		.select({
 			facturaId: emisionFacturas.facturaId,
 			orden: emisionFacturas.orden,
+			periodo: facturas.periodo,
 			contactoFacturacion: facturas.contactoFacturacion,
 			numeracion: facturas.numeracion,
 			// Neto esperado por el matcher: suma de las líneas del snapshot.
@@ -538,20 +597,113 @@ export async function filasDelLote(loteId: number) {
 }
 
 /** Resuelve a mano una fila REVISAR: intercambia la numeración con otra fila. */
-export async function intercambiarNumeracion(loteId: number, filaA: number, filaB: number): Promise<void> {	await db.transaction(async (tx) => {
-		const [a] = await tx
-			.select({ serie: loteCapturaFilas.serie, numero: loteCapturaFilas.numero })
-			.from(loteCapturaFilas)
-			.where(and(eq(loteCapturaFilas.id, filaA), eq(loteCapturaFilas.loteId, loteId)))
-			.limit(1);
-		const [b] = await tx
-			.select({ serie: loteCapturaFilas.serie, numero: loteCapturaFilas.numero })
-			.from(loteCapturaFilas)
-			.where(and(eq(loteCapturaFilas.id, filaB), eq(loteCapturaFilas.loteId, loteId)))
-			.limit(1);
+export async function intercambiarNumeracion(
+	loteId: number,
+	filaA: number,
+	filaB: number
+): Promise<void> {
+	await db.transaction(async (tx) => {
+		const seleccionarFila = async (filaId: number) => {
+			const [fila] = await tx
+				.select({
+					id: loteCapturaFilas.id,
+					facturaId: loteCapturaFilas.facturaId,
+					serie: loteCapturaFilas.serie,
+					numero: loteCapturaFilas.numero,
+					periodoFactura: facturas.periodo
+				})
+				.from(loteCapturaFilas)
+				.leftJoin(facturas, eq(facturas.id, loteCapturaFilas.facturaId))
+				.where(and(eq(loteCapturaFilas.id, filaId), eq(loteCapturaFilas.loteId, loteId)))
+				.limit(1);
+			return fila ?? null;
+		};
+
+		const a = await seleccionarFila(filaA);
+		const b = await seleccionarFila(filaB);
 		if (!a || !b) return;
-		await tx.update(loteCapturaFilas).set({ serie: b.serie, numero: b.numero }).where(eq(loteCapturaFilas.id, filaA));
-		await tx.update(loteCapturaFilas).set({ serie: a.serie, numero: a.numero }).where(eq(loteCapturaFilas.id, filaB));
+
+		const nuevaSerieA = normalizarSerieComprobante(b.serie);
+		const nuevoNumeroA = normalizarNumeroComprobante(b.numero);
+		const nuevaSerieB = normalizarSerieComprobante(a.serie);
+		const nuevoNumeroB = normalizarNumeroComprobante(a.numero);
+		const excluirFacturaIds = [a.facturaId, b.facturaId].filter(
+			(id): id is number => id !== null
+		);
+		const excluirFilaIds = [filaA, filaB];
+
+		await bloquearComprobantes(tx, [
+			{ serie: nuevaSerieA, numero: nuevoNumeroA },
+			{ serie: nuevaSerieB, numero: nuevoNumeroB }
+		]);
+
+		const validar = async (
+			serie: string,
+			numero: string,
+			periodo: string | null,
+			facturaId: number | null
+		) => {
+			if (!serie || !numero || !periodo || facturaId === null) return;
+			const conflicto = await buscarConflictoComprobante(
+				{
+					serie,
+					numero,
+					periodo,
+					excluirFacturaIds,
+					excluirFilaIds
+				},
+				tx
+			);
+			if (conflicto) {
+				throw new ErrorComprobanteDuplicado(
+					mensajeConflictoComprobante(serie, numero, conflicto),
+					conflicto
+				);
+			}
+		};
+
+		await validar(nuevaSerieA, nuevoNumeroA, a.periodoFactura, a.facturaId);
+		await validar(nuevaSerieB, nuevoNumeroB, b.periodoFactura, b.facturaId);
+
+		const ahora = new Date();
+		await tx
+			.update(loteCapturaFilas)
+			.set({
+				serie: nuevaSerieA || null,
+				numero: nuevoNumeroA || null,
+				actualizadoEn: ahora
+			})
+			.where(eq(loteCapturaFilas.id, filaA));
+		await tx
+			.update(loteCapturaFilas)
+			.set({
+				serie: nuevaSerieB || null,
+				numero: nuevoNumeroB || null,
+				actualizadoEn: ahora
+			})
+			.where(eq(loteCapturaFilas.id, filaB));
+
+		// La factura también se mueve con la fila: antes quedaban desalineadas.
+		if (a.facturaId !== null) {
+			await tx
+				.update(facturas)
+				.set({
+					serie: nuevaSerieA || null,
+					numero: nuevoNumeroA || null,
+					actualizadoEn: ahora
+				})
+				.where(eq(facturas.id, a.facturaId));
+		}
+		if (b.facturaId !== null) {
+			await tx
+				.update(facturas)
+				.set({
+					serie: nuevaSerieB || null,
+					numero: nuevoNumeroB || null,
+					actualizadoEn: ahora
+				})
+				.where(eq(facturas.id, b.facturaId));
+		}
 	});
 }
 
@@ -564,9 +716,11 @@ export async function filaDelLote(loteId: number, filaId: number) {
 			serie: loteCapturaFilas.serie,
 			numero: loteCapturaFilas.numero,
 			esNotaCredito: loteCapturaFilas.esNotaCredito,
-			documentoId: loteCapturaFilas.documentoId
+			documentoId: loteCapturaFilas.documentoId,
+			periodoFactura: facturas.periodo
 		})
 		.from(loteCapturaFilas)
+		.leftJoin(facturas, eq(facturas.id, loteCapturaFilas.facturaId))
 		.where(and(eq(loteCapturaFilas.id, filaId), eq(loteCapturaFilas.loteId, loteId)))
 		.limit(1);
 	return fila ?? null;
@@ -574,29 +728,8 @@ export async function filaDelLote(loteId: number, filaId: number) {
 
 export type ResultadoResolucionManual =
 	| { ok: true }
-	| { error: 'FILA' | 'SIN_FACTURA' | 'DUPLICADO' };
-
-/** ¿Otra fila del lote ya tiene ese mismo comprobante? */
-export async function numeroEnUso(
-	loteId: number,
-	serie: string,
-	numero: string,
-	exceptoFilaId: number
-): Promise<boolean> {
-	const [fila] = await db
-		.select({ id: loteCapturaFilas.id })
-		.from(loteCapturaFilas)
-		.where(
-			and(
-				eq(loteCapturaFilas.loteId, loteId),
-				ne(loteCapturaFilas.id, exceptoFilaId),
-				eq(loteCapturaFilas.serie, serie),
-				eq(loteCapturaFilas.numero, numero)
-			)
-		)
-		.limit(1);
-	return Boolean(fila);
-}
+	| { error: 'FILA' | 'SIN_FACTURA' }
+	| { error: 'DUPLICADO'; conflicto: ConflictoComprobante };
 
 /**
  * Resuelve a mano una revisión: fija serie/número en la fila del lote y en la
@@ -614,41 +747,47 @@ export async function resolverManual(
 	}
 ): Promise<ResultadoResolucionManual> {
 	const ahora = new Date();
+	const serie = normalizarSerieComprobante(datos.serie);
+	const numero = normalizarNumeroComprobante(datos.numero);
 
 	return db.transaction(async (tx) => {
 		const [fila] = await tx
 			.select({
 				id: loteCapturaFilas.id,
 				facturaId: loteCapturaFilas.facturaId,
-				esNotaCredito: loteCapturaFilas.esNotaCredito
+				esNotaCredito: loteCapturaFilas.esNotaCredito,
+				periodoFactura: facturas.periodo
 			})
 			.from(loteCapturaFilas)
+			.leftJoin(facturas, eq(facturas.id, loteCapturaFilas.facturaId))
 			.where(and(eq(loteCapturaFilas.id, filaId), eq(loteCapturaFilas.loteId, loteId)))
 			.limit(1);
 
 		if (!fila) return { error: 'FILA' as const };
-		if (fila.facturaId === null || fila.esNotaCredito) return { error: 'SIN_FACTURA' as const };
+		if (fila.facturaId === null || fila.esNotaCredito || !fila.periodoFactura) {
+			return { error: 'SIN_FACTURA' as const };
+		}
 
-		// Dos filas del mismo lote no pueden quedar con el mismo comprobante.
-		const [duplicada] = await tx
-			.select({ id: loteCapturaFilas.id })
-			.from(loteCapturaFilas)
-			.where(
-				and(
-					eq(loteCapturaFilas.loteId, loteId),
-					ne(loteCapturaFilas.id, filaId),
-					eq(loteCapturaFilas.serie, datos.serie),
-					eq(loteCapturaFilas.numero, datos.numero)
-				)
-			)
-			.limit(1);
-		if (duplicada) return { error: 'DUPLICADO' as const };
+		// El comprobante no puede repetirse en la ventana de 3 períodos: ni en
+		// otra factura ni en otra fila de lote (de este u otro lote/emisión).
+		await bloquearComprobante(tx, serie, numero);
+		const conflicto = await buscarConflictoComprobante(
+			{
+				serie,
+				numero,
+				periodo: fila.periodoFactura,
+				excluirFacturaIds: [fila.facturaId],
+				excluirFilaIds: [filaId]
+			},
+			tx
+		);
+		if (conflicto) return { error: 'DUPLICADO' as const, conflicto };
 
 		await tx
 			.update(loteCapturaFilas)
 			.set({
-				serie: datos.serie,
-				numero: datos.numero,
+				serie,
+				numero,
 				matchTipo: 'MANUAL',
 				tipoVerificado: true,
 				error: null,
@@ -663,8 +802,8 @@ export async function resolverManual(
 			.update(facturas)
 			.set({
 				estado: 'EMITIDA',
-				serie: datos.serie,
-				numero: datos.numero,
+				serie,
+				numero,
 				emitidoEn: ahora,
 				emitidoPor: datos.usuario ?? 'CAPTURA',
 				actualizadoEn: ahora

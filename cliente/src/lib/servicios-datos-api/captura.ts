@@ -167,6 +167,43 @@ export async function iniciarLoteCaptura(id: number): Promise<void> {
 	if (!res.ok) throw new Error(await leerError(res, 'No se pudo iniciar la captura'));
 }
 
+export interface ConflictoComprobanteCaptura {
+	serie: string;
+	numero: string;
+	facturaId: number | null;
+	contacto: string | null;
+	periodo: string | null;
+	estado: string | null;
+	origen: 'FACTURA' | 'LOTE';
+	loteId?: number | null;
+}
+
+export interface VerificacionComprobanteCaptura {
+	disponible: boolean;
+	conflicto: ConflictoComprobanteCaptura | null;
+	mensaje: string | null;
+}
+
+/** Verifica en vivo si un comprobante está libre (ventana de 3 períodos). */
+export async function verificarComprobanteCaptura(
+	loteId: number,
+	filaId: number,
+	serie: string,
+	numero: string
+): Promise<VerificacionComprobanteCaptura> {
+	const params = new URLSearchParams({
+		loteId: String(loteId),
+		filaId: String(filaId),
+		serie,
+		numero
+	});
+	const res = await fetch(`/api/captura/comprobantes/verificar?${params.toString()}`, {
+		cache: 'no-store'
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo verificar el comprobante'));
+	return res.json();
+}
+
 export async function intercambiarNumeracion(loteId: number, filaA: number, filaB: number): Promise<void> {
 	const res = await fetch(`/api/captura/lotes/${loteId}/intercambiar`, {
 		method: 'POST',

@@ -186,6 +186,7 @@ recreaciones.
 | `POST` | `/api/facturas/importar/comparar` | Compara una planilla con las facturas del Facturador: diferencias, similitud y acción sugerida (sustituir/alta/revisar) |
 | `POST` | `/api/facturas/importar` | Aplica los cambios: sustituye originales y da de alta facturas nuevas |
 | `POST` | `/api/facturas/:id/sincronizar-plantilla` | Sincroniza una factura editable con su plantilla de origen: cabecera, snapshot del servicio y líneas |
+| `GET` | `/api/captura/comprobantes/verificar` | Verifica en vivo si un comprobante (serie + número) está libre en la ventana de 3 períodos de la captura |
 | `GET` | `/api/clientes` | Lista de clientes |
 | `POST` | `/api/clientes` | Crea un cliente (`{nombre, email, telefono?}`) |
 | `GET` | `/api/clientes/:id` | Cliente por id |

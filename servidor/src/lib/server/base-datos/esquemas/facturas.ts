@@ -156,6 +156,11 @@ export const facturas = pgTable(
 			),
 		index('facturas_factura_origen_idx').on(t.facturaOrigenId),
 		index('facturas_estado_idx').on(t.estado),
+		// Apoyo a la búsqueda de comprobantes duplicados por serie + número
+		// normalizados (ventana de 3 períodos de la captura de emisión).
+		index('facturas_serie_numero_norm_idx')
+			.using('btree', sql`upper(trim(${t.serie}))`, sql`trim(${t.numero})`)
+			.where(sql`${t.eliminadoEn} is null`),
 		// Toda factura viene de una plantilla o de otra factura (copia), salvo la
 		// factura manual: se distingue con facturado_manual + plantilla_id null.
 		check(

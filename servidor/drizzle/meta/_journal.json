@@ -519,6 +519,13 @@
       "when": 1796885200000,
       "tag": "0073_factura_manual",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796888800000,
+      "tag": "0074_facturas_serie_numero_idx",
+      "breakpoints": true
     }
   ]
 }
