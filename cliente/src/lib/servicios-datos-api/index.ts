@@ -203,6 +203,11 @@ export type {
 } from './facturas.ts';
 
 export {
+	contarCambiosImport,
+	tieneCambiosImport
+} from './facturas.ts';
+
+export {
 	actualizarFactura,
 	compararImportacionFacturas,
 	sustituirFacturasImportadas,

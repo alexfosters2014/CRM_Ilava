@@ -681,7 +681,12 @@ caminos:
   empareja cada factura con la más parecida del Facturador y abre el modal
   `ModalImportarFacturas` (95vw x 95vh):
   - **Izquierda**: solo el nombre del servicio de cada factura, con check
-    individual y check general (solo las viables).
+    individual, chip de cambios (`N cambios`, `Sin cambios` o `Alta`) y check
+    general (solo las viables **con cambios**; las sustituciones sin
+    diferencias no se preseleccionan).
+  - El header resume **Planilla**, **Listas**, **Con cambios**, **Sin cambios**
+    y **Revisar**. El pie separa las marcadas con cambios (sustituir / altas)
+    de las que no cambian.
   - **Derecha**: **solo las diferencias** entre la original y la planilla, en
     bloques General, Líneas de facturación, Adenda y Campos auxiliares. Las
     columnas **Nuevo valor** tienen fondo ámbar; lo que no cambia no aparece.

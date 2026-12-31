@@ -13,6 +13,10 @@
 		FacturaComparadaImport,
 		LineaImportadaFactura
 	} from '#lib/servicios-datos-api/index.ts';
+	import {
+		contarCambiosImport,
+		tieneCambiosImport
+	} from '#lib/servicios-datos-api/index.ts';
 	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
 
 	export interface ServicioOpcion {
@@ -38,21 +42,22 @@
 	let error = $state<string | null>(null);
 
 	/*
-	 * Preseleccionar las viables al cargar, UNA sola vez y sin $effect: un
-	 * $effect que reescribe `marcadas` hace que cualquier desmarcado vuelva a
-	 * "marcar todo" (el check general no podía desmarcar).
+	 * Preseleccionar las viables CON CAMBIOS al cargar, UNA sola vez y sin
+	 * $effect: un $effect que reescribe `marcadas` hace que cualquier desmarcado
+	 * vuelva a "marcar todo" (el check general no podía desmarcar). Las
+	 * sustituciones sin diferencias no se marcan solas para no pisar de más.
 	 */
 	let inicializado = $state(false);
 	$effect(() => {
 		if (!inicializado && comparadas.length > 0) {
 			inicializado = true;
-			marcadas = new Set(comparadas.filter((c) => esViable(c)).map((c) => c.importada.clave));
+			marcadas = new Set(comparadas.filter((c) => esSeleccionable(c)).map((c) => c.importada.clave));
 		}
 	});
 
 	function servicioDe(comp: FacturaComparadaImport): number | null {
 		if (comp.servicioSugerido) return comp.servicioSugerido.id;
-		return servicioManual[comp.importada.clave] ?? null;
+		return servicioManual[comp.importada.clave] || null;
 	}
 
 	/** ¿Se puede marcar la factura? Sustituir o alta con servicio resuelto. */
@@ -62,19 +67,30 @@
 		return false;
 	}
 
+	/** Viables que además cambian algo real (las que se preseleccionan). */
+	function esSeleccionable(comp: FacturaComparadaImport): boolean {
+		return esViable(comp) && tieneCambiosImport(comp);
+	}
+
+	function cambiosDe(comp: FacturaComparadaImport): number {
+		return contarCambiosImport(comp.diferencias);
+	}
+
 	const activaComparada = $derived(comparadas[activa] ?? comparadas[0] ?? null);
 	const viables = $derived(comparadas.filter((c) => esViable(c)));
+	const conCambios = $derived(comparadas.filter((c) => tieneCambiosImport(c)));
+	const sinCambios = $derived(comparadas.length - conCambios.length);
+	const seleccionables = $derived(comparadas.filter((c) => esSeleccionable(c)));
 	const altasMarcadas = $derived(
 		comparadas.filter((c) => c.accion === 'ALTA' && marcadas.has(c.importada.clave)).length
 	);
+	const marcadasConCambios = $derived(
+		comparadas.filter((c) => marcadas.has(c.importada.clave) && tieneCambiosImport(c)).length
+	);
+	const marcadasSinCambios = $derived(marcadas.size - marcadasConCambios);
 	/** Cantidad de cambios efectivos que se muestran en el bloque de la factura activa. */
 	const totalDiferencias = $derived(
-		activaComparada
-			? activaComparada.diferencias.general.filter((c) => c.cambiado).length +
-				(activaComparada.diferencias.anda?.cambiado ? 1 : 0) +
-				activaComparada.diferencias.auxiliares.filter((c) => c.cambiado).length +
-				activaComparada.diferencias.lineas.filter((l) => l.tipo !== 'igual').length
-			: 0
+		activaComparada ? contarCambiosImport(activaComparada.diferencias) : 0
 	);
 
 	function alternar(clave: string) {
@@ -87,18 +103,20 @@
 	}
 
 	function alternarTodas() {
-		const todas = viables.length > 0 && viables.every((c) => marcadas.has(c.importada.clave));
-		marcadas = todas ? new Set() : new Set(viables.map((c) => c.importada.clave));
+		const todas = seleccionables.length > 0 && seleccionables.every((c) => marcadas.has(c.importada.clave));
+		marcadas = todas ? new Set() : new Set(seleccionables.map((c) => c.importada.clave));
 	}
 
 	function elegirServicio(clave: string, id: string) {
 		const servicioId = Number(id);
 		servicioManual = { ...servicioManual, [clave]: servicioId || 0 };
-		// Al resolver el servicio, un alta deja de estar bloqueada.
+		// Al resolver el servicio, un alta deja de estar bloqueada; si se vuelve
+		// al placeholder, deja de estar marcada.
 		const comp = comparadas.find((c) => c.importada.clave === clave);
-		if (comp && servicioId > 0 && comp.accion === 'ALTA') {
+		if (comp && comp.accion === 'ALTA') {
 			const siguiente = new Set(marcadas);
-			siguiente.add(clave);
+			if (servicioId > 0) siguiente.add(clave);
+			else siguiente.delete(clave);
 			marcadas = siguiente;
 		}
 	}
@@ -187,6 +205,8 @@
 			<div class="metricas">
 				<span><small>Planilla</small><strong>{comparadas.length}</strong></span>
 				<span class="ok"><small>Listas</small><strong>{viables.length}</strong></span>
+				<span class="cambios"><small>Con cambios</small><strong>{conCambios.length}</strong></span>
+				<span><small>Sin cambios</small><strong>{sinCambios}</strong></span>
 				<span class="rev"><small>Revisar</small><strong>{comparadas.length - viables.length}</strong></span>
 			</div>
 			<button class="cerrar" type="button" onclick={onCerrar} aria-label="Cerrar" disabled={aplicando}>×</button>
@@ -197,10 +217,10 @@
 			<label>
 				<input
 					type="checkbox"
-					checked={viables.length > 0 && marcadas.size === viables.length}
+					checked={seleccionables.length > 0 && seleccionables.every((c) => marcadas.has(c.importada.clave))}
 					onchange={alternarTodas}
 				/>
-				<span>Seleccionar todas las viables</span>
+				<span>Seleccionar todas las viables con cambios</span>
 			</label>
 			<span class="sep"></span>
 			<span>{marcadas.size} de {comparadas.length} marcadas</span>
@@ -212,6 +232,7 @@
 			<aside class="lista" aria-label="Facturas a sustituir">
 				{#each comparadas as comp, i (comp.importada.clave)}
 					{@const disponible = esViable(comp)}
+					{@const cambios = cambiosDe(comp)}
 					<div
 						class="tarjeta"
 						class:activa={i === activa}
@@ -235,6 +256,10 @@
 						<span class="nombre">{nombreCorto(comp)}</span>
 						{#if comp.accion === 'ALTA'}
 							<span class="pill-alta">Alta</span>
+						{:else if cambios === 0}
+							<span class="pill-sin-cambios">Sin cambios</span>
+						{:else}
+							<span class="pill-cambios">{cambios} cambio{cambios === 1 ? '' : 's'}</span>
 						{/if}
 					</div>
 				{/each}
@@ -403,9 +428,13 @@
 		<!-- pie -->
 		<footer class="pie">
 			<div class="resumen">
-				<b>{marcadas.size}</b> marcada{marcadas.size === 1 ? '' : 's'} para aplicar
-				{#if marcadas.size > 0}
-					(<b>{marcadas.size - altasMarcadas}</b> sustituir{altasMarcadas > 0 ? `, ${altasMarcadas} de alta` : ''})
+				<b>{marcadasConCambios}</b> con cambios para aplicar
+				{#if marcadasConCambios > 0}
+					(<b>{marcadasConCambios - altasMarcadas}</b> sustituir{altasMarcadas > 0 ? `, ${altasMarcadas} de alta` : ''})
+				{/if}
+				· <b>{sinCambios}</b> sin cambios en la planilla
+				{#if marcadasSinCambios > 0}
+					· <b>{marcadasSinCambios}</b> marcada{marcadasSinCambios === 1 ? '' : 's'} sin cambios
 				{/if}
 				{#if comparadas.length - viables.length > 0}
 					· <b>{comparadas.length - viables.length}</b> sin marcar
@@ -468,6 +497,7 @@
 	.metricas small { font-size: 0.62rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-tenue); }
 	.metricas strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
 	.metricas .ok strong { color: var(--exito-texto); }
+	.metricas .cambios strong { color: var(--alerta-texto); }
 	.metricas .rev strong { color: var(--alerta-texto); }
 	.cerrar {
 		width: 30px; height: 30px; border-radius: 0.5rem; border: 1px solid var(--borde);
@@ -506,6 +536,16 @@
 		padding: 0.1rem 0.45rem; border-radius: 999px;
 		background: var(--alerta-tenue); color: var(--alerta-texto); border: 1px solid var(--alerta-borde);
 		white-space: nowrap;
+	}
+	.pill-cambios, .pill-sin-cambios {
+		font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+		padding: 0.1rem 0.45rem; border-radius: 999px; white-space: nowrap;
+	}
+	.pill-cambios {
+		background: var(--alerta-tenue); color: var(--alerta-texto); border: 1px solid var(--alerta-borde);
+	}
+	.pill-sin-cambios {
+		background: var(--superficie-suave); color: var(--texto-tenue); border: 1px solid var(--borde);
 	}
 	.alta-servicio { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap; }
 	.alta-servicio select { min-width: 16rem; }

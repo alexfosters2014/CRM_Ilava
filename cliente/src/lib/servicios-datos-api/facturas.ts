@@ -265,6 +265,26 @@ export interface DiferenciasFacturaImport {
 	lineas: LineaComparadaImport[];
 }
 
+/** Cantidad de cambios efectivos de una comparación (contadores del modal). */
+export function contarCambiosImport(d: DiferenciasFacturaImport): number {
+	return (
+		d.general.filter((c) => c.cambiado).length +
+		(d.anda?.cambiado ? 1 : 0) +
+		d.auxiliares.filter((c) => c.cambiado).length +
+		d.lineas.filter((l) => l.tipo !== 'igual').length
+	);
+}
+
+/**
+ * ¿Aplicar la factura cambia algo real? Una sustitución cuenta solo si tiene
+ * diferencias efectivas; un alta siempre cuenta (crea una factura nueva aunque
+ * el servidor no haya podido compararla contra una original).
+ */
+export function tieneCambiosImport(comp: FacturaComparadaImport): boolean {
+	if (comp.accion === 'ALTA') return true;
+	return contarCambiosImport(comp.diferencias) > 0;
+}
+
 /** Compara la planilla (filas ya leídas del Excel) contra las facturas del Facturador. */
 export async function compararImportacionFacturas(
 	filas: FilaPlanillaFactura[]
