@@ -26,6 +26,11 @@ export interface CambioImportacion {
 	accion: 'SUSTITUIR';
 	facturaId: number;
 	importada: FacturaImportadaPayload;
+	/**
+	 * Desestima la adenda / comentario general: no se actualiza en la factura
+	 * (la original conserva sus variables sin sustituir).
+	 */
+	desestimarAdenda?: boolean;
 }
 
 export interface AltaImportacion {
@@ -56,6 +61,8 @@ export interface ResultadoCambio {
  * Regla de piso: en una sustitución, los CAMPOS AUXILIARES (EFactura: ID Compra,
  * UTE fecha vencimiento, Detalle, Información Adicional) se pisan aunque la
  * planilla venga vacía; el resto de la cabecera solo se pisa si tiene valor.
+ * Si la sustitución trae `desestimarAdenda: true`, no se actualiza la adenda /
+ * comentario general: la factura conserva el texto original (con variables).
  *
  * Body: { cambios: CambioDeImportacion[] }
  */
@@ -83,7 +90,9 @@ export const POST: RequestHandler = async ({ request }) => {
 				creadas++;
 				resultados.push({ accion: 'ALTA', clave: cambio.importada.clave, ok: true, facturaId: nueva.id });
 			} else {
-				await sustituir(cambio.facturaId, cambio.importada);
+				await sustituir(cambio.facturaId, cambio.importada, {
+					desestimarAdenda: cambio.desestimarAdenda === true
+				});
 				sustituidas++;
 				resultados.push({ accion: 'SUSTITUIR', clave: cambio.importada.clave, ok: true, facturaId: cambio.facturaId });
 			}
@@ -141,7 +150,11 @@ async function darDeAlta(importada: FacturaImportadaPayload, servicioId: number)
 	return { id: creada.id };
 }
 
-async function sustituir(facturaId: number, importada: FacturaImportadaPayload): Promise<void> {
+async function sustituir(
+	facturaId: number,
+	importada: FacturaImportadaPayload,
+	opciones: { desestimarAdenda?: boolean } = {}
+): Promise<void> {
 	const facturas = await facturasRepositorio.listarFacturas();
 	const original = facturas.find((f) => f.id === facturaId);
 	if (!original) throw new Error('La factura no existe');
@@ -192,7 +205,9 @@ async function sustituir(facturaId: number, importada: FacturaImportadaPayload):
 		detalleAuxiliar: importada.detalleAuxiliar ?? null,
 		informacionAdicional: importada.informacionAdicional ?? null
 	};
-	if (importada.comentario != null) cabecera.comentarioGeneral = importada.comentario;
+	if (importada.comentario != null && !opciones.desestimarAdenda) {
+		cabecera.comentarioGeneral = importada.comentario;
+	}
 	if (importada.tipoComprobante != null) cabecera.tipoComprobante = importada.tipoComprobante;
 	if (importada.tipoPrecio != null) cabecera.tipoPrecio = importada.tipoPrecio;
 	if (importada.serie != null) cabecera.serie = importada.serie;

@@ -34,12 +34,16 @@
 
 	let { comparadas, servicios, nombreArchivo, onCerrar, onAplicar }: Props = $props();
 
-	let activa = $state(0);
+	let activaClave = $state<string | null>(null);
 	let marcadas = $state<Set<string>>(new Set());
 	/** Servicio elegido a mano para las altas sin servicio sugerido (por clave). */
 	let servicioManual = $state<Record<string, number>>({});
 	let aplicando = $state(false);
 	let error = $state<string | null>(null);
+	/** Filtro de la lista: todas las facturas o solo las que tienen cambios. */
+	let soloConCambios = $state(false);
+	/** Desestima la adenda general como cambio (no se cuenta ni se pisa). */
+	let desestimarAdenda = $state(false);
 
 	/*
 	 * Preseleccionar las viables CON CAMBIOS al cargar, UNA sola vez y sin
@@ -69,28 +73,33 @@
 
 	/** Viables que además cambian algo real (las que se preseleccionan). */
 	function esSeleccionable(comp: FacturaComparadaImport): boolean {
-		return esViable(comp) && tieneCambiosImport(comp);
+		return esViable(comp) && tieneCambiosImport(comp, { desestimarAdenda });
 	}
 
 	function cambiosDe(comp: FacturaComparadaImport): number {
-		return contarCambiosImport(comp.diferencias);
+		return contarCambiosImport(comp.diferencias, { desestimarAdenda });
 	}
 
-	const activaComparada = $derived(comparadas[activa] ?? comparadas[0] ?? null);
+	const opcionesCambios = $derived({ desestimarAdenda });
 	const viables = $derived(comparadas.filter((c) => esViable(c)));
-	const conCambios = $derived(comparadas.filter((c) => tieneCambiosImport(c)));
+	const conCambios = $derived(comparadas.filter((c) => tieneCambiosImport(c, opcionesCambios)));
 	const sinCambios = $derived(comparadas.length - conCambios.length);
+	const visibles = $derived(soloConCambios ? conCambios : comparadas);
+	const activaComparada = $derived(
+		visibles.find((c) => c.importada.clave === activaClave) ?? visibles[0] ?? null
+	);
+	const claveActiva = $derived(activaComparada?.importada.clave ?? null);
 	const seleccionables = $derived(comparadas.filter((c) => esSeleccionable(c)));
 	const altasMarcadas = $derived(
 		comparadas.filter((c) => c.accion === 'ALTA' && marcadas.has(c.importada.clave)).length
 	);
 	const marcadasConCambios = $derived(
-		comparadas.filter((c) => marcadas.has(c.importada.clave) && tieneCambiosImport(c)).length
+		comparadas.filter((c) => marcadas.has(c.importada.clave) && tieneCambiosImport(c, opcionesCambios)).length
 	);
 	const marcadasSinCambios = $derived(marcadas.size - marcadasConCambios);
 	/** Cantidad de cambios efectivos que se muestran en el bloque de la factura activa. */
 	const totalDiferencias = $derived(
-		activaComparada ? contarCambiosImport(activaComparada.diferencias) : 0
+		activaComparada ? contarCambiosImport(activaComparada.diferencias, opcionesCambios) : 0
 	);
 
 	function alternar(clave: string) {
@@ -105,6 +114,12 @@
 	function alternarTodas() {
 		const todas = seleccionables.length > 0 && seleccionables.every((c) => marcadas.has(c.importada.clave));
 		marcadas = todas ? new Set() : new Set(seleccionables.map((c) => c.importada.clave));
+	}
+
+	function alternarDesestimarAdenda() {
+		desestimarAdenda = !desestimarAdenda;
+		// Recalcular la preselección con el nuevo criterio: viables con cambios.
+		marcadas = new Set(comparadas.filter((c) => esSeleccionable(c)).map((c) => c.importada.clave));
 	}
 
 	function elegirServicio(clave: string, id: string) {
@@ -131,7 +146,12 @@
 			const cambios: CambioImportacionFactura[] = seleccion.map((c) =>
 				c.accion === 'ALTA'
 					? { accion: 'ALTA', servicioId: servicioDe(c)!, importada: c.importada }
-					: { accion: 'SUSTITUIR', facturaId: c.original!.id, importada: c.importada }
+					: {
+							accion: 'SUSTITUIR',
+							facturaId: c.original!.id,
+							importada: c.importada,
+							...(desestimarAdenda ? { desestimarAdenda: true } : {})
+						}
 			);
 			await onAplicar(cambios);
 		} catch (e) {
@@ -214,6 +234,19 @@
 
 		<!-- barra de selección -->
 		<div class="barra-sel">
+			<label class="switch-filtro" title="Mostrar todas las facturas de la planilla o solo las que tienen cambios para aplicar">
+				<input type="checkbox" bind:checked={soloConCambios} />
+				<span>Solo con cambios</span>
+			</label>
+			<label class="switch-filtro" title="La adenda general no cuenta como cambio ni se pisa al sustituir la factura">
+				<input
+					type="checkbox"
+					checked={desestimarAdenda}
+					onchange={alternarDesestimarAdenda}
+				/>
+				<span>Desestimar adenda general</span>
+			</label>
+			<span class="sep"></span>
 			<label>
 				<input
 					type="checkbox"
@@ -230,18 +263,18 @@
 		<!-- cuerpo: lista | diferencias -->
 		<main class="cuerpo">
 			<aside class="lista" aria-label="Facturas a sustituir">
-				{#each comparadas as comp, i (comp.importada.clave)}
+				{#each visibles as comp (comp.importada.clave)}
 					{@const disponible = esViable(comp)}
 					{@const cambios = cambiosDe(comp)}
 					<div
 						class="tarjeta"
-						class:activa={i === activa}
+						class:activa={comp.importada.clave === claveActiva}
 						class:resuelta={!disponible}
 						role="button"
 						tabindex="0"
-						onclick={() => (activa = i)}
+						onclick={() => (activaClave = comp.importada.clave)}
 						onkeydown={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') activa = i;
+							if (e.key === 'Enter' || e.key === ' ') activaClave = comp.importada.clave;
 						}}
 						title={comp.motivo ?? comp.nivel}
 					>
@@ -262,6 +295,8 @@
 							<span class="pill-cambios">{cambios} cambio{cambios === 1 ? '' : 's'}</span>
 						{/if}
 					</div>
+				{:else}
+					<p class="lista-vacia">No hay facturas con cambios para mostrar.</p>
 				{/each}
 			</aside>
 
@@ -375,10 +410,16 @@
 					{/if}
 
 					{#if comp.diferencias.anda}
+						{@const adendaCambiada = comp.diferencias.anda.cambiado && !desestimarAdenda}
 						<div class="bloque-dif">
 							<h3>
-								Adenda <span class="hint">— se muestra siempre; rojo = cambia</span>
-								<span class="cuantos">{comp.diferencias.anda.cambiado ? '1 de 1' : '0 de 1'}</span>
+								Adenda
+								<span class="hint">
+									{desestimarAdenda
+										? '— desestimada: no cuenta como cambio ni se aplica'
+										: '— se muestra siempre; rojo = cambia'}
+								</span>
+								<span class="cuantos">{adendaCambiada ? '1 de 1' : '0 de 1'}</span>
 							</h3>
 							<table class="dif-tabla adenda">
 								<thead>
@@ -388,7 +429,7 @@
 									<tr>
 										<td class="antes">{comp.diferencias.anda.antes || '—'}</td>
 										<td class="flecha">→</td>
-										<td class="col-nuevo" class:cambio-efectivo={comp.diferencias.anda.cambiado} class:sin-cambio={!comp.diferencias.anda.cambiado}>{comp.diferencias.anda.despues || '—'}</td>
+										<td class="col-nuevo" class:cambio-efectivo={adendaCambiada} class:sin-cambio={!adendaCambiada}>{comp.diferencias.anda.despues || '—'}</td>
 									</tr>
 								</tbody>
 							</table>
@@ -421,6 +462,8 @@
 							</table>
 						</div>
 					{/if}
+				{:else}
+					<div class="aviso">No hay facturas con cambios para mostrar.</div>
 				{/if}
 			</section>
 		</main>
@@ -505,13 +548,28 @@
 	}
 
 	.barra-sel {
-		display: flex; align-items: center; gap: 0.9rem;
+		display: flex; align-items: center; flex-wrap: wrap; gap: 0.9rem;
 		padding: 0.5rem 1.2rem; border-bottom: 1px solid var(--borde-suave);
 		background: var(--superficie-suave); font-size: 0.78rem; color: var(--texto-suave);
 	}
 	.barra-sel label { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--texto); }
 	.barra-sel .sep { width: 1px; height: 18px; background: var(--borde); }
+	.switch-filtro input {
+		appearance: none; -webkit-appearance: none;
+		position: relative; width: 2rem; height: 1.1rem; margin: 0; flex-shrink: 0;
+		border: 1px solid var(--borde); border-radius: 999px;
+		background: var(--superficie-alta); cursor: pointer; transition: background 0.15s, border-color 0.15s;
+	}
+	.switch-filtro input::after {
+		content: ''; position: absolute; top: 50%; left: 2px; width: 0.78rem; height: 0.78rem;
+		border-radius: 50%; background: var(--texto-tenue); transform: translateY(-50%);
+		transition: transform 0.15s, background 0.15s;
+	}
+	.switch-filtro input:checked { background: var(--primario); border-color: var(--primario); }
+	.switch-filtro input:checked::after { transform: translate(0.86rem, -50%); background: #fff; }
+	.switch-filtro input:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 	.error-msg { color: var(--alerta-texto); font-weight: 600; }
+	.lista-vacia { margin: 0; padding: 0.75rem 0.5rem; color: var(--texto-tenue); font-size: 0.76rem; text-align: center; }
 
 	.cuerpo { display: grid; grid-template-columns: 310px 1fr; min-height: 0; overflow: hidden; }
 

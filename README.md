@@ -689,6 +689,12 @@ caminos:
   - El header resume **Planilla**, **Listas**, **Con cambios**, **Sin cambios**
     y **Revisar**. El pie separa las marcadas con cambios (sustituir / altas)
     de las que no cambian.
+  - **Switches de la barra**: **Solo con cambios** filtra la lista izquierda a
+    las facturas con cambios efectivos; **Desestimar adenda general** hace que
+    la adenda no cuente como cambio (la factura suele tener `{{variables}}` sin
+    sustituir y la planilla el texto ya sustituido) y que al sustituir se
+    conserve la adenda original de la factura. Al cambiarlo se recalcula la
+    preselección de viables con cambios.
   - **Derecha**: **solo las diferencias** entre la original y la planilla, en
     bloques General, Líneas de facturación, Adenda y Campos auxiliares. Las
     columnas **Nuevo valor** tienen fondo ámbar; lo que no cambia no aparece.

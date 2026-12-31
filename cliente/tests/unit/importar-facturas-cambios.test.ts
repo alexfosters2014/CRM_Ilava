@@ -116,6 +116,22 @@ describe('contarCambiosImport', () => {
 		});
 		expect(contarCambiosImport(d)).toBe(1);
 	});
+
+	it('con desestimarAdenda ignora la adenda general', () => {
+		const d = diferencias({
+			anda: { campo: 'Adenda', antes: 'cuota {{mes-anio}}', despues: 'cuota diciembre', cambiado: true }
+		});
+		expect(contarCambiosImport(d)).toBe(1);
+		expect(contarCambiosImport(d, { desestimarAdenda: true })).toBe(0);
+	});
+
+	it('con desestimarAdenda sigue contando los demás cambios', () => {
+		const d = diferencias({
+			anda: { campo: 'Adenda', antes: 'cuota {{mes-anio}}', despues: 'cuota diciembre', cambiado: true },
+			general: [{ campo: 'Moneda', antes: '$', despues: 'USD', cambiado: true }]
+		});
+		expect(contarCambiosImport(d, { desestimarAdenda: true })).toBe(1);
+	});
 });
 
 describe('tieneCambiosImport', () => {
@@ -155,6 +171,30 @@ describe('tieneCambiosImport', () => {
 
 	it('un alta siempre cuenta como cambio aunque no traiga diferencias', () => {
 		expect(tieneCambiosImport(comparada({ accion: 'ALTA', diferencias: diferencias() }))).toBe(true);
+	});
+
+	it('con desestimarAdenda, una sustitución que solo difiere en la adenda no tiene cambios', () => {
+		const comp = comparada({
+			accion: 'SUSTITUIR',
+			aplicable: true,
+			diferencias: diferencias({
+				anda: { campo: 'Adenda', antes: 'cuota {{mes-anio}}', despues: 'cuota diciembre', cambiado: true }
+			})
+		});
+		expect(tieneCambiosImport(comp)).toBe(true);
+		expect(tieneCambiosImport(comp, { desestimarAdenda: true })).toBe(false);
+	});
+
+	it('con desestimarAdenda, una sustitución con adenda y otro cambio sigue teniendo cambios', () => {
+		const comp = comparada({
+			accion: 'SUSTITUIR',
+			aplicable: true,
+			diferencias: diferencias({
+				anda: { campo: 'Adenda', antes: 'cuota {{mes-anio}}', despues: 'cuota diciembre', cambiado: true },
+				general: [{ campo: 'Moneda', antes: '$', despues: 'USD', cambiado: true }]
+			})
+		});
+		expect(tieneCambiosImport(comp, { desestimarAdenda: true })).toBe(true);
 	});
 
 	it('revisar sin diferencias no cuenta; con diferencias sí', () => {

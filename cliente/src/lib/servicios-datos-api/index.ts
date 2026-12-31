@@ -199,6 +199,7 @@ export type {
 	FilaPlanillaFactura,
 	LineaComparadaImport,
 	LineaImportadaFactura,
+	OpcionesCambiosImport,
 	ResultadoSustitucion
 } from './facturas.ts';
 

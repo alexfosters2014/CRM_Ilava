@@ -281,11 +281,22 @@ export interface DiferenciasFacturaImport {
 	lineas: LineaComparadaImport[];
 }
 
+export interface OpcionesCambiosImport {
+	/**
+	 * No cuenta la adenda general como cambio: la factura suele tener variables
+	 * sin sustituir (`{{mes-anio}}`) y la planilla el texto ya sustituido.
+	 */
+	desestimarAdenda?: boolean;
+}
+
 /** Cantidad de cambios efectivos de una comparación (contadores del modal). */
-export function contarCambiosImport(d: DiferenciasFacturaImport): number {
+export function contarCambiosImport(
+	d: DiferenciasFacturaImport,
+	opciones: OpcionesCambiosImport = {}
+): number {
 	return (
 		d.general.filter((c) => c.cambiado).length +
-		(d.anda?.cambiado ? 1 : 0) +
+		(opciones.desestimarAdenda ? 0 : d.anda?.cambiado ? 1 : 0) +
 		d.auxiliares.filter((c) => c.cambiado).length +
 		d.lineas.filter((l) => l.tipo !== 'igual').length
 	);
@@ -296,9 +307,12 @@ export function contarCambiosImport(d: DiferenciasFacturaImport): number {
  * diferencias efectivas; un alta siempre cuenta (crea una factura nueva aunque
  * el servidor no haya podido compararla contra una original).
  */
-export function tieneCambiosImport(comp: FacturaComparadaImport): boolean {
+export function tieneCambiosImport(
+	comp: FacturaComparadaImport,
+	opciones: OpcionesCambiosImport = {}
+): boolean {
 	if (comp.accion === 'ALTA') return true;
-	return contarCambiosImport(comp.diferencias) > 0;
+	return contarCambiosImport(comp.diferencias, opciones) > 0;
 }
 
 /** Compara la planilla (filas ya leídas del Excel) contra las facturas del Facturador. */
@@ -316,7 +330,13 @@ export async function compararImportacionFacturas(
 }
 
 export type CambioImportacionFactura =
-	| { accion: 'SUSTITUIR'; facturaId: number; importada: FacturaImportadaComparada }
+	| {
+			accion: 'SUSTITUIR';
+			facturaId: number;
+			importada: FacturaImportadaComparada;
+			/** No pisa la adenda / comentario general de la factura original. */
+			desestimarAdenda?: boolean;
+		}
 	| { accion: 'ALTA'; servicioId: number; importada: FacturaImportadaComparada };
 
 export interface ResultadoSustitucion {
