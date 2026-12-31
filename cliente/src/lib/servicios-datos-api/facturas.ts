@@ -190,7 +190,6 @@ export interface FilaPlanillaFactura {
 	idCompra?: string | null;
 	vencimiento?: string | null;
 	idCliente?: string | null;
-	grupoFacturacion?: string | null;
 }
 
 export interface FacturaImportadaComparada {
@@ -209,7 +208,6 @@ export interface FacturaImportadaComparada {
 	idCompra: string | null;
 	vencimiento: string | null;
 	idCliente: string | null;
-	grupoFacturacion: string | null;
 	lineas: LineaImportadaFactura[];
 }
 

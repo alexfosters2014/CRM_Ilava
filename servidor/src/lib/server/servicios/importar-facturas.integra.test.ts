@@ -49,7 +49,6 @@ function fila(parcial: Partial<FilaPlanillaImportada> & { articuloCodigo: string
 		idCompra: null,
 		vencimiento: '2027-01-20',
 		idCliente: '3081',
-		grupoFacturacion: null,
 		...parcial
 	};
 }
@@ -236,96 +235,5 @@ describe('importar multifactura (integración)', () => {
 		expect(creada.lineas[0].codigo).toBe('1001');
 		expect(Number(creada.lineas[0].cantidad)).toBe(3);
 		expect(creada.comentarioGeneral).toBe('adenda de alta');
-	});
-
-	it('aplica el Grupo Facturación de la planilla contra el catálogo (endpoint real)', async () => {
-		const [grupoFijos] = await db
-			.insert(gruposFacturacion)
-			.values({ nombre: 'FIJOS' })
-			.returning({ id: gruposFacturacion.id });
-
-		const original = await facturasRepositorio.crearFacturaManual({
-			servicioId,
-			periodo: '2026-12',
-			fecha: '2026-12-20',
-			tipoComprobante: 'Venta Crédito',
-			tipoPrecio: '30 días',
-			serie: 'A',
-			moneda: '$',
-			comentarioGeneral: 'cuota setiembre',
-			lineas: [{ codigo: '1001', cantidad: 1, importeUnitario: 100, detalle: 'Servicio' }]
-		});
-		expect(original.grupoNombre).toBe('Grupo test');
-
-		const { POST } = await import('../../../routes/api/facturas/importar/+server.ts');
-		const importada = agruparEnFacturas([
-			fila({
-				articuloCodigo: '1001',
-				detalle: 'Servicio',
-				cantidad: 1,
-				importeUnitario: 100,
-				comentario: 'cuota setiembre',
-				grupoFacturacion: 'fijos'
-			})
-		])[0];
-
-		const res = await POST({
-			request: new Request('http://localhost/api/facturas/importar', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
-					cambios: [{ accion: 'SUSTITUIR', facturaId: original.id, importada }]
-				})
-			})
-		} as never);
-		const cuerpo = await res.json();
-		expect(cuerpo.sustituidas).toBe(1);
-
-		const despues = (await facturasRepositorio.listarFacturas()).find((f) => f.id === original.id)!;
-		expect(despues.grupoId).toBe(grupoFijos.id);
-		expect(despues.grupoNombre).toBe('FIJOS');
-	});
-
-	it('no adivina un Grupo Facturación inexistente: informa error y no toca la factura', async () => {
-		const original = await facturasRepositorio.crearFacturaManual({
-			servicioId,
-			periodo: '2026-12',
-			fecha: '2026-12-20',
-			tipoComprobante: 'Venta Crédito',
-			tipoPrecio: '30 días',
-			serie: 'A',
-			moneda: '$',
-			comentarioGeneral: 'cuota setiembre',
-			lineas: [{ codigo: '1001', cantidad: 1, importeUnitario: 100, detalle: 'Servicio' }]
-		});
-
-		const { POST } = await import('../../../routes/api/facturas/importar/+server.ts');
-		const importada = agruparEnFacturas([
-			fila({
-				articuloCodigo: '1001',
-				detalle: 'Servicio',
-				cantidad: 1,
-				importeUnitario: 100,
-				comentario: 'cuota setiembre',
-				grupoFacturacion: 'GRUPO QUE NO EXISTE'
-			})
-		])[0];
-
-		const res = await POST({
-			request: new Request('http://localhost/api/facturas/importar', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
-					cambios: [{ accion: 'SUSTITUIR', facturaId: original.id, importada }]
-				})
-			})
-		} as never);
-		const cuerpo = await res.json();
-		expect(cuerpo.sustituidas).toBe(0);
-		expect(cuerpo.resultados[0].ok).toBe(false);
-		expect(String(cuerpo.resultados[0].error)).toMatch(/grupo de facturación/i);
-
-		const despues = (await facturasRepositorio.listarFacturas()).find((f) => f.id === original.id)!;
-		expect(despues.grupoNombre).toBe('Grupo test');
 	});
 });

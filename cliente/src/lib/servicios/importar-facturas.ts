@@ -27,7 +27,6 @@ export interface FacturaImportada {
 	idCompra: string | null;
 	vencimiento: string | null;
 	idCliente: string | null;
-	grupoFacturacion: string | null;
 	lineas: LineaImportada[];
 }
 
@@ -71,7 +70,6 @@ export function agruparEnFacturas(filas: FilaImportacion[]): FacturaImportada[] 
 				idCompra: fila.idCompra ?? null,
 				vencimiento: fila.vencimiento ?? null,
 				idCliente: fila.idCliente ?? null,
-				grupoFacturacion: fila.grupoFacturacion ?? null,
 				lineas: []
 			};
 			grupos.set(clave, factura);
@@ -312,7 +310,7 @@ export function calcularDiferencias(
 	agregar(general, 'Serie', original.serie ?? '', importada.serie ?? '');
 	agregar(general, 'Moneda', original.moneda, importada.moneda ?? '');
 	agregar(general, 'ID Cliente', original.idCliente != null ? String(original.idCliente) : '', importada.idCliente ?? '');
-	agregar(general, 'Grupo Facturación', original.grupoNombre, importada.grupoFacturacion ?? '');
+	// El Grupo Facturación NO forma parte del importador: no se compara ni se aplica.
 
 	const adendaAntes = original.comentarioGeneral ?? '';
 	const adendaDespues = importada.comentario ?? '';

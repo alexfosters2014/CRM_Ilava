@@ -27,7 +27,6 @@ export interface FilaPlanillaImportada {
 	idCompra?: string | null;
 	vencimiento?: string | null;
 	idCliente?: string | null;
-	grupoFacturacion?: string | null;
 }
 
 export interface LineaImportada {
@@ -53,7 +52,6 @@ export interface FacturaImportada {
 	idCompra: string | null;
 	vencimiento: string | null;
 	idCliente: string | null;
-	grupoFacturacion: string | null;
 	lineas: LineaImportada[];
 }
 
@@ -168,7 +166,6 @@ export function agruparEnFacturas(filas: FilaPlanillaImportada[]): FacturaImport
 				idCompra: fila.idCompra ?? null,
 				vencimiento: fila.vencimiento ?? null,
 				idCliente: fila.idCliente ?? null,
-				grupoFacturacion: fila.grupoFacturacion ?? null,
 				lineas: []
 			};
 			grupos.set(clave, factura);
@@ -228,7 +225,8 @@ export function calcularDiferencias(importada: FacturaImportada, original: Factu
 	agregar(general, 'Serie', original.serie ?? '', importada.serie ?? '');
 	agregar(general, 'Moneda', original.moneda, importada.moneda ?? '');
 	agregar(general, 'ID Cliente', original.idCliente != null ? String(original.idCliente) : '', importada.idCliente ?? '');
-	agregar(general, 'Grupo Facturación', original.grupoNombre, importada.grupoFacturacion ?? '');
+	// El Grupo Facturación NO forma parte del importador: no se compara ni se
+	// aplica (la factura conserva el grupo que ya tenía).
 
 	// La adenda se muestra siempre (cambie o no).
 	{
@@ -365,29 +363,6 @@ function nivelDe(puntaje: number): { nivel: FacturaComparada['nivel']; aplicable
 	if (puntaje >= 70) return { nivel: 'media', aplicable: true };
 	if (puntaje >= 50) return { nivel: 'revisar', aplicable: true };
 	return { nivel: 'baja', aplicable: false };
-}
-
-/** Grupo de facturación del catálogo (para resolver el nombre de la planilla). */
-export interface GrupoCandidato {
-	id: number;
-	nombre: string;
-	activo: boolean;
-}
-
-/**
- * Resuelve el grupo de facturación de la planilla contra el catálogo: match
- * exacto normalizado (sin tildes, minúsculas) solo entre grupos activos. Los
- * catálogos no se auto-crean: si no existe se devuelve `null` y el endpoint
- * avisa en vez de adivinar.
- */
-export function resolverGrupoFacturacion(
-	nombre: string | null | undefined,
-	grupos: GrupoCandidato[]
-): { id: number; nombre: string } | null {
-	const objetivo = normalizarTexto(nombre);
-	if (!objetivo) return null;
-	const encontrado = grupos.find((g) => g.activo && normalizarTexto(g.nombre) === objetivo);
-	return encontrado ? { id: encontrado.id, nombre: encontrado.nombre } : null;
 }
 
 /** Servicio del catálogo que se sugiere para un alta (match exacto por nombre). */
