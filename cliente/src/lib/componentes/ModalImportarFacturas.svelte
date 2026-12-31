@@ -61,11 +61,12 @@
 	const altasMarcadas = $derived(
 		comparadas.filter((c) => c.accion === 'ALTA' && marcadas.has(c.importada.clave)).length
 	);
+	/** Cantidad de cambios efectivos que se muestran en el bloque de la factura activa. */
 	const totalDiferencias = $derived(
 		activaComparada
-			? activaComparada.diferencias.general.length +
-				(activaComparada.diferencias.anda ? 1 : 0) +
-				activaComparada.diferencias.auxiliares.length +
+			? activaComparada.diferencias.general.filter((c) => c.cambiado).length +
+				(activaComparada.diferencias.anda?.cambiado ? 1 : 0) +
+				activaComparada.diferencias.auxiliares.filter((c) => c.cambiado).length +
 				activaComparada.diferencias.lineas.filter((l) => l.tipo !== 'igual').length
 			: 0
 	);
@@ -258,14 +259,17 @@
 						<div class="aviso verde">La planilla es idéntica a la factura del Facturador: no hay diferencias para aplicar.</div>
 					{:else}
 						<div class="aviso verde">
-							Se encontraron <b>{totalDiferencias} diferencia{totalDiferencias === 1 ? '' : 's'}</b>.
-							Lo que no aparece es porque no cambia.
+							Se encontraron <b>{totalDiferencias} cambio{totalDiferencias === 1 ? '' : 's'}</b>.
+							Se muestran todos los campos y líneas; <b>lo que cambia va en rojo</b>.
 						</div>
 					{/if}
 
 					{#if comp.diferencias.general.length > 0}
 						<div class="bloque-dif">
-							<h3>General <span class="hint">— solo campos cambiados</span><span class="cuantos">{comp.diferencias.general.length}</span></h3>
+							<h3>
+								General <span class="hint">— todo el set; lo que cambia va en rojo</span>
+								<span class="cuantos">{comp.diferencias.general.filter((c) => c.cambiado).length} de {comp.diferencias.general.length}</span>
+							</h3>
 							<table class="dif-tabla">
 								<thead>
 									<tr>
@@ -279,7 +283,7 @@
 											<td class="nombre">{c.campo}</td>
 											<td class="antes">{c.antes || '—'}</td>
 											<td class="flecha">→</td>
-											<td class="col-nuevo cambio-efectivo">{c.despues || '—'}</td>
+											<td class="col-nuevo" class:cambio-efectivo={c.cambiado} class:sin-cambio={!c.cambiado}>{c.despues || '—'}</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -290,7 +294,7 @@
 					{#if comp.diferencias.lineas.length > 0}
 						<div class="bloque-dif">
 							<h3>
-								Líneas de facturación <span class="hint">— antes tachado / nuevo valor en ámbar</span>
+								Líneas de facturación <span class="hint">— todas; antes tachado / nuevo valor en ámbar (rojo = cambia)</span>
 								{#if comp.diferencias.lineas.some((l) => l.tipo !== 'igual')}
 									<span class="cuantos">{comp.diferencias.lineas.filter((l) => l.tipo !== 'igual').length} con cambios</span>
 								{/if}
@@ -337,7 +341,10 @@
 
 					{#if comp.diferencias.anda}
 						<div class="bloque-dif">
-							<h3>Adenda <span class="hint">— cambiada</span><span class="cuantos">1</span></h3>
+							<h3>
+								Adenda <span class="hint">— se muestra siempre; rojo = cambia</span>
+								<span class="cuantos">{comp.diferencias.anda.cambiado ? '1 de 1' : '0 de 1'}</span>
+							</h3>
 							<table class="dif-tabla">
 								<thead>
 									<tr><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr>
@@ -346,7 +353,7 @@
 									<tr>
 										<td class="antes">{comp.diferencias.anda.antes || '—'}</td>
 										<td class="flecha">→</td>
-										<td class="col-nuevo cambio-efectivo">{comp.diferencias.anda.despues || '—'}</td>
+										<td class="col-nuevo" class:cambio-efectivo={comp.diferencias.anda.cambiado} class:sin-cambio={!comp.diferencias.anda.cambiado}>{comp.diferencias.anda.despues || '—'}</td>
 									</tr>
 								</tbody>
 							</table>
@@ -355,7 +362,10 @@
 
 					{#if comp.diferencias.auxiliares.length > 0}
 						<div class="bloque-dif">
-							<h3>Campos auxiliares <span class="hint">— solo campos cambiados</span><span class="cuantos">{comp.diferencias.auxiliares.length}</span></h3>
+							<h3>
+								Campos auxiliares <span class="hint">— todo el set; rojo = cambia</span>
+								<span class="cuantos">{comp.diferencias.auxiliares.filter((c) => c.cambiado).length} de {comp.diferencias.auxiliares.length}</span>
+							</h3>
 							<table class="dif-tabla">
 								<thead>
 									<tr>
@@ -369,7 +379,7 @@
 											<td class="nombre">{c.campo}</td>
 											<td class="antes">{c.antes || '—'}</td>
 											<td class="flecha">→</td>
-											<td class="col-nuevo cambio-efectivo">{c.despues || '—'}</td>
+											<td class="col-nuevo" class:cambio-efectivo={c.cambiado} class:sin-cambio={!c.cambiado}>{c.despues || '—'}</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -514,7 +524,7 @@
 	table.dif-tabla td { padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--borde); vertical-align: top; }
 	table.dif-tabla tr:last-child td { border-bottom: 0; }
 	table.dif-tabla .nombre { color: var(--texto); font-weight: 600; width: 190px; }
-	table.dif-tabla .antes { color: var(--texto-tenue); text-decoration: line-through; text-decoration-color: rgba(107, 122, 148, 0.6); width: 220px; }
+	table.dif-tabla .antes { color: var(--texto-suave); width: 220px; }
 	table.dif-tabla .flecha { color: var(--texto-tenue); width: 28px; text-align: center; padding-left: 0; padding-right: 0; }
 
 	.col-nuevo-cab { background: #f59e0b !important; color: #1a1203 !important; }
@@ -522,8 +532,10 @@
 		background: rgba(245, 158, 11, 0.18);
 		border-left: 1px solid #b45309;
 		color: var(--texto);
-		font-weight: 700;
+		font-weight: 500;
 	}
+	/* Sin cambio: valor neutro; con cambio: rojo */
+	table.dif-tabla td.col-nuevo.sin-cambio { color: var(--texto-tenue); font-weight: 400; }
 
 	table.dif-lineas { width: 100%; border-collapse: collapse; font-size: 0.8rem; table-layout: fixed; }
 	table.dif-lineas col.c-orden { width: 34px; }
@@ -536,11 +548,11 @@
 	table.dif-lineas th.grupo { text-align: center; letter-spacing: 0.08em; border-left: 1px solid var(--borde); }
 	table.dif-lineas th.grupo.ahora-g { color: #1a1203; background: #f59e0b; border-bottom-color: #b45309; }
 	table.dif-lineas td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--borde); }
-	table.dif-lineas td.antes { color: var(--texto-tenue); text-decoration: line-through; text-decoration-color: rgba(107, 122, 148, 0.5); }
-	table.dif-lineas td.col-nuevo { background: rgba(245, 158, 11, 0.16); border-left: 1px solid #b45309; color: var(--texto); }
+	table.dif-lineas td.antes { color: var(--texto-suave); }
+	table.dif-lineas td.col-nuevo { background: rgba(245, 158, 11, 0.16); border-left: 1px solid #b45309; color: var(--texto-suave); }
 	table.dif-lineas td.col-nuevo.ahora { color: #f87171; font-weight: 700; }
 	/* Cambios efectivos: lo cambiado en General / Adenda / Auxiliares en rojo */
-	table.dif-tabla td.col-nuevo.cambio-efectivo { color: #f87171; }
+	table.dif-tabla td.col-nuevo.cambio-efectivo { color: #f87171; font-weight: 700; }
 	/* Línea nueva (no existía en la original): todo su lado nuevo es cambio efectivo */
 	table.dif-lineas tr.nueva td.col-nuevo { color: #f87171; font-weight: 700; }
 	table.dif-lineas .idx { color: var(--texto-tenue); font-size: 0.7rem; font-weight: 700; }

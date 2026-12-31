@@ -171,11 +171,16 @@ describe('importar-facturas (servidor)', () => {
 		const d = calcularDiferencias(imp, orig);
 		const campos = d.auxiliares.map((c) => c.campo);
 		expect(campos).toEqual(expect.arrayContaining(['EFactura: ID Compra', 'Detalle', 'Información adicional']));
-		expect(d.auxiliares.find((c) => c.campo === 'EFactura: ID Compra')).toEqual({
+		expect(d.auxiliares.find((c) => c.campo === 'EFactura: ID Compra')).toMatchObject({
 			campo: 'EFactura: ID Compra',
 			antes: 'OC-1',
-			despues: ''
+			despues: '',
+			cambiado: true
 		});
+		// "Información adicional" también viene vacía en la planilla: cambia.
+		expect(d.auxiliares.find((c) => c.campo === 'Información adicional')?.cambiado).toBe(true);
+		// "UTE fecha vencimiento" no cambia: aparece igual con cambiado false.
+		expect(d.auxiliares.find((c) => c.campo === 'UTE fecha vencimiento')?.cambiado).toBe(false);
 	});
 
 	it('calcula solo las diferencias: cantidad, precio y adenda', () => {
@@ -191,8 +196,10 @@ describe('importar-facturas (servidor)', () => {
 			fila({ articuloCodigo: '205', detalle: 'Servicio de respuesta técnica', cantidad: 0.5, importeUnitario: 1800, comentario: 'cuota diciembre' })
 		])[0];
 		const d = calcularDiferencias(imp, orig);
-		expect(d.general).toEqual([]);
-		expect(d.anda).toMatchObject({ antes: 'cuota setiembre', despues: 'cuota diciembre' });
+		// General: todos los campos presentes; ninguno cambió en este caso.
+		expect(d.general.length).toBeGreaterThan(0);
+		expect(d.general.every((c) => c.cambiado === false)).toBe(true);
+		expect(d.anda).toMatchObject({ antes: 'cuota setiembre', despues: 'cuota diciembre', cambiado: true });
 		expect(d.lineas.find((l) => l.despues?.codigo === '101')?.cambios.sort()).toEqual(['cantidad', 'precio']);
 		expect(d.lineas.find((l) => l.despues?.codigo === '205')?.tipo).toBe('igual');
 	});

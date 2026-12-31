@@ -13,7 +13,7 @@
 		--primario: #8b5cf6; --primario-texto: #c4b5fd; --primario-tenue: #1e1b4b;
 		--exito: #6ee7b7; --exito-tenue: #052e2b;
 		--alerta: #fcd34d; --alerta-tenue: #3b2a08;
-		--error: #f87171; --error-fuerte: #ef4444; --error-tenue: #3b0a0a;
+		--error: #f87171; --error-tenue: #3b0a0a;
 		--naranja: #fdba74; --naranja-tenue: #3b1d08;
 	}
 	* { box-sizing: border-box; }
@@ -49,7 +49,6 @@
 	.fondo-facturador { filter: blur(1.5px) brightness(.45); padding: 22px 28px; pointer-events: none; }
 	.fondo-facturador .fila-falsa { height: 34px; border-radius: 8px; background: var(--sup-alta); margin-bottom: 8px; }
 
-	/* ---------- modal 95vw x 95vh, centrado ---------- */
 	.velo { position: fixed; inset: 0; background: rgba(3, 7, 16, .72); display: grid; place-items: center; z-index: 10; }
 	.velo.oculto { display: none; }
 	.modal {
@@ -85,7 +84,6 @@
 	.barra-sel .sep { width: 1px; height: 18px; background: var(--borde); }
 	.barra-sel .der { margin-left: auto; display: flex; gap: 8px; }
 
-	/* cuerpo: lista | diferencias */
 	.cuerpo { display: grid; grid-template-columns: 310px 1fr; min-height: 0; }
 	.lista { border-right: 1px solid var(--borde); overflow: auto; padding: 10px; display: grid; gap: 8px; align-content: start; }
 	.tarjeta {
@@ -96,23 +94,14 @@
 	.tarjeta.resuelta { opacity: .6; }
 	.tarjeta .top { display: flex; align-items: center; gap: 8px; }
 	.tarjeta .top strong { font-size: .84rem; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.tarjeta .meta { color: var(--tenue); font-size: .7rem; line-height: 1.3; }
-	.tarjeta .flecha { color: var(--suave); font-size: .7rem; }
-	.tarjeta .flecha b { color: var(--texto); font-weight: 600; }
 	.check {
 		width: 16px; height: 16px; border: 1.5px solid var(--borde-fuerte); border-radius: 5px;
 		display: inline-grid; place-items: center; flex: none; font-size: 11px; color: #fff;
 	}
 	.check.on { background: var(--primario); border-color: var(--primario); }
-	.pill { font-size: .64rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; letter-spacing: .04em; white-space: nowrap; }
-	.pill.alta { background: var(--exito-tenue); color: var(--exito); }
-	.pill.media { background: var(--alerta-tenue); color: var(--alerta); }
-	.pill.baja { background: var(--error-tenue); color: var(--error); }
-	.pill.revisar { background: var(--naranja-tenue); color: var(--naranja); }
 
-	/* ---------- ZONA DE DIFERENCIAS ---------- */
+	/* ---------- ZONA DE DIFERENCIAS: TODO EL SET; LO QUE CAMBIA EN ROJO ---------- */
 	.dif { overflow: auto; padding: 14px 16px 22px; display: grid; gap: 14px; align-content: start; }
-
 	.aviso {
 		display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px;
 		border: 1px solid var(--borde); background: var(--sup-suave); font-size: .78rem; color: var(--suave);
@@ -138,28 +127,18 @@
 	table.dif-tabla td { padding: 8px 14px; border-bottom: 1px solid var(--borde); vertical-align: top; }
 	table.dif-tabla tr:last-child td { border-bottom: 0; }
 	table.dif-tabla .nombre { color: var(--texto); font-weight: 600; width: 190px; }
-	table.dif-tabla .antes { color: var(--tenue); text-decoration: line-through; text-decoration-color: rgba(107,122,148,.6); width: 220px; }
+	table.dif-tabla .antes { color: var(--texto-suave); width: 220px; }
 	table.dif-tabla .flecha { color: var(--tenue); width: 28px; text-align: center; padding-left: 0; padding-right: 0; }
-	table.dif-tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
 
-	/* Columna "Nuevo valor": fondo ámbar en toda la columna (cabecera + celdas), no solo en el texto */
+	/* Columna Nuevo valor: fondo ámbar; sin cambio neutro, con cambio letra roja */
 	.col-nuevo-cab { background: #f59e0b !important; color: #1a1203 !important; }
-	table.dif-tabla th.col-nuevo-cab { border-bottom-color: #b45309; }
 	table.dif-tabla td.col-nuevo {
-		background: rgba(245, 158, 11, .18);
-		border-left: 1px solid #b45309;
-		color: #f87171; font-weight: 700;
+		background: rgba(245, 158, 11, .18); border-left: 1px solid #b45309;
+		color: var(--texto-suave); font-weight: 500;
 	}
-	table.dif-tabla td.col-nuevo.nueva { color: #fde68a; }
-	table.dif-tabla td.col-nuevo.vacia { color: #b45309; font-style: italic; font-weight: 500; }
-	table.dif-tabla tr:hover td.col-nuevo { background: rgba(245, 158, 11, .24); }
-	table.dif-tabla col.c-nuevo { background: rgba(245, 158, 11, .08); }
+	table.dif-tabla td.col-nuevo.sin-cambio { color: var(--tenue); font-weight: 400; }
+	table.dif-tabla td.col-nuevo.cambio-efectivo { color: var(--error); font-weight: 700; }
 
-	/* Fila de adenda: antes / nuevo valor */
-	table.dif-tabla.anda { table-layout: fixed; }
-	table.dif-tabla.anda th.nuevo { width: 60%; }
-
-	/* líneas: antes vs ahora, alineadas por columna */
 	table.dif-lineas { width: 100%; border-collapse: collapse; font-size: .8rem; table-layout: fixed; }
 	table.dif-lineas col.c-orden { width: 34px; }
 	table.dif-lineas col.c-cod { width: 86px; }
@@ -169,32 +148,17 @@
 		text-align: left; padding: 6px 10px; font-size: .6rem; font-weight: 800; letter-spacing: .1em;
 		text-transform: uppercase; color: var(--tenue); border-bottom: 1px solid var(--borde);
 	}
-	table.dif-lineas th.grupo { text-align: center; letter-spacing: .08em; color: var(--tenue); border-left: 1px solid var(--borde); }
+	table.dif-lineas th.grupo { text-align: center; letter-spacing: .08em; border-left: 1px solid var(--borde); }
 	table.dif-lineas th.grupo.antes-g { color: var(--tenue); }
 	table.dif-lineas th.grupo.ahora-g { color: #1a1203; background: #f59e0b; border-bottom-color: #b45309; }
-	/* Columnas de "Nuevo valor" (el grupo de la derecha) con fondo ámbar en toda la columna */
-	table.dif-lineas th.col-nuevo, table.dif-lineas td.col-nuevo { background: rgba(245, 158, 11, .16); border-left: 1px solid #b45309; }
-	table.dif-lineas td.col-nuevo.ahora { color: #f87171; font-weight: 700; }
-	table.dif-lineas td.col-nuevo.ahora.ok { color: #c9b8a4; font-weight: 500; }
-	table.dif-lineas td.col-nuevo.ahora.vacia { color: #b45309; font-style: italic; }
-	table.dif-lineas td.col-nuevo.ahora-cell { color: #c9b8a4; }
-	table.dif-lineas td.col-nuevo.ahora-cell.ok { color: #c9b8a4; font-weight: 500; }
-	table.dif-lineas td.col-nuevo.nuevo { background: rgba(139, 92, 246, .16); color: #f87171; border-left-color: var(--primario); }
-	table.dif-lineas tr:hover td.col-nuevo { background: rgba(245, 158, 11, .22); }
 	table.dif-lineas td { padding: 7px 10px; border-bottom: 1px solid var(--borde); }
 	table.dif-lineas .num { text-align: right; font-variant-numeric: tabular-nums; }
-	table.dif-lineas .antes { color: var(--tenue); text-decoration: line-through; text-decoration-color: rgba(107,122,148,.5); }
-	table.dif-lineas .ahora { color: var(--error); font-weight: 700; }
-	table.dif-lineas .ahora.vacia { color: var(--tenue); font-style: italic; font-weight: 500; text-decoration: none; }
-	table.dif-lineas td.ahora-cell { border-left: 1px solid var(--borde); }
-	table.dif-lineas td.ahora-cell.ok { color: var(--suave); font-weight: 500; }
-	table.dif-lineas td.ahora-cell.ok.vacia { color: var(--tenue); font-style: italic; }
+	table.dif-lineas td.antes { color: var(--texto-suave); }
+	table.dif-lineas td.col-nuevo { background: rgba(245, 158, 11, .16); border-left: 1px solid #b45309; color: var(--texto-suave); }
+	table.dif-lineas td.col-nuevo.ahora { color: var(--error); font-weight: 700; }
+	table.dif-lineas td.col-nuevo.nuevo { background: rgba(245, 158, 11, .16); color: var(--error); border-left-color: #b45309; font-weight: 700; }
 	table.dif-lineas .idx { color: var(--tenue); font-size: .7rem; font-weight: 700; }
-	table.dif-lineas tr.nueva-fila td.antes { border-top: 0; }
-	table.dif-lineas td.nuevo { border-left: 1px solid var(--borde); color: var(--primario-texto); font-weight: 700; }
-	table.dif-lineas tr.nueva-fila td.antes.vacia { color: var(--tenue); font-style: italic; }
 
-	/* pie */
 	.pie { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--borde); background: var(--sup-suave); }
 	.pie .resumen { color: var(--suave); font-size: .8rem; }
 	.pie .resumen b { color: var(--texto); }
@@ -229,12 +193,12 @@
 		<header class="cab">
 			<div class="tit">
 				<h2>Importar multifactura desde Excel</h2>
-				<p>Solo se muestran las diferencias entre la factura del Facturador y la planilla. Lo que no cambia no aparece.</p>
+				<p>Se muestran todos los campos y todas las líneas; lo que cambia va en rojo.</p>
 			</div>
 			<div class="archivo" title="Archivo importado">
 				<span class="xls">XLSX</span>
-				<span>Multifactura_dic_2026.xlsx</span>
-				<span style="color:var(--tenue)">· 21 filas · 5 facturas</span>
+				<span>MULTIFACTURACION MENSUAL - modelo.xlsx</span>
+				<span style="color:var(--tenue)">· 17 columnas</span>
 			</div>
 			<div class="metricas">
 				<span><small>Planilla</small><strong>5</strong></span>
@@ -271,99 +235,143 @@
 </div>
 
 <script>
-	/* Solo se guardan las DIFERENCIAS: campos que cambian (antes -> después),
-	   líneas nuevas/quitadas y líneas con campos que cambian. */
+	/* Cada caso trae TODOS los campos (generales, adenda y auxiliares) y TODAS
+	   las líneas. `cambio: true` marca lo que hay que pintar en rojo. */
 	const CASOS = [
 		{
 			id: 'c1',
 			servicio: 'COLEGIO LOS PINOS',
 			original: 'COLEGIO LOS PINOS — A-41102',
-			puntaje: 97, nivel: 'alta',
-			nota: 'Contacto, comprobante, moneda y 2 de 2 líneas coinciden.',
-			seleccionada: true,
+			seleccionada: true, nivel: 'alta', puntaje: 97,
 			general: [
-				{ campo: 'Comentario', antes: 'cuota setiembre', despues: 'cuota diciembre' }
+				{ c: 'Contacto', o: 'COLEGIO LOS PINOS S.A.', n: 'COLEGIO LOS PINOS S.A.' },
+				{ c: 'Fecha', o: '28/12/2026', n: '31/12/2026', cambio: true },
+				{ c: 'Tipo de comprobante', o: 'Venta Crédito', n: 'Venta Crédito' },
+				{ c: 'Tipo de precio', o: '30 dias', n: '30 dias' },
+				{ c: 'Serie', o: 'A', n: 'A' },
+				{ c: 'Moneda', o: '$', n: '$' },
+				{ c: 'ID Cliente', o: '3081', n: '3081' },
+				{ c: 'Grupo Facturación', o: 'INSTITUCIONES', n: 'INSTITUCIONES' }
+			],
+			anda: { antes: 'ARRENDAMIENTO DE EQUIPOS', despues: 'ARRENDAMIENTO DE EQUIPOS DE CCTV Y ALARMA Y MONITOREO 24 HRS - COMPLEJO OSAKA - DICIEMBRE 2026 - COD INT T-188', cambio: true },
+			auxiliares: [
+				{ c: 'EFactura: ID Compra', o: '', n: '' },
+				{ c: 'UTE fecha vencimiento', o: '20/01/2027', n: '20/01/2027' },
+				{ c: 'Detalle', o: '', n: '122253', cambio: true },
+				{ c: 'Información adicional', o: '', n: '' }
 			],
 			lineas: [
-				{ tipo: 'cambio', codAntes: '101', detAntes: 'Abono mensual monitoreo', cantAntes: '1', precioAntes: '$ 12.400,00',
-				  cod: '101', det: 'Abono mensual monitoreo', cant: '2', precio: '$ 13.200,00', cambia: ['cant', 'precio'] },
-				{ tipo: 'igual', cod: '205', det: 'Servicio de respuesta técnica', cant: '0,5', precio: '$ 1.800,00' }
-			],
-			anda: null,
-			auxiliares: [],
-			sinCambios: 'También cambia el comentario general.'
+				{ tipo: 'igual', o: ['1001', 'VIGILANCIA PRIVADA', '20', '256'], n: ['1001', 'VIGILANCIA PRIVADA', '20', '256'], cambia: [] },
+				{ tipo: 'cambio', o: ['1002', 'VIGILANCIA PRIVADA', '20', '450'], n: ['1002', 'VIGILANCIA PRIVADA', '325', '256'], cambia: ['cant', 'precio'] }
+			]
 		},
 		{
 			id: 'c2',
-			servicio: 'Automotriz Del Sur',
-			original: 'Automotriz Del Sur — e-Ticket A-41115',
-			puntaje: 91, nivel: 'alta',
-			nota: 'Contacto, comprobante, moneda y 1 línea con código.',
-			seleccionada: false,
+			servicio: 'AUTOMOTRIZ DEL SUR',
+			original: 'AUTOMOTRIZ DEL SUR — e-Ticket A-41115',
+			seleccionada: false, nivel: 'alta', puntaje: 91,
 			general: [
-				{ campo: 'EFactura: ID Compra', antes: 'OC-881', despues: 'OC-902' }
+				{ c: 'Contacto', o: 'AUTOMOTRIZ DEL SUR SRL', n: 'AUTOMOTRIZ DEL SUR SRL' },
+				{ c: 'Fecha', o: '20/12/2026', n: '20/12/2026' },
+				{ c: 'Tipo de comprobante', o: 'e-Ticket', n: 'e-Ticket' },
+				{ c: 'Tipo de precio', o: 'IVA 22%', n: 'IVA 22%' },
+				{ c: 'Serie', o: 'A', n: 'A' },
+				{ c: 'Moneda', o: '$', n: '$' },
+				{ c: 'ID Cliente', o: '4410', n: '4410' },
+				{ c: 'Grupo Facturación', o: 'AUTOMOTRIZ', n: 'AUTOMOTRIZ' }
+			],
+			anda: { antes: 'cuota diciembre', despues: 'cuota diciembre', cambio: false },
+			auxiliares: [
+				{ c: 'EFactura: ID Compra', o: 'OC-881', n: 'OC-902', cambio: true },
+				{ c: 'UTE fecha vencimiento', o: '20/01/2027', n: '20/01/2027' },
+				{ c: 'Detalle', o: '', n: '' },
+				{ c: 'Información adicional', o: '', n: '' }
 			],
 			lineas: [
-				{ tipo: 'cambio', codAntes: '305', detAntes: 'Venta crédito alarma A-22127', cantAntes: '1', precioAntes: '$ 2.816,00',
-				  cod: '305', det: 'Venta crédito alarma A-22127', cant: '1', precio: '$ 2.990,00', cambia: ['precio'] }
-			],
-			anda: null,
-			auxiliares: []
+				{ tipo: 'cambio', o: ['305', 'Venta crédito alarma A-22127', '1', '$ 2.816,00'], n: ['305', 'Venta crédito alarma A-22127', '1', '$ 2.990,00'], cambia: ['precio'] }
+			]
 		},
 		{
 			id: 'c3',
-			servicio: 'Casa del Alba',
-			original: 'Casa del Alba — e-Factura A-41120',
-			puntaje: 88, nivel: 'alta',
-			nota: 'Igual. La planilla trae una línea nueva que el original no tiene.',
-			seleccionada: false,
-			general: [],
-			lineas: [
-				{ tipo: 'igual', cod: '110', det: 'Abono monitoreo', cant: '1', precio: '$ 3.100,00' },
-				{ tipo: 'igual', cod: '111', det: 'Alarma comunitaria', cant: '1', precio: '$ 950,00' },
-				{ tipo: 'nueva', cod: '410', det: 'Custodia adicional', cant: '1', precio: '$ 1.250,00' }
+			servicio: 'CASA DEL ALBA',
+			original: 'CASA DEL ALBA — e-Factura A-41120',
+			seleccionada: false, nivel: 'alta', puntaje: 88,
+			general: [
+				{ c: 'Contacto', o: 'CASA DEL ALBA S.A.', n: 'CASA DEL ALBA S.A.' },
+				{ c: 'Fecha', o: '20/12/2026', n: '20/12/2026' },
+				{ c: 'Tipo de comprobante', o: 'e-Factura', n: 'e-Factura' },
+				{ c: 'Tipo de precio', o: 'IVA 22%', n: 'IVA 22%' },
+				{ c: 'Serie', o: 'A', n: 'A' },
+				{ c: 'Moneda', o: '$', n: '$' },
+				{ c: 'ID Cliente', o: '2210', n: '2210' },
+				{ c: 'Grupo Facturación', o: 'CASAS', n: 'CASAS' }
 			],
-			anda: null,
-			auxiliares: []
+			anda: { antes: 'cuota diciembre', despues: 'cuota diciembre', cambio: false },
+			auxiliares: [
+				{ c: 'EFactura: ID Compra', o: '', n: '' },
+				{ c: 'UTE fecha vencimiento', o: '', n: '' },
+				{ c: 'Detalle', o: '', n: '' },
+				{ c: 'Información adicional', o: '', n: '' }
+			],
+			lineas: [
+				{ tipo: 'igual', o: ['110', 'Abono monitoreo', '1', '$ 3.100,00'], n: ['110', 'Abono monitoreo', '1', '$ 3.100,00'], cambia: [] },
+				{ tipo: 'igual', o: ['111', 'Alarma comunitaria', '1', '$ 950,00'], n: ['111', 'Alarma comunitaria', '1', '$ 950,00'], cambia: [] },
+				{ tipo: 'nueva', o: null, n: ['410', 'Custodia adicional', '1', '$ 1.250,00'], cambia: [] }
+			]
 		},
 		{
 			id: 'c4',
-			servicio: 'Tata Treinta y Tres',
-			original: 'Tata Treinta y Tres — e-Factura A-41108',
-			puntaje: 64, nivel: 'revisar',
-			nota: 'Mismo RUT compartido entre sucursales (TATA). Confirmar cuál es la factura correcta.',
-			seleccionada: false,
+			servicio: 'TATA TREINTA Y TRES',
+			original: 'TATA TREINTA Y TRES — e-Factura A-41108',
+			seleccionada: false, nivel: 'revisar', puntaje: 64,
 			general: [
-				{ campo: 'Contacto', antes: 'TATA TREINTA Y TRES', despues: 'TATA MALDONADO' },
-				{ campo: 'Comentario', antes: 'local Treinta y Tres', despues: 'local Maldonado' },
-				{ campo: 'ID Cliente', antes: '5590', despues: '5591' }
+				{ c: 'Contacto', o: 'TATA TREINTA Y TRES', n: 'TATA MALDONADO', cambio: true },
+				{ c: 'Fecha', o: '20/12/2026', n: '20/12/2026' },
+				{ c: 'Tipo de comprobante', o: 'e-Factura', n: 'e-Factura' },
+				{ c: 'Tipo de precio', o: 'IVA 22%', n: 'IVA 22%' },
+				{ c: 'Serie', o: 'A', n: 'A' },
+				{ c: 'Moneda', o: '$', n: '$' },
+				{ c: 'ID Cliente', o: '5590', n: '5591', cambio: true },
+				{ c: 'Grupo Facturación', o: 'TATA', n: 'TATA' }
+			],
+			anda: { antes: 'local Treinta y Tres', despues: 'local Maldonado', cambio: true },
+			auxiliares: [
+				{ c: 'EFactura: ID Compra', o: '', n: '' },
+				{ c: 'UTE fecha vencimiento', o: '', n: '' },
+				{ c: 'Detalle', o: '', n: '' },
+				{ c: 'Información adicional', o: '', n: '' }
 			],
 			lineas: [
-				{ tipo: 'igual', cod: '520', det: 'Instalación de cámaras', cant: '1', precio: '$ 18.400,00' }
-			],
-			anda: null,
-			auxiliares: []
+				{ tipo: 'igual', o: ['520', 'Instalación de cámaras', '1', '$ 18.400,00'], n: ['520', 'Instalación de cámaras', '1', '$ 18.400,00'], cambia: [] }
+			]
 		},
 		{
 			id: 'c5',
-			servicio: 'Distribuidora Norte',
-			original: 'Distribuidora Norte — e-Ticket A-41090',
-			puntaje: 52, nivel: 'baja',
-			nota: 'Cambia comprobante y moneda. Falta una línea que el original tiene.',
-			seleccionada: false,
+			servicio: 'DISTRIBUIDORA NORTE',
+			original: 'DISTRIBUIDORA NORTE — e-Ticket A-41090',
+			seleccionada: false, nivel: 'baja', puntaje: 52,
 			general: [
-				{ campo: 'Tipo de comprobante', antes: 'e-Ticket', despues: 'Factura' },
-				{ campo: 'Moneda', antes: 'UYU', despues: 'USD' }
+				{ c: 'Contacto', o: 'DISTRIBUIDORA NORTE S.A.', n: 'DISTRIBUIDORA NORTE S.A.' },
+				{ c: 'Fecha', o: '20/12/2026', n: '20/12/2026' },
+				{ c: 'Tipo de comprobante', o: 'e-Ticket', n: 'Factura', cambio: true },
+				{ c: 'Tipo de precio', o: 'IVA 22%', n: 'IVA 22%' },
+				{ c: 'Serie', o: 'A', n: 'A' },
+				{ c: 'Moneda', o: 'UYU', n: 'USD', cambio: true },
+				{ c: 'ID Cliente', o: '1180', n: '1180' },
+				{ c: 'Grupo Facturación', o: 'EMPRESAS', n: 'EMPRESAS' }
+			],
+			anda: { antes: 'diciembre', despues: 'diciembre', cambio: false },
+			auxiliares: [
+				{ c: 'EFactura: ID Compra', o: '', n: '' },
+				{ c: 'UTE fecha vencimiento', o: '20/01/2027', n: '20/01/2027' },
+				{ c: 'Detalle', o: '', n: '' },
+				{ c: 'Información adicional', o: '', n: '' }
 			],
 			lineas: [
-				{ tipo: 'cambio', codAntes: '610', detAntes: 'Rastreo vehicular', cantAntes: '1', precioAntes: '$ 4.200,00',
-				  cod: '610', det: 'Rastreo vehicular', cant: '1', precio: 'US$ 180,00', cambia: ['precio'] },
-				{ tipo: 'cambio', codAntes: '611', detAntes: 'Instalación GPS', cantAntes: '1', precioAntes: '$ 2.100,00',
-				  cod: '611', det: 'Instalación GPS', cant: '1', precio: 'US$ 90,00', cambia: ['precio'] },
-				{ tipo: 'falta', codAntes: '612', detAntes: 'Mantenimiento', cantAntes: '1', precioAntes: '$ 1.300,00' }
-			],
-			anda: null,
-			auxiliares: []
+				{ tipo: 'cambio', o: ['610', 'Rastreo vehicular', '1', '$ 4.200,00'], n: ['610', 'Rastreo vehicular', '1', 'US$ 180,00'], cambia: ['precio'] },
+				{ tipo: 'cambio', o: ['611', 'Instalación GPS', '1', '$ 2.100,00'], n: ['611', 'Instalación GPS', '1', 'US$ 90,00'], cambia: ['precio'] },
+				{ tipo: 'falta', o: ['612', 'Mantenimiento', '1', '$ 1.300,00'], n: null, cambia: [] }
+			]
 		}
 	];
 
@@ -373,11 +381,7 @@
 	const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 	function toggleMock() { $('#velo').classList.toggle('oculto'); }
-	function toggleTodos() {
-		todos = !todos;
-		CASOS.forEach((c) => (c.seleccionada = todos && c.nivel !== 'baja'));
-		render();
-	}
+	function toggleTodos() { todos = !todos; CASOS.forEach((c) => (c.seleccionada = todos && c.nivel !== 'baja')); render(); }
 	function toggleCaso(id) {
 		const c = CASOS.find((x) => x.id === id);
 		if (c.nivel === 'baja') return;
@@ -387,91 +391,102 @@
 	}
 	function elegir(id) { activo = id; render(); }
 
-	function puntaje(c) {
-		const txt = { alta: 'Alta', media: 'Media', revisar: 'Revisar', baja: 'Baja' }[c.nivel];
-		return `<span class="pill ${c.nivel}">${txt} · ${c.puntaje}%</span>`;
-	}
-
 	function renderLista() {
-		$('#lista').innerHTML = CASOS.map((c) => {
-			return `
-			<div class="tarjeta ${c.id === activo ? 'activa' : ''} ${c.seleccionada ? '' : 'resuelta'}" onclick="elegir('${c.id}')" title="${esc(c.nota)}">
+		$('#lista').innerHTML = CASOS.map((c) => `
+			<div class="tarjeta ${c.id === activo ? 'activa' : ''} ${c.seleccionada ? '' : 'resuelta'}" onclick="elegir('${c.id}')">
 				<div class="top">
 					<span class="check ${c.seleccionada ? 'on' : ''}" title="Sustituir esta factura"
 						onclick="event.stopPropagation(); toggleCaso('${c.id}')">${c.seleccionada ? '✓' : ''}</span>
 					<strong>${esc(c.servicio)}</strong>
 				</div>
-			</div>`;
-		}).join('');
+			</div>`).join('');
 	}
 
 	function filaCampo(f) {
+		const val = (v) => (v ? esc(v) : '—');
 		return `<tr>
-			<td class="nombre">${esc(f.campo)}</td>
-			<td class="antes">${esc(f.antes)}</td>
+			<td class="nombre">${esc(f.c)}</td>
+			<td class="antes">${val(f.o)}</td>
 			<td class="flecha">→</td>
-			<td class="col-nuevo">${esc(f.despues)}</td>
+			<td class="col-nuevo ${f.cambio ? 'cambio-efectivo' : 'sin-cambio'}">${val(f.n)}</td>
 		</tr>`;
 	}
 
 	function bloqueGeneral(c) {
-		if (!c.general.length) return '';
+		const n = c.general.filter((f) => f.cambio).length;
 		return `<div class="bloque-dif">
-			<h3>General <span class="hint">— solo campos cambiados</span><span class="cuantos">${c.general.length}</span></h3>
+			<h3>General <span class="hint">— todo el set; lo que cambia va en rojo</span><span class="cuantos">${n} de ${c.general.length}</span></h3>
 			<table class="dif-tabla">
-				<thead><tr>
-					<th>Campo</th><th>Original</th><th></th>
-					<th class="col-nuevo-cab">Nuevo valor</th>
-				</tr></thead>
+				<thead><tr><th>Campo</th><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr></thead>
 				<tbody>${c.general.map(filaCampo).join('')}</tbody>
 			</table>
 		</div>`;
 	}
 
+	function bloqueAnda(c) {
+		return `<div class="bloque-dif">
+			<h3>Adenda <span class="hint">— se muestra siempre; rojo = cambia</span><span class="cuantos">${c.anda.cambio ? '1 de 1' : '0 de 1'}</span></h3>
+			<table class="dif-tabla">
+				<thead><tr><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr></thead>
+				<tbody>
+					<tr>
+						<td class="antes">${esc(c.anda.antes) || '—'}</td>
+						<td class="flecha">→</td>
+						<td class="col-nuevo ${c.anda.cambio ? 'cambio-efectivo' : 'sin-cambio'}">${esc(c.anda.despues) || '—'}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>`;
+	}
+
+	function bloqueAuxiliares(c) {
+		const n = c.auxiliares.filter((f) => f.cambio).length;
+		return `<div class="bloque-dif">
+			<h3>Campos auxiliares <span class="hint">— todo el set; rojo = cambia</span><span class="cuantos">${n} de ${c.auxiliares.length}</span></h3>
+			<table class="dif-tabla">
+				<thead><tr><th>Campo</th><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr></thead>
+				<tbody>${c.auxiliares.map(filaCampo).join('')}</tbody>
+			</table>
+		</div>`;
+	}
+
 	function filaLinea(l, i) {
-		const cls = (campo) => (l.cambia || []).includes(campo) ? 'ahora' : 'ahora-cell ok';
 		if (l.tipo === 'nueva') {
 			return `<tr class="nueva-fila">
 				<td class="idx">+</td>
-				<td class="nuevo col-nuevo">${esc(l.cod)}</td>
-				<td class="nuevo col-nuevo">${esc(l.det)}</td>
-				<td class="nuevo col-nuevo num">${esc(l.cant)}</td>
-				<td class="nuevo col-nuevo num">${esc(l.precio)}</td>
+				<td class="antes"></td><td class="antes"></td><td class="antes num"></td><td class="antes num"></td>
+				<td class="nuevo col-nuevo">${esc(l.n[0])}</td>
+				<td class="nuevo col-nuevo">${esc(l.n[1])}</td>
+				<td class="nuevo col-nuevo num">${esc(l.n[2])}</td>
+				<td class="nuevo col-nuevo num">${esc(l.n[3])}</td>
 			</tr>`;
 		}
 		if (l.tipo === 'falta') {
-			return `<tr class="nueva-fila">
+			return `<tr class="falta-fila">
 				<td class="idx">−</td>
-				<td class="antes vacia">${esc(l.codAntes)}</td>
-				<td class="antes vacia">${esc(l.detAntes)}</td>
-				<td class="antes vacia num">${esc(l.cantAntes)}</td>
-				<td class="antes vacia num">${esc(l.precioAntes)}</td>
+				<td class="antes">${esc(l.o[0])}</td><td class="antes">${esc(l.o[1])}</td>
+				<td class="antes num">${esc(l.o[2])}</td><td class="antes num">${esc(l.o[3])}</td>
+				<td class="col-nuevo sin-cambio"></td><td class="col-nuevo sin-cambio"></td>
+				<td class="col-nuevo sin-cambio num"></td><td class="col-nuevo sin-cambio num"></td>
 			</tr>`;
 		}
-		const cod = l.tipo === 'cambio' ? l.codAntes : l.cod;
-		const det = l.tipo === 'cambio' ? l.detAntes : l.det;
-		const cant = l.tipo === 'cambio' ? l.cantAntes : l.cant;
-		const precio = l.tipo === 'cambio' ? l.precioAntes : l.precio;
+		const cls = (campo) => (l.cambia || []).includes(campo) ? 'ahora' : '';
 		return `<tr>
 			<td class="idx">${i + 1}</td>
-			<td class="antes">${esc(cod)}</td>
-			<td class="antes">${esc(det)}</td>
-			<td class="antes num">${esc(cant)}</td>
-			<td class="antes num">${esc(precio)}</td>
-			<td class="${cls('cod')} col-nuevo">${esc(l.tipo === 'cambio' ? l.cod : cod)}</td>
-			<td class="${cls('det')} col-nuevo">${esc(l.tipo === 'cambio' ? l.det : det)}</td>
-			<td class="${cls('cant')} col-nuevo num">${esc(l.tipo === 'cambio' ? l.cant : cant)}</td>
-			<td class="${cls('precio')} col-nuevo num">${esc(l.tipo === 'cambio' ? l.precio : precio)}</td>
+			<td class="antes">${esc(l.o[0])}</td><td class="antes">${esc(l.o[1])}</td>
+			<td class="antes num">${esc(l.o[2])}</td><td class="antes num">${esc(l.o[3])}</td>
+			<td class="${cls('cod')} col-nuevo">${esc(l.n[0])}</td>
+			<td class="${cls('det')} col-nuevo">${esc(l.n[1])}</td>
+			<td class="${cls('cant')} col-nuevo num">${esc(l.n[2])}</td>
+			<td class="${cls('precio')} col-nuevo num">${esc(l.n[3])}</td>
 		</tr>`;
 	}
 
 	function bloqueLineas(c) {
 		const conCambio = c.lineas.filter((l) => l.tipo !== 'igual');
-		const iguales = c.lineas.filter((l) => l.tipo === 'igual');
-		const filas = [...conCambio, ...iguales].map(filaLinea).join('');
 		return `<div class="bloque-dif">
-			<h3>Líneas de facturación <span class="hint">— antes tachado / nuevo valor en ámbar</span>
-				${conCambio.length ? `<span class="cuantos">${conCambio.length} con cambios</span>` : ''}</h3>
+			<h3>Líneas de facturación <span class="hint">— todas; antes / nuevo valor en ámbar (rojo = cambia)</span>
+				<span class="cuantos">${conCambio.length} con cambios</span></h3>
 			<table class="dif-lineas">
 				<colgroup>
 					<col class="c-orden" /><col class="c-cod" /><col /><col class="c-cant" /><col class="c-precio" />
@@ -490,71 +505,33 @@
 						<th class="col-nuevo-cab num">Cant.</th><th class="col-nuevo-cab num">Precio</th>
 					</tr>
 				</thead>
-				<tbody>${filas}</tbody>
-			</table>
-		</div>`;
-	}
-
-	function bloqueAnda(c) {
-		if (!c.anda) return '';
-		return `<div class="bloque-dif">
-			<h3>Adenda <span class="hint">— cambiada</span><span class="cuantos">1</span></h3>
-			<table class="dif-tabla">
-				<thead><tr><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr></thead>
-				<tbody>
-					<tr><td class="antes">${esc(c.anda.antes)}</td><td class="flecha">→</td><td class="col-nuevo">${esc(c.anda.despues)}</td></tr>
-				</tbody>
-			</table>
-		</div>`;
-	}
-
-	function bloqueAuxiliares(c) {
-		if (!c.auxiliares.length) return '';
-		return `<div class="bloque-dif">
-			<h3>Campos auxiliares <span class="hint">— solo campos cambiados</span><span class="cuantos">${c.auxiliares.length}</span></h3>
-			<table class="dif-tabla">
-				<thead><tr><th>Campo</th><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr></thead>
-				<tbody>${c.auxiliares.map(filaCampo).join('')}</tbody>
+				<tbody>${c.lineas.map(filaLinea).join('')}</tbody>
 			</table>
 		</div>`;
 	}
 
 	function renderDiferencias() {
 		const c = CASOS.find((x) => x.id === activo);
+		const cambios = c.general.filter((f) => f.cambio).length + c.auxiliares.filter((f) => f.cambio).length + (c.anda.cambio ? 1 : 0) + c.lineas.filter((l) => l.tipo !== 'igual').length;
 		const partes = [];
-		if (c.nivel === 'revisar') {
-			partes.push(`<div class="aviso naranja">Revisar antes de sustituir: <b>${esc(c.nota)}</b></div>`);
-		}
-		if (c.nivel === 'baja') {
-			partes.push(`<div class="aviso naranja">Baja confianza: <b>${esc(c.nota)}</b></div>`);
-		}
-		const total = c.general.length + c.lineas.filter((l) => l.tipo !== 'igual').length + c.auxiliares.length + (c.anda && c.anda.antes !== c.anda.despues ? 1 : 0);
-		if (total === 0) {
-			partes.push(`<div class="aviso verde">La planilla es idéntica a la factura del Facturador: no hay diferencias para aplicar.</div>`);
-		} else if (c.nivel === 'alta') {
-			partes.push(`<div class="aviso verde">Se encontraron <b>${total} diferencia${total === 1 ? '' : 's'}</b>. Lo que no aparece es porque no cambia.</div>`);
-		}
+		if (c.nivel === 'revisar') partes.push(`<div class="aviso naranja">Revisar antes de sustituir: <b>${esc(c.original)}</b></div>`);
+		if (c.nivel === 'baja') partes.push(`<div class="aviso naranja">Baja confianza: se propone <b>ALTA</b>.</div>`);
+		partes.push(cambios === 0
+			? `<div class="aviso verde">La planilla es idéntica a la factura del Facturador: no hay diferencias para aplicar.</div>`
+			: `<div class="aviso verde">Se encontraron <b>${cambios} cambio${cambios === 1 ? '' : 's'}</b>. Se muestran todos los campos y líneas; <b>lo que cambia va en rojo</b>.</div>`);
 		partes.push(bloqueGeneral(c));
 		partes.push(bloqueLineas(c));
 		partes.push(bloqueAnda(c));
 		partes.push(bloqueAuxiliares(c));
-		partes.push(`<details><summary>Ver detalle de la comparación</summary><div class="imp">
-			<div>Puntaje total: <code>${c.puntaje}%</code> — ${c.nivel}</div>
-			<div>Factura original: <code>${esc(c.original)}</code></div>
-			<div>Comprobante / moneda / cantidad de líneas: compara contra la cabecera de la planilla.</div>
-			<div>Líneas: código + descripción + precio, emparejadas por similitud.</div>
-			<div>Contacto: ${esc(c.general.find((g) => g.campo === 'Contacto')?.despues || c.original.split(' — ')[0])}</div>
-		</div></details>`);
 		$('#diferencias').innerHTML = partes.join('');
 	}
 
 	function renderPie() {
 		const marcadas = CASOS.filter((c) => c.seleccionada);
-		const revisar = CASOS.filter((c) => c.nivel === 'revisar' || c.nivel === 'baja');
 		$('#txtGeneral').textContent = todos ? 'Todo seleccionado' : 'Seleccionar todas las viables';
 		$('#checkGeneral').className = `check ${todos ? 'on' : ''}`;
-		$('#txtSel').textContent = `${marcadas.length} de 5 marcadas · ${revisar.length} sin marcar (revisar o baja confianza)`;
-		$('#pieResumen').innerHTML = `<b>${marcadas.length}</b> factura${marcadas.length === 1 ? '' : 's'} marcada${marcadas.length === 1 ? '' : 's'} para sustituir · <b>${revisar.length}</b> sin marcar`;
+		$('#txtSel').textContent = `${marcadas.length} de 5 marcadas`;
+		$('#pieResumen').innerHTML = `<b>${marcadas.length}</b> factura${marcadas.length === 1 ? '' : 's'} marcada${marcadas.length === 1 ? '' : 's'} para sustituir`;
 		$('#btnAplicar').textContent = marcadas.length ? `Sustituir ${marcadas.length} factura${marcadas.length === 1 ? '' : 's'}` : 'Sustituir';
 		$('#btnAplicar').disabled = marcadas.length === 0;
 	}

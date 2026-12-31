@@ -61,6 +61,8 @@ export interface CambioCampo {
 	campo: string;
 	antes: string;
 	despues: string;
+	/** `true` si el valor efectivamente cambia (en la UI va en rojo). */
+	cambiado?: boolean;
 }
 
 export interface LineaComparada {
@@ -188,16 +190,27 @@ function formatearFechaCorta(iso: string | null | undefined): string {
 	return `${dia}/${mes}/${anio}`;
 }
 
-/** Diferencias entre la factura importada y la original: solo lo que cambia. */
+/**
+ * Diferencias entre la factura importada y la original.
+ *
+ * Se devuelven TODOS los campos de General, Adenda y Campos auxiliares (los que
+ * no cambian con `cambiado: false`) y todas las líneas; la UI marca en rojo
+ * solo los cambios efectivos. Así se ve de un vistazo qué cambia y qué no.
+ */
 export function calcularDiferencias(importada: FacturaImportada, original: FacturaListado): DiferenciasFactura {
 	const general: CambioCampo[] = [];
 	const auxiliares: CambioCampo[] = [];
 	let anda: CambioCampo | null = null;
 
 	const agregar = (destino: CambioCampo[], campo: string, antes: string, despues: string) => {
-		if (normalizarTexto(antes) !== normalizarTexto(despues)) {
-			destino.push({ campo, antes: antes.trim(), despues: despues.trim() });
-		}
+		const a = antes.trim();
+		const d = despues.trim();
+		destino.push({
+			campo,
+			antes: a,
+			despues: d,
+			cambiado: normalizarTexto(a) !== normalizarTexto(d)
+		});
 	};
 
 	agregar(general, 'Contacto', original.contactoFacturacion, importada.contacto);
@@ -209,12 +222,14 @@ export function calcularDiferencias(importada: FacturaImportada, original: Factu
 	agregar(general, 'ID Cliente', original.idCliente != null ? String(original.idCliente) : '', importada.idCliente ?? '');
 	agregar(general, 'Grupo Facturación', original.grupoNombre, importada.grupoFacturacion ?? '');
 
-	if (normalizarTexto(original.comentarioGeneral ?? '') !== normalizarTexto(importada.comentario ?? '')) {
-		anda = { campo: 'Adenda', antes: original.comentarioGeneral ?? '', despues: importada.comentario ?? '' };
+	// La adenda se muestra siempre (cambie o no).
+	{
+		const a = original.comentarioGeneral ?? '';
+		const d = importada.comentario ?? '';
+		anda = { campo: 'Adenda', antes: a, despues: d, cambiado: normalizarTexto(a) !== normalizarTexto(d) };
 	}
 
-	// Auxiliares: se pisan con lo que traiga la planilla, incluso vacío
-	// (regla de piso). Su diferencia siempre se muestra si no coinciden.
+	// Auxiliares: se pisan con lo que traiga la planilla, incluso vacío (regla de piso).
 	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '');
 	agregar(auxiliares, 'UTE fecha vencimiento', formatearFechaCorta(original.uteVencimiento), formatearFechaCorta(importada.vencimiento));
 	agregar(auxiliares, 'Detalle', original.detalleAuxiliar ?? '', importada.detalleAuxiliar ?? '');

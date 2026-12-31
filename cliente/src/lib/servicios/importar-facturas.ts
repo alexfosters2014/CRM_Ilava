@@ -98,6 +98,8 @@ export interface CambioCampo {
 	campo: string;
 	antes: string;
 	despues: string;
+	/** `true` si el valor efectivamente cambia (en la UI va en rojo). */
+	cambiado?: boolean;
 }
 
 export interface LineaComparada {
@@ -283,10 +285,12 @@ export function calcularDiferencias(
 	const auxiliares: CambioCampo[] = [];
 	let anda: CambioCampo | null = null;
 
+	// TODOS los campos se devuelven (cambien o no): la UI muestra el set completo
+	// y pinta en rojo solo los que cambian efectivamente.
 	const agregar = (destino: CambioCampo[], campo: string, antes: string, despues: string) => {
-		if (normalizarTexto(antes) !== normalizarTexto(despues)) {
-			destino.push({ campo, antes: antes.trim(), despues: despues.trim() });
-		}
+		const a = antes.trim();
+		const d = despues.trim();
+		destino.push({ campo, antes: a, despues: d, cambiado: normalizarTexto(a) !== normalizarTexto(d) });
 	};
 
 	const fecha = (iso: string | null | undefined) => formatearFechaCorta(iso);
@@ -302,9 +306,12 @@ export function calcularDiferencias(
 
 	const adendaAntes = original.comentarioGeneral ?? '';
 	const adendaDespues = importada.comentario ?? '';
-	if (normalizarTexto(adendaAntes) !== normalizarTexto(adendaDespues)) {
-		anda = { campo: 'Adenda', antes: adendaAntes, despues: adendaDespues };
-	}
+	anda = {
+		campo: 'Adenda',
+		antes: adendaAntes,
+		despues: adendaDespues,
+		cambiado: normalizarTexto(adendaAntes) !== normalizarTexto(adendaDespues)
+	};
 
 	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '');
 	agregar(auxiliares, 'UTE fecha vencimiento', fecha(original.uteVencimiento), fecha(importada.vencimiento));
@@ -406,12 +413,12 @@ function formatearFechaCorta(iso: string | null | undefined): string {
 	return `${dia}/${mes}/${anio}`;
 }
 
-/** Cantidad de cambios visibles de una comparación (para contadores de la UI). */
+/** Cantidad de cambios efectivos de una comparación (para contadores de la UI). */
 export function contarCambios(d: DiferenciasFactura): number {
 	return (
-		d.general.length +
-		(d.anda ? 1 : 0) +
-		d.auxiliares.length +
+		d.general.filter((c) => c.cambiado).length +
+		(d.anda?.cambiado ? 1 : 0) +
+		d.auxiliares.filter((c) => c.cambiado).length +
 		d.lineas.filter((l) => l.tipo !== 'igual').length
 	);
 }

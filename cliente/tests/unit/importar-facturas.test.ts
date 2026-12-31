@@ -128,8 +128,10 @@ describe('calcularDiferencias', () => {
 		])[0];
 
 		const d = calcularDiferencias(importada, original);
-		expect(d.general.map((c) => c.campo)).toEqual([]);
-		expect(d.anda).toMatchObject({ antes: 'cuota setiembre', despues: 'cuota diciembre' });
+		// General: todo el set presente; ninguno cambia en este caso.
+		expect(d.general.length).toBeGreaterThan(0);
+		expect(d.general.every((c) => c.cambiado === false)).toBe(true);
+		expect(d.anda).toMatchObject({ antes: 'cuota setiembre', despues: 'cuota diciembre', cambiado: true });
 		const l1 = d.lineas.find((l) => l.despues?.codigo === '101')!;
 		expect(l1.tipo).toBe('cambio');
 		expect(l1.cambios.sort()).toEqual(['cantidad', 'precio']);

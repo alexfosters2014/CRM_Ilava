@@ -248,6 +248,8 @@ export interface CambioCampoImport {
 	campo: string;
 	antes: string;
 	despues: string;
+	/** `true` si el valor efectivamente cambia (en la UI va en rojo). */
+	cambiado?: boolean;
 }
 
 export interface LineaComparadaImport {
