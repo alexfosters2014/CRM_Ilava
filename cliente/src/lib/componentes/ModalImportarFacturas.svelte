@@ -37,9 +37,15 @@
 	let aplicando = $state(false);
 	let error = $state<string | null>(null);
 
-	/* Al cargar: preseleccionar las viables (el check general arranca activo). */
+	/*
+	 * Preseleccionar las viables al cargar, UNA sola vez y sin $effect: un
+	 * $effect que reescribe `marcadas` hace que cualquier desmarcado vuelva a
+	 * "marcar todo" (el check general no podía desmarcar).
+	 */
+	let inicializado = $state(false);
 	$effect(() => {
-		if (marcadas.size === 0 && comparadas.length > 0) {
+		if (!inicializado && comparadas.length > 0) {
+			inicializado = true;
 			marcadas = new Set(comparadas.filter((c) => esViable(c)).map((c) => c.importada.clave));
 		}
 	});
@@ -189,7 +195,11 @@
 		<!-- barra de selección -->
 		<div class="barra-sel">
 			<label>
-				<input type="checkbox" checked={marcadas.size > 0 && marcadas.size === viables.length} onchange={alternarTodas} />
+				<input
+					type="checkbox"
+					checked={viables.length > 0 && marcadas.size === viables.length}
+					onchange={alternarTodas}
+				/>
 				<span>Seleccionar todas las viables</span>
 			</label>
 			<span class="sep"></span>
@@ -345,7 +355,7 @@
 								Adenda <span class="hint">— se muestra siempre; rojo = cambia</span>
 								<span class="cuantos">{comp.diferencias.anda.cambiado ? '1 de 1' : '0 de 1'}</span>
 							</h3>
-							<table class="dif-tabla">
+							<table class="dif-tabla adenda">
 								<thead>
 									<tr><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr>
 								</thead>
@@ -443,6 +453,7 @@
 		padding: 0.9rem 1.2rem;
 		border-bottom: 1px solid var(--borde-suave);
 		background: var(--modal-cabecera-fondo);
+		min-height: 0;
 	}
 	.tit h2 { margin: 0; font-size: 1.15rem; }
 	.tit p { margin: 0.15rem 0 0; color: var(--texto-suave); font-size: 0.76rem; }
@@ -509,7 +520,7 @@
 	.aviso.naranja { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
 	.aviso b { color: var(--texto); }
 
-	.bloque-dif { border: 1px solid var(--borde); border-radius: 0.75rem; overflow: hidden; background: var(--superficie-suave); }
+	.bloque-dif { border: 1px solid var(--borde); border-radius: 0.75rem; overflow: hidden; background: var(--superficie-suave); min-width: 0; }
 	.bloque-dif > h3 {
 		margin: 0; padding: 0.5rem 0.9rem; background: var(--superficie-alta);
 		font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-tenue);
@@ -518,7 +529,12 @@
 	.bloque-dif > h3 .hint { font-weight: 500; letter-spacing: 0; text-transform: none; }
 	.bloque-dif > h3 .cuantos { margin-left: auto; font-size: 0.64rem; color: var(--alerta-texto); }
 
-	table.dif-tabla { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+	table.dif-tabla { width: 100%; border-collapse: collapse; font-size: 0.82rem; table-layout: fixed; }
+	table.dif-tabla th:nth-child(1), table.dif-tabla td:nth-child(1) { width: 190px; }
+	table.dif-tabla th:nth-child(2), table.dif-tabla td:nth-child(2) { width: 26%; }
+	table.dif-tabla th:nth-child(3), table.dif-tabla td:nth-child(3) { width: 28px; }
+	table.dif-tabla.adenda th:nth-child(1), table.dif-tabla.adenda td:nth-child(1) { width: 34%; }
+	table.dif-tabla.adenda th:nth-child(3), table.dif-tabla.adenda td:nth-child(3) { width: auto; }
 	table.dif-tabla th {
 		text-align: left; padding: 0.45rem 0.9rem; font-size: 0.63rem; font-weight: 800; letter-spacing: 0.1em;
 		text-transform: uppercase; color: var(--texto-tenue); border-bottom: 1px solid var(--borde);
@@ -542,6 +558,7 @@
 	table.dif-lineas { width: 100%; border-collapse: collapse; font-size: 0.8rem; table-layout: fixed; }
 	table.dif-lineas col.c-orden { width: 34px; }
 	table.dif-lineas col.c-num { width: 104px; }
+
 	table.dif-lineas th {
 		text-align: left; padding: 0.35rem 0.6rem; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.1em;
 		text-transform: uppercase; color: var(--texto-tenue); border-bottom: 1px solid var(--borde);
