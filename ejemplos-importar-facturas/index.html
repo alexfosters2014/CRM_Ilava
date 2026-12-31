@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Importar multifactura desde Excel</title>
+<style>
+	:root {
+		color-scheme: dark;
+		--fondo: #070d1a; --sup: #0b1322; --sup-alta: #111c31; --sup-suave: #0e1729; --hover: #16233c;
+		--borde: #1d2a42; --borde-fuerte: #2b3b5c;
+		--texto: #e8eef8; --suave: #94a3b8; --tenue: #6b7a94;
+		--primario: #8b5cf6; --primario-texto: #c4b5fd; --primario-tenue: #1e1b4b;
+		--exito: #6ee7b7; --exito-tenue: #052e2b;
+		--alerta: #fcd34d; --alerta-tenue: #3b2a08;
+		--error: #f87171; --error-fuerte: #ef4444; --error-tenue: #3b0a0a;
+		--naranja: #fdba74; --naranja-tenue: #3b1d08;
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0; background: var(--fondo); color: var(--texto);
+		font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 14px;
+	}
+	button { font: inherit; color: inherit; }
+	code { font-family: Consolas, monospace; font-size: .85em; }
+
+	.mock-barra {
+		display: flex; align-items: center; gap: 10px;
+		padding: 12px 20px; border-bottom: 1px solid var(--borde);
+		background: var(--sup); font-size: .8rem; color: var(--suave);
+	}
+	.mock-barra strong { color: var(--texto); }
+	.etq-mock {
+		background: var(--alerta-tenue); color: var(--alerta);
+		padding: 2px 8px; border-radius: 999px; font-size: .68rem;
+		font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+	}
+	.mock-barra .der { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+	.btn {
+		display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+		padding: 8px 12px; border-radius: 9px; border: 1px solid var(--borde);
+		background: var(--sup-alta); cursor: pointer; font-size: .8rem;
+	}
+	.btn:hover { background: var(--hover); }
+	.btn.primario { background: linear-gradient(135deg, #8b5cf6, #d946ef); border-color: transparent; color: #fff; font-weight: 600; }
+	.btn.primario:disabled { opacity: .35; cursor: not-allowed; }
+	.btn.chico { padding: 5px 9px; font-size: .72rem; border-radius: 7px; }
+
+	.fondo-facturador { filter: blur(1.5px) brightness(.45); padding: 22px 28px; pointer-events: none; }
+	.fondo-facturador .fila-falsa { height: 34px; border-radius: 8px; background: var(--sup-alta); margin-bottom: 8px; }
+
+	/* ---------- modal 95vw x 95vh, centrado ---------- */
+	.velo { position: fixed; inset: 0; background: rgba(3, 7, 16, .72); display: grid; place-items: center; z-index: 10; }
+	.velo.oculto { display: none; }
+	.modal {
+		width: 95vw; height: 95vh;
+		display: grid; grid-template-rows: auto auto 1fr auto;
+		border: 1px solid var(--borde-fuerte); border-radius: 16px;
+		background: var(--sup); overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.6);
+	}
+
+	.cab { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--borde); }
+	.cab .tit h2 { margin: 0; font-size: 1.05rem; }
+	.cab .tit p { margin: 3px 0 0; color: var(--suave); font-size: .76rem; }
+	.archivo {
+		display: flex; align-items: center; gap: 8px;
+		padding: 6px 10px; border: 1px solid var(--borde); border-radius: 9px;
+		background: var(--sup-suave); font-size: .76rem;
+	}
+	.archivo .xls { color: var(--exito); font-weight: 700; }
+	.metricas { display: flex; gap: 20px; margin-left: auto; }
+	.metricas span { display: grid; gap: 1px; }
+	.metricas small { font-size: .64rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--tenue); }
+	.metricas strong { font-size: .98rem; font-variant-numeric: tabular-nums; }
+	.metricas .ok strong { color: var(--exito); }
+	.metricas .rev strong { color: var(--alerta); }
+	.cerrar { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--borde); background: var(--sup-suave); color: var(--suave); cursor: pointer; font-size: 16px; }
+
+	.barra-sel {
+		display: flex; align-items: center; gap: 14px;
+		padding: 9px 20px; border-bottom: 1px solid var(--borde);
+		background: var(--sup-suave); font-size: .78rem; color: var(--suave);
+	}
+	.barra-sel label { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--texto); }
+	.barra-sel .sep { width: 1px; height: 18px; background: var(--borde); }
+	.barra-sel .der { margin-left: auto; display: flex; gap: 8px; }
+
+	/* cuerpo: lista | diferencias */
+	.cuerpo { display: grid; grid-template-columns: 310px 1fr; min-height: 0; }
+	.lista { border-right: 1px solid var(--borde); overflow: auto; padding: 10px; display: grid; gap: 8px; align-content: start; }
+	.tarjeta {
+		border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px;
+		background: var(--sup-alta); cursor: pointer; display: grid; gap: 6px;
+	}
+	.tarjeta.activa { border-color: var(--primario); background: #14183a; }
+	.tarjeta.resuelta { opacity: .6; }
+	.tarjeta .top { display: flex; align-items: center; gap: 8px; }
+	.tarjeta .top strong { font-size: .84rem; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.tarjeta .meta { color: var(--tenue); font-size: .7rem; line-height: 1.3; }
+	.tarjeta .flecha { color: var(--suave); font-size: .7rem; }
+	.tarjeta .flecha b { color: var(--texto); font-weight: 600; }
+	.check {
+		width: 16px; height: 16px; border: 1.5px solid var(--borde-fuerte); border-radius: 5px;
+		display: inline-grid; place-items: center; flex: none; font-size: 11px; color: #fff;
+	}
+	.check.on { background: var(--primario); border-color: var(--primario); }
+	.pill { font-size: .64rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; letter-spacing: .04em; white-space: nowrap; }
+	.pill.alta { background: var(--exito-tenue); color: var(--exito); }
+	.pill.media { background: var(--alerta-tenue); color: var(--alerta); }
+	.pill.baja { background: var(--error-tenue); color: var(--error); }
+	.pill.revisar { background: var(--naranja-tenue); color: var(--naranja); }
+
+	/* ---------- ZONA DE DIFERENCIAS ---------- */
+	.dif { overflow: auto; padding: 14px 16px 22px; display: grid; gap: 14px; align-content: start; }
+
+	.aviso {
+		display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px;
+		border: 1px solid var(--borde); background: var(--sup-suave); font-size: .78rem; color: var(--suave);
+	}
+	.aviso.verde { border-color: var(--exito-tenue); background: rgba(110, 231, 183, .06); color: var(--exito); }
+	.aviso.naranja { border-color: var(--naranja-tenue); background: rgba(253, 186, 116, .06); color: var(--naranja); }
+	.aviso b { color: var(--texto); }
+
+	.bloque-dif { border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; background: var(--sup-suave); }
+	.bloque-dif > h3 {
+		margin: 0; padding: 8px 14px; background: var(--sup-alta);
+		font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--tenue);
+		display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--borde);
+	}
+	.bloque-dif > h3 .hint { font-weight: 500; letter-spacing: 0; text-transform: none; }
+	.bloque-dif > h3 .cuantos { margin-left: auto; font-size: .64rem; color: var(--error); }
+
+	table.dif-tabla { width: 100%; border-collapse: collapse; font-size: .82rem; }
+	table.dif-tabla th {
+		text-align: left; padding: 7px 14px; font-size: .63rem; font-weight: 800; letter-spacing: .1em;
+		text-transform: uppercase; color: var(--tenue); border-bottom: 1px solid var(--borde);
+	}
+	table.dif-tabla td { padding: 8px 14px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+	table.dif-tabla tr:last-child td { border-bottom: 0; }
+	table.dif-tabla .nombre { color: var(--texto); font-weight: 600; width: 190px; }
+	table.dif-tabla .antes { color: var(--tenue); text-decoration: line-through; text-decoration-color: rgba(107,122,148,.6); width: 220px; }
+	table.dif-tabla .flecha { color: var(--tenue); width: 28px; text-align: center; padding-left: 0; padding-right: 0; }
+	table.dif-tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+	/* Columna "Nuevo valor": fondo ámbar en toda la columna (cabecera + celdas), no solo en el texto */
+	.col-nuevo-cab { background: #f59e0b !important; color: #1a1203 !important; }
+	table.dif-tabla th.col-nuevo-cab { border-bottom-color: #b45309; }
+	table.dif-tabla td.col-nuevo {
+		background: rgba(245, 158, 11, .18);
+		border-left: 1px solid #b45309;
+		color: #fdba74; font-weight: 700;
+	}
+	table.dif-tabla td.col-nuevo.nueva { color: #fde68a; }
+	table.dif-tabla td.col-nuevo.vacia { color: #b45309; font-style: italic; font-weight: 500; }
+	table.dif-tabla tr:hover td.col-nuevo { background: rgba(245, 158, 11, .24); }
+	table.dif-tabla col.c-nuevo { background: rgba(245, 158, 11, .08); }
+
+	/* Fila de adenda: antes / nuevo valor */
+	table.dif-tabla.anda { table-layout: fixed; }
+	table.dif-tabla.anda th.nuevo { width: 60%; }
+
+	/* líneas: antes vs ahora, alineadas por columna */
+	table.dif-lineas { width: 100%; border-collapse: collapse; font-size: .8rem; table-layout: fixed; }
+	table.dif-lineas col.c-orden { width: 34px; }
+	table.dif-lineas col.c-cod { width: 86px; }
+	table.dif-lineas col.c-cant { width: 92px; }
+	table.dif-lineas col.c-precio { width: 118px; }
+	table.dif-lineas th {
+		text-align: left; padding: 6px 10px; font-size: .6rem; font-weight: 800; letter-spacing: .1em;
+		text-transform: uppercase; color: var(--tenue); border-bottom: 1px solid var(--borde);
+	}
+	table.dif-lineas th.grupo { text-align: center; letter-spacing: .08em; color: var(--tenue); border-left: 1px solid var(--borde); }
+	table.dif-lineas th.grupo.antes-g { color: var(--tenue); }
+	table.dif-lineas th.grupo.ahora-g { color: #1a1203; background: #f59e0b; border-bottom-color: #b45309; }
+	/* Columnas de "Nuevo valor" (el grupo de la derecha) con fondo ámbar en toda la columna */
+	table.dif-lineas th.col-nuevo, table.dif-lineas td.col-nuevo { background: rgba(245, 158, 11, .16); border-left: 1px solid #b45309; }
+	table.dif-lineas td.col-nuevo.ahora { color: #fde68a; font-weight: 700; }
+	table.dif-lineas td.col-nuevo.ahora.ok { color: #fdba74; font-weight: 500; }
+	table.dif-lineas td.col-nuevo.ahora.vacia { color: #b45309; font-style: italic; }
+	table.dif-lineas td.col-nuevo.ahora-cell { color: #fdba74; }
+	table.dif-lineas td.col-nuevo.ahora-cell.ok { color: #d6bfa0; font-weight: 500; }
+	table.dif-lineas td.col-nuevo.nuevo { background: rgba(139, 92, 246, .16); color: var(--primario-texto); border-left-color: var(--primario); }
+	table.dif-lineas tr:hover td.col-nuevo { background: rgba(245, 158, 11, .22); }
+	table.dif-lineas td { padding: 7px 10px; border-bottom: 1px solid var(--borde); }
+	table.dif-lineas .num { text-align: right; font-variant-numeric: tabular-nums; }
+	table.dif-lineas .antes { color: var(--tenue); text-decoration: line-through; text-decoration-color: rgba(107,122,148,.5); }
+	table.dif-lineas .ahora { color: var(--error); font-weight: 700; }
+	table.dif-lineas .ahora.vacia { color: var(--tenue); font-style: italic; font-weight: 500; text-decoration: none; }
+	table.dif-lineas td.ahora-cell { border-left: 1px solid var(--borde); }
+	table.dif-lineas td.ahora-cell.ok { color: var(--suave); font-weight: 500; }
+	table.dif-lineas td.ahora-cell.ok.vacia { color: var(--tenue); font-style: italic; }
+	table.dif-lineas .idx { color: var(--tenue); font-size: .7rem; font-weight: 700; }
+	table.dif-lineas tr.nueva-fila td.antes { border-top: 0; }
+	table.dif-lineas td.nuevo { border-left: 1px solid var(--borde); color: var(--primario-texto); font-weight: 700; }
+	table.dif-lineas tr.nueva-fila td.antes.vacia { color: var(--tenue); font-style: italic; }
+
+	/* pie */
+	.pie { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--borde); background: var(--sup-suave); }
+	.pie .resumen { color: var(--suave); font-size: .8rem; }
+	.pie .resumen b { color: var(--texto); }
+	.pie .aviso-pie { color: var(--alerta); font-size: .76rem; }
+	.pie .der { margin-left: auto; display: flex; gap: 10px; }
+
+	details { border: 1px dashed var(--borde-fuerte); border-radius: 10px; padding: 8px 12px; }
+	summary { cursor: pointer; font-size: .74rem; color: var(--suave); }
+	details .imp { margin-top: 10px; display: grid; gap: 6px; font-size: .74rem; color: var(--suave); }
+	details .imp code { color: var(--primario-texto); }
+</style>
+</head>
+<body>
+
+<div class="mock-barra">
+	<span class="etq-mock">Mockup</span>
+	<strong>Facturador · Importar multifactura desde Excel</strong>
+	<span>— datos de ejemplo, sin lógica real</span>
+	<span class="der">
+		<button class="btn chico" type="button" onclick="toggleMock()">Mostrar / ocultar modal</button>
+	</span>
+</div>
+
+<div class="fondo-facturador">
+	<div class="fila-falsa"></div><div class="fila-falsa"></div><div class="fila-falsa"></div>
+	<div class="fila-falsa"></div><div class="fila-falsa"></div><div class="fila-falsa"></div>
+</div>
+
+<div class="velo" id="velo">
+	<div class="modal" role="dialog" aria-label="Importar multifactura">
+
+		<header class="cab">
+			<div class="tit">
+				<h2>Importar multifactura desde Excel</h2>
+				<p>Solo se muestran las diferencias entre la factura del Facturador y la planilla. Lo que no cambia no aparece.</p>
+			</div>
+			<div class="archivo" title="Archivo importado">
+				<span class="xls">XLSX</span>
+				<span>Multifactura_dic_2026.xlsx</span>
+				<span style="color:var(--tenue)">· 21 filas · 5 facturas</span>
+			</div>
+			<div class="metricas">
+				<span><small>Planilla</small><strong>5</strong></span>
+				<span class="ok"><small>Listas para sustituir</small><strong>3</strong></span>
+				<span class="rev"><small>Revisar</small><strong>2</strong></span>
+			</div>
+			<button class="cerrar" type="button" onclick="toggleMock()" aria-label="Cerrar">×</button>
+		</header>
+
+		<div class="barra-sel">
+			<label><span class="check on" id="checkGeneral" onclick="toggleTodos()">✓</span><span id="txtGeneral">Todo seleccionado</span></label>
+			<span class="sep"></span>
+			<span id="txtSel"></span>
+			<span class="der">
+				<button class="btn chico" type="button">Reimportar planilla</button>
+				<button class="btn chico" type="button" title="Desmarcar todas">Deseleccionar todo</button>
+			</span>
+		</div>
+
+		<main class="cuerpo">
+			<aside class="lista" id="lista"></aside>
+			<section class="dif" id="diferencias"></section>
+		</main>
+
+		<footer class="pie">
+			<div class="resumen" id="pieResumen"></div>
+			<div class="aviso-pie">Las facturas sin confirmar no se tocan.</div>
+			<div class="der">
+				<button class="btn" type="button" onclick="toggleMock()">Cancelar</button>
+				<button class="btn primario" id="btnAplicar" type="button">Sustituir 2 facturas</button>
+			</div>
+		</footer>
+	</div>
+</div>
+
+<script>
+	/* Solo se guardan las DIFERENCIAS: campos que cambian (antes -> después),
+	   líneas nuevas/quitadas y líneas con campos que cambian. */
+	const CASOS = [
+		{
+			id: 'c1',
+			servicio: 'COLEGIO LOS PINOS',
+			original: 'COLEGIO LOS PINOS — A-41102',
+			puntaje: 97, nivel: 'alta',
+			nota: 'Contacto, comprobante, moneda y 2 de 2 líneas coinciden.',
+			seleccionada: true,
+			general: [
+				{ campo: 'Comentario', antes: 'cuota setiembre', despues: 'cuota diciembre' }
+			],
+			lineas: [
+				{ tipo: 'cambio', codAntes: '101', detAntes: 'Abono mensual monitoreo', cantAntes: '1', precioAntes: '$ 12.400,00',
+				  cod: '101', det: 'Abono mensual monitoreo', cant: '2', precio: '$ 13.200,00', cambia: ['cant', 'precio'] },
+				{ tipo: 'igual', cod: '205', det: 'Servicio de respuesta técnica', cant: '0,5', precio: '$ 1.800,00' }
+			],
+			anda: null,
+			auxiliares: [],
+			sinCambios: 'También cambia el comentario general.'
+		},
+		{
+			id: 'c2',
+			servicio: 'Automotriz Del Sur',
+			original: 'Automotriz Del Sur — e-Ticket A-41115',
+			puntaje: 91, nivel: 'alta',
+			nota: 'Contacto, comprobante, moneda y 1 línea con código.',
+			seleccionada: false,
+			general: [
+				{ campo: 'EFactura: ID Compra', antes: 'OC-881', despues: 'OC-902' }
+			],
+			lineas: [
+				{ tipo: 'cambio', codAntes: '305', detAntes: 'Venta crédito alarma A-22127', cantAntes: '1', precioAntes: '$ 2.816,00',
+				  cod: '305', det: 'Venta crédito alarma A-22127', cant: '1', precio: '$ 2.990,00', cambia: ['precio'] }
+			],
+			anda: null,
+			auxiliares: []
+		},
+		{
+			id: 'c3',
+			servicio: 'Casa del Alba',
+			original: 'Casa del Alba — e-Factura A-41120',
+			puntaje: 88, nivel: 'alta',
+			nota: 'Igual. La planilla trae una línea nueva que el original no tiene.',
+			seleccionada: false,
+			general: [],
+			lineas: [
+				{ tipo: 'igual', cod: '110', det: 'Abono monitoreo', cant: '1', precio: '$ 3.100,00' },
+				{ tipo: 'igual', cod: '111', det: 'Alarma comunitaria', cant: '1', precio: '$ 950,00' },
+				{ tipo: 'nueva', cod: '410', det: 'Custodia adicional', cant: '1', precio: '$ 1.250,00' }
+			],
+			anda: null,
+			auxiliares: []
+		},
+		{
+			id: 'c4',
+			servicio: 'Tata Treinta y Tres',
+			original: 'Tata Treinta y Tres — e-Factura A-41108',
+			puntaje: 64, nivel: 'revisar',
+			nota: 'Mismo RUT compartido entre sucursales (TATA). Confirmar cuál es la factura correcta.',
+			seleccionada: false,
+			general: [
+				{ campo: 'Contacto', antes: 'TATA TREINTA Y TRES', despues: 'TATA MALDONADO' },
+				{ campo: 'Comentario', antes: 'local Treinta y Tres', despues: 'local Maldonado' },
+				{ campo: 'ID Cliente', antes: '5590', despues: '5591' }
+			],
+			lineas: [
+				{ tipo: 'igual', cod: '520', det: 'Instalación de cámaras', cant: '1', precio: '$ 18.400,00' }
+			],
+			anda: null,
+			auxiliares: []
+		},
+		{
+			id: 'c5',
+			servicio: 'Distribuidora Norte',
+			original: 'Distribuidora Norte — e-Ticket A-41090',
+			puntaje: 52, nivel: 'baja',
+			nota: 'Cambia comprobante y moneda. Falta una línea que el original tiene.',
+			seleccionada: false,
+			general: [
+				{ campo: 'Tipo de comprobante', antes: 'e-Ticket', despues: 'Factura' },
+				{ campo: 'Moneda', antes: 'UYU', despues: 'USD' }
+			],
+			lineas: [
+				{ tipo: 'cambio', codAntes: '610', detAntes: 'Rastreo vehicular', cantAntes: '1', precioAntes: '$ 4.200,00',
+				  cod: '610', det: 'Rastreo vehicular', cant: '1', precio: 'US$ 180,00', cambia: ['precio'] },
+				{ tipo: 'cambio', codAntes: '611', detAntes: 'Instalación GPS', cantAntes: '1', precioAntes: '$ 2.100,00',
+				  cod: '611', det: 'Instalación GPS', cant: '1', precio: 'US$ 90,00', cambia: ['precio'] },
+				{ tipo: 'falta', codAntes: '612', detAntes: 'Mantenimiento', cantAntes: '1', precioAntes: '$ 1.300,00' }
+			],
+			anda: null,
+			auxiliares: []
+		}
+	];
+
+	let activo = 'c1';
+	let todos = true;
+	const $ = (s) => document.querySelector(s);
+	const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+	function toggleMock() { $('#velo').classList.toggle('oculto'); }
+	function toggleTodos() {
+		todos = !todos;
+		CASOS.forEach((c) => (c.seleccionada = todos && c.nivel !== 'baja'));
+		render();
+	}
+	function toggleCaso(id) {
+		const c = CASOS.find((x) => x.id === id);
+		if (c.nivel === 'baja') return;
+		c.seleccionada = !c.seleccionada;
+		todos = CASOS.filter((x) => x.nivel !== 'baja').every((x) => x.seleccionada);
+		render();
+	}
+	function elegir(id) { activo = id; render(); }
+
+	function puntaje(c) {
+		const txt = { alta: 'Alta', media: 'Media', revisar: 'Revisar', baja: 'Baja' }[c.nivel];
+		return `<span class="pill ${c.nivel}">${txt} · ${c.puntaje}%</span>`;
+	}
+
+	function renderLista() {
+		$('#lista').innerHTML = CASOS.map((c) => {
+			return `
+			<div class="tarjeta ${c.id === activo ? 'activa' : ''} ${c.seleccionada ? '' : 'resuelta'}" onclick="elegir('${c.id}')" title="${esc(c.nota)}">
+				<div class="top">
+					<span class="check ${c.seleccionada ? 'on' : ''}" title="Sustituir esta factura"
+						onclick="event.stopPropagation(); toggleCaso('${c.id}')">${c.seleccionada ? '✓' : ''}</span>
+					<strong>${esc(c.servicio)}</strong>
+				</div>
+			</div>`;
+		}).join('');
+	}
+
+	function filaCampo(f) {
+		return `<tr>
+			<td class="nombre">${esc(f.campo)}</td>
+			<td class="antes">${esc(f.antes)}</td>
+			<td class="flecha">→</td>
+			<td class="col-nuevo">${esc(f.despues)}</td>
+		</tr>`;
+	}
+
+	function bloqueGeneral(c) {
+		if (!c.general.length) return '';
+		return `<div class="bloque-dif">
+			<h3>General <span class="hint">— solo campos cambiados</span><span class="cuantos">${c.general.length}</span></h3>
+			<table class="dif-tabla">
+				<thead><tr>
+					<th>Campo</th><th>Original</th><th></th>
+					<th class="col-nuevo-cab">Nuevo valor</th>
+				</tr></thead>
+				<tbody>${c.general.map(filaCampo).join('')}</tbody>
+			</table>
+		</div>`;
+	}
+
+	function filaLinea(l, i) {
+		const cls = (campo) => (l.cambia || []).includes(campo) ? 'ahora' : 'ahora-cell ok';
+		if (l.tipo === 'nueva') {
+			return `<tr class="nueva-fila">
+				<td class="idx">+</td>
+				<td class="nuevo col-nuevo">${esc(l.cod)}</td>
+				<td class="nuevo col-nuevo">${esc(l.det)}</td>
+				<td class="nuevo col-nuevo num">${esc(l.cant)}</td>
+				<td class="nuevo col-nuevo num">${esc(l.precio)}</td>
+			</tr>`;
+		}
+		if (l.tipo === 'falta') {
+			return `<tr class="nueva-fila">
+				<td class="idx">−</td>
+				<td class="antes vacia">${esc(l.codAntes)}</td>
+				<td class="antes vacia">${esc(l.detAntes)}</td>
+				<td class="antes vacia num">${esc(l.cantAntes)}</td>
+				<td class="antes vacia num">${esc(l.precioAntes)}</td>
+			</tr>`;
+		}
+		const cod = l.tipo === 'cambio' ? l.codAntes : l.cod;
+		const det = l.tipo === 'cambio' ? l.detAntes : l.det;
+		const cant = l.tipo === 'cambio' ? l.cantAntes : l.cant;
+		const precio = l.tipo === 'cambio' ? l.precioAntes : l.precio;
+		return `<tr>
+			<td class="idx">${i + 1}</td>
+			<td class="antes">${esc(cod)}</td>
+			<td class="antes">${esc(det)}</td>
+			<td class="antes num">${esc(cant)}</td>
+			<td class="antes num">${esc(precio)}</td>
+			<td class="${cls('cod')} col-nuevo">${esc(l.tipo === 'cambio' ? l.cod : cod)}</td>
+			<td class="${cls('det')} col-nuevo">${esc(l.tipo === 'cambio' ? l.det : det)}</td>
+			<td class="${cls('cant')} col-nuevo num">${esc(l.tipo === 'cambio' ? l.cant : cant)}</td>
+			<td class="${cls('precio')} col-nuevo num">${esc(l.tipo === 'cambio' ? l.precio : precio)}</td>
+		</tr>`;
+	}
+
+	function bloqueLineas(c) {
+		const conCambio = c.lineas.filter((l) => l.tipo !== 'igual');
+		const iguales = c.lineas.filter((l) => l.tipo === 'igual');
+		const filas = [...conCambio, ...iguales].map(filaLinea).join('');
+		return `<div class="bloque-dif">
+			<h3>Líneas de facturación <span class="hint">— antes tachado / nuevo valor en ámbar</span>
+				${conCambio.length ? `<span class="cuantos">${conCambio.length} con cambios</span>` : ''}</h3>
+			<table class="dif-lineas">
+				<colgroup>
+					<col class="c-orden" /><col class="c-cod" /><col /><col class="c-cant" /><col class="c-precio" />
+					<col class="c-cod" /><col /><col class="c-cant" /><col class="c-precio" />
+				</colgroup>
+				<thead>
+					<tr>
+						<th></th>
+						<th class="grupo antes-g" colspan="4">Original · Facturador</th>
+						<th class="grupo ahora-g" colspan="4">Nuevo valor · Planilla</th>
+					</tr>
+					<tr>
+						<th></th>
+						<th>Cód.</th><th>Detalle</th><th class="num">Cant.</th><th class="num">Precio</th>
+						<th class="col-nuevo-cab">Cód.</th><th class="col-nuevo-cab">Detalle</th>
+						<th class="col-nuevo-cab num">Cant.</th><th class="col-nuevo-cab num">Precio</th>
+					</tr>
+				</thead>
+				<tbody>${filas}</tbody>
+			</table>
+		</div>`;
+	}
+
+	function bloqueAnda(c) {
+		if (!c.anda) return '';
+		return `<div class="bloque-dif">
+			<h3>Adenda <span class="hint">— cambiada</span><span class="cuantos">1</span></h3>
+			<table class="dif-tabla">
+				<thead><tr><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr></thead>
+				<tbody>
+					<tr><td class="antes">${esc(c.anda.antes)}</td><td class="flecha">→</td><td class="col-nuevo">${esc(c.anda.despues)}</td></tr>
+				</tbody>
+			</table>
+		</div>`;
+	}
+
+	function bloqueAuxiliares(c) {
+		if (!c.auxiliares.length) return '';
+		return `<div class="bloque-dif">
+			<h3>Campos auxiliares <span class="hint">— solo campos cambiados</span><span class="cuantos">${c.auxiliares.length}</span></h3>
+			<table class="dif-tabla">
+				<thead><tr><th>Campo</th><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr></thead>
+				<tbody>${c.auxiliares.map(filaCampo).join('')}</tbody>
+			</table>
+		</div>`;
+	}
+
+	function renderDiferencias() {
+		const c = CASOS.find((x) => x.id === activo);
+		const partes = [];
+		if (c.nivel === 'revisar') {
+			partes.push(`<div class="aviso naranja">Revisar antes de sustituir: <b>${esc(c.nota)}</b></div>`);
+		}
+		if (c.nivel === 'baja') {
+			partes.push(`<div class="aviso naranja">Baja confianza: <b>${esc(c.nota)}</b></div>`);
+		}
+		const total = c.general.length + c.lineas.filter((l) => l.tipo !== 'igual').length + c.auxiliares.length + (c.anda && c.anda.antes !== c.anda.despues ? 1 : 0);
+		if (total === 0) {
+			partes.push(`<div class="aviso verde">La planilla es idéntica a la factura del Facturador: no hay diferencias para aplicar.</div>`);
+		} else if (c.nivel === 'alta') {
+			partes.push(`<div class="aviso verde">Se encontraron <b>${total} diferencia${total === 1 ? '' : 's'}</b>. Lo que no aparece es porque no cambia.</div>`);
+		}
+		partes.push(bloqueGeneral(c));
+		partes.push(bloqueLineas(c));
+		partes.push(bloqueAnda(c));
+		partes.push(bloqueAuxiliares(c));
+		partes.push(`<details><summary>Ver detalle de la comparación</summary><div class="imp">
+			<div>Puntaje total: <code>${c.puntaje}%</code> — ${c.nivel}</div>
+			<div>Factura original: <code>${esc(c.original)}</code></div>
+			<div>Comprobante / moneda / cantidad de líneas: compara contra la cabecera de la planilla.</div>
+			<div>Líneas: código + descripción + precio, emparejadas por similitud.</div>
+			<div>Contacto: ${esc(c.general.find((g) => g.campo === 'Contacto')?.despues || c.original.split(' — ')[0])}</div>
+		</div></details>`);
+		$('#diferencias').innerHTML = partes.join('');
+	}
+
+	function renderPie() {
+		const marcadas = CASOS.filter((c) => c.seleccionada);
+		const revisar = CASOS.filter((c) => c.nivel === 'revisar' || c.nivel === 'baja');
+		$('#txtGeneral').textContent = todos ? 'Todo seleccionado' : 'Seleccionar todas las viables';
+		$('#checkGeneral').className = `check ${todos ? 'on' : ''}`;
+		$('#txtSel').textContent = `${marcadas.length} de 5 marcadas · ${revisar.length} sin marcar (revisar o baja confianza)`;
+		$('#pieResumen').innerHTML = `<b>${marcadas.length}</b> factura${marcadas.length === 1 ? '' : 's'} marcada${marcadas.length === 1 ? '' : 's'} para sustituir · <b>${revisar.length}</b> sin marcar`;
+		$('#btnAplicar').textContent = marcadas.length ? `Sustituir ${marcadas.length} factura${marcadas.length === 1 ? '' : 's'}` : 'Sustituir';
+		$('#btnAplicar').disabled = marcadas.length === 0;
+	}
+
+	function render() { renderLista(); renderDiferencias(); renderPie(); }
+	render();
+</script>
+</body>
+</html>

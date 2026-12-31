@@ -15,6 +15,31 @@ import { formatearFecha } from './fechas.ts';
 
 export const HOJA_MULTIFACTURACION = 'VARIABLES PENDIENTE';
 
+/**
+ * Encabezados del modelo real que se entrega para completar (`MULTIFACTURACION
+ * MENSUAL - modelo.xlsx`): 17 columnas, las mismas que el exportador escribe
+ * al principio. El importador acepta el modelo de 17 o el exportado de 20.
+ */
+export const ENCABEZADOS_MODELO_MULTIFACTURACION = [
+	'Contacto: nombre',
+	'Fecha',
+	'Serie',
+	'Número',
+	'Moneda',
+	'Tipo de comprobante',
+	'Tipo de precio',
+	'Artículo: código',
+	'Artículo: comentario',
+	'Cantidad',
+	'Importe unitario (x1)',
+	'Comentario',
+	'ID Cliente',
+	'EFactura: ID Compra',
+	'UTE fecha vencimiento:',
+	'Detalle',
+	'Información Adicional'
+] as const;
+
 /** Encabezados en el orden exacto de la planilla modelo. */
 export const ENCABEZADOS_MULTIFACTURACION = [
 	'Contacto: nombre',
@@ -253,6 +278,105 @@ export const FILAS_EJEMPLO_PLANTILLA: CeldaMultifacturacion[][] = [
 		''
 	]
 ];
+
+/**
+ * Filas de ejemplo del modelo real (17 columnas): dos facturas, la primera con
+ * dos líneas para mostrar que `Número` agrupa. Se usa para el botón
+ * "Descargar modelo" del Facturador.
+ */
+export const FILAS_EJEMPLO_MODELO_MULTIFACTURACION: CeldaMultifacturacion[][] = [
+	[
+		'CONTACTO DE EJEMPLO S.A.',
+		'01/12/2026',
+		'A',
+		1,
+		'$',
+		'Venta Crédito',
+		'30 dias',
+		1001,
+		'SERVICIO DE VIGILANCIA PRIVADA',
+		2,
+		385.59,
+		'Servicio correspondiente a {{mes-anio}}',
+		'',
+		'',
+		'',
+		'',
+		''
+	],
+	[
+		'CONTACTO DE EJEMPLO S.A.',
+		'01/12/2026',
+		'A',
+		1,
+		'$',
+		'Venta Crédito',
+		'30 dias',
+		1002,
+		'SEGUNDA LÍNEA DE LA MISMA FACTURA',
+		1,
+		214.4,
+		'Servicio correspondiente a {{mes-anio}}',
+		'',
+		'',
+		'',
+		'',
+		''
+	],
+	[
+		'OTRO CONTACTO DE EJEMPLO S.A.',
+		'01/12/2026',
+		'A',
+		2,
+		'USD',
+		'Venta Crédito',
+		'30 dias',
+		1003,
+		'SERVICIO DE EJEMPLO EN DÓLARES',
+		1,
+		250,
+		'Servicio del período {{periodo-21-20}}',
+		2000065,
+		'OC-123',
+		'15/12/2026',
+		'',
+		'Información adicional de la factura'
+	]
+];
+
+/** Libro del modelo real: hoja `VARIABLES PENDIENTE` con los 17 encabezados y filas de ejemplo. */
+export function construirLibroModelo(): XLSX.WorkBook {
+	const hoja = XLSX.utils.aoa_to_sheet([[...ENCABEZADOS_MODELO_MULTIFACTURACION], ...FILAS_EJEMPLO_MODELO_MULTIFACTURACION]);
+	hoja['!cols'] = [
+		{ wch: 34 },
+		{ wch: 11 },
+		{ wch: 7 },
+		{ wch: 9 },
+		{ wch: 8 },
+		{ wch: 20 },
+		{ wch: 16 },
+		{ wch: 14 },
+		{ wch: 38 },
+		{ wch: 10 },
+		{ wch: 18 },
+		{ wch: 60 },
+		{ wch: 11 },
+		{ wch: 18 },
+		{ wch: 20 },
+		{ wch: 26 },
+		{ wch: 26 }
+	];
+	const libro = XLSX.utils.book_new();
+	XLSX.utils.book_append_sheet(libro, hoja, HOJA_MULTIFACTURACION);
+	return libro;
+}
+
+export const ARCHIVO_MODELO = 'MULTIFACTURACION MENSUAL - modelo.xlsx';
+
+/** Descarga el modelo real de 17 columnas para rellenar. */
+export function descargarModeloMultifacturacion(archivo = ARCHIVO_MODELO): void {
+	descargarLibro(construirLibroModelo(), archivo);
+}
 
 /** Libro de plantilla: los 20 encabezados y cuatro filas de ejemplo. */
 export function construirLibroPlantilla(): XLSX.WorkBook {

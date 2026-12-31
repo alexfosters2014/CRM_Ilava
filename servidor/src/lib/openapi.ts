@@ -776,6 +776,82 @@ export const especificacionOpenApi = {
 				}
 			}
 		},
+		'/api/facturas/importar/comparar': {
+			post: {
+				tags: ['facturador'],
+				summary: 'Importa multifactura "a la inversa": compara la planilla con las facturas del Facturador',
+				description:
+					'Recibe las filas ya parseadas del Excel (mismo formato que plantillas), las agrupa por factura, empareja cada una con la factura más parecida del Facturador (comprobante, moneda, cantidad de líneas, código, descripción y precio) y devuelve solo las diferencias: cabecera, adenda, campos auxiliares y líneas. Si no hay factura parecida (o el parecido es de baja confianza y no sirve para sustituir) propone accion ALTA, con servicioSugerido si el contacto coincide exacto con un servicio habilitado; REVISAR queda para cuando hay match pero el resultado no se puede aplicar.',
+				requestBody: {
+					required: true,
+					content: {
+						'application/json': {
+							schema: {
+								type: 'object',
+								required: ['filas'],
+								properties: {
+									filas: { type: 'array', items: { type: 'object' } }
+								}
+							}
+						}
+					}
+				},
+				responses: {
+					'200': { description: 'Pares comparados con diferencias y puntaje de similitud' },
+					'400': { description: 'Filas inválidas o vacías' }
+				}
+			}
+		},
+		'/api/facturas/importar': {
+			post: {
+				tags: ['facturador'],
+				summary: 'Aplica los cambios importados: sustituye originales o da de alta facturas nuevas',
+				description:
+					'Por cada cambio marcado: SUSTITUIR actualiza las líneas de la factura original por código (agrega las nuevas, quita las que faltan) y pisa la cabecera; los campos auxiliares (ID Compra, UTE fecha vencimiento, Detalle, Información Adicional) se pisan aunque la planilla venga vacía y el resto de la cabecera solo si tiene valor. ALTA crea una factura nueva con los valores de la planilla para el servicio elegido o sugerido.',
+				requestBody: {
+					required: true,
+					content: {
+						'application/json': {
+							schema: {
+								type: 'object',
+								required: ['cambios'],
+								properties: {
+									cambios: {
+										type: 'array',
+										items: {
+											oneOf: [
+												{
+													type: 'object',
+													required: ['accion', 'facturaId', 'importada'],
+													properties: {
+														accion: { type: 'string', enum: ['SUSTITUIR'] },
+														facturaId: { type: 'integer' },
+														importada: { type: 'object' }
+													}
+												},
+												{
+													type: 'object',
+													required: ['accion', 'servicioId', 'importada'],
+													properties: {
+														accion: { type: 'string', enum: ['ALTA'] },
+														servicioId: { type: 'integer' },
+														importada: { type: 'object' }
+													}
+												}
+											]
+										}
+									}
+								}
+							}
+						}
+					}
+				},
+				responses: {
+					'200': { description: 'Resultado por cambio: ok/error (sustituidas y creadas)' },
+					'400': { description: 'Ningún cambio se pudo aplicar' }
+				}
+			}
+		},
 		'/api/facturas/{id}': {
 			patch: {
 				tags: ['facturador'],

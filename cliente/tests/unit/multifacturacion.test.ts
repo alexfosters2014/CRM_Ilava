@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import type { FacturaListado } from '../../src/lib/servicios-datos-api/facturas.ts';
 import {
+	ENCABEZADOS_MODELO_MULTIFACTURACION,
 	ENCABEZADOS_MULTIFACTURACION,
+	FILAS_EJEMPLO_MODELO_MULTIFACTURACION,
 	FILAS_EJEMPLO_PLANTILLA,
 	HOJA_MULTIFACTURACION,
 	construirFilas,
+	construirLibroModelo,
 	construirLibroPlantilla
 } from '../../src/lib/servicios/multifacturacion.ts';
 import { leerPlantillasDesdeExcel } from '../../src/lib/servicios/importacion.ts';
@@ -163,6 +166,35 @@ describe('construirFilas', () => {
 
 		expect(filas[0][9]).toBe(2);
 		expect(filas[0][10]).toBe(385.59);
+	});
+});
+
+describe('modelo real de 17 columnas', () => {
+	it('trae los 17 encabezados exactos y cuatro filas de ejemplo (tres facturas)', () => {
+		const libro = construirLibroModelo();
+		const hoja = libro.Sheets[HOJA_MULTIFACTURACION];
+		const filas = XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1, defval: '' });
+		expect(filas[0]).toEqual([...ENCABEZADOS_MODELO_MULTIFACTURACION]);
+		expect(ENCABEZADOS_MODELO_MULTIFACTURACION).toHaveLength(17);
+		expect(filas).toHaveLength(4);
+		expect(filas.slice(1).map((fila) => fila[3])).toEqual([1, 1, 2]);
+		expect(FILAS_EJEMPLO_MODELO_MULTIFACTURACION.flat()).toEqual(
+			filas.slice(1).flat()
+		);
+	});
+
+	it('el modelo de 17 columnas se vuelve a leer con el lector de plantillas', async () => {
+		const contenido = XLSX.write(construirLibroModelo(), {
+			bookType: 'xlsx',
+			type: 'array'
+		}) as ArrayBuffer;
+		const archivo = new Blob([contenido], {
+			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		}) as unknown as File;
+		const filas = await leerPlantillasDesdeExcel(archivo);
+		expect(filas).toHaveLength(3);
+		expect(filas[0].contacto).toBe('CONTACTO DE EJEMPLO S.A.');
+		expect(filas.map((f) => f.agrupador)).toEqual(['1', '1', '2']);
 	});
 });
 
