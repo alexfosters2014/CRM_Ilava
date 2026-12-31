@@ -2530,7 +2530,7 @@
 				</button>
 			</div>
 			<p class="modal-importar-nota">
-				La primera hoja debe tener los encabezados del modelo (17 columnas). <strong>Contacto: nombre</strong> y
+				La primera hoja debe tener los encabezados del modelo (17 columnas). <strong>Contacto: nombre / Mostrar como</strong> y
 				<strong>Artículo: código</strong> son obligatorios; <strong>Número</strong> agrupa las líneas de una misma
 				factura. Si una factura de la planilla no tiene parecida en el Facturador se propone darla de alta.
 			</p>

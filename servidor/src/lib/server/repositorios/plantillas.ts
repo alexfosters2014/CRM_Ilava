@@ -590,7 +590,7 @@ export async function importarPlantillas(filas: FilaImportacion[]): Promise<Resu
 }
 
 const CAMPOS_CABECERA_ACTUALIZACION: { campo: keyof FilaActualizacion; etiqueta: string }[] = [
-	{ campo: 'contacto', etiqueta: 'Contacto: nombre' },
+	{ campo: 'contacto', etiqueta: 'Contacto: nombre / Mostrar como' },
 	{ campo: 'agrupador', etiqueta: 'Número' },
 	{ campo: 'fecha', etiqueta: 'Fecha' },
 	{ campo: 'serie', etiqueta: 'Serie' },
@@ -846,19 +846,19 @@ export async function actualizarPlantillasMasiva(
 			if (contacto.valor !== undefined) {
 				const limpio = (contacto.valor ?? '').trim();
 				if (!limpio) {
-					agregarError(contacto.fila, 'Contacto: nombre', 'El contacto es obligatorio');
+					agregarError(contacto.fila, 'Contacto: nombre / Mostrar como', 'El contacto es obligatorio');
 				} else if (normalizarTexto(limpio) !== normalizarTexto(nombreServicioActual)) {
 					const servicio = serviciosPorNombre.get(normalizarTexto(limpio));
 					if (!servicio) {
 						agregarError(
 							contacto.fila,
-							'Contacto: nombre',
+							'Contacto: nombre / Mostrar como',
 							`El servicio "${limpio}" no existe`
 						);
 					} else if (!servicio.habilitado) {
 						agregarError(
 							contacto.fila,
-							'Contacto: nombre',
+							'Contacto: nombre / Mostrar como',
 							`El servicio "${limpio}" está deshabilitado`
 						);
 					} else if (servicio.id !== existente.servicioId) {

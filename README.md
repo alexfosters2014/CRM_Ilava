@@ -471,7 +471,7 @@ navegador con SheetJS y envía las filas a `POST /api/plantillas/importar`.
 Columnas esperadas:
 
 ```text
-Contacto: nombre · Fecha · Serie · Número · Moneda · Tipo de comprobante
+Contacto: nombre / Mostrar como · Fecha · Serie · Número · Moneda · Tipo de comprobante
 Tipo de precio · Artículo: código · Artículo: comentario · Cantidad
 Importe unitario (x1) · Comentario · ID Cliente · EFactura: ID Compra
 UTE fecha vencimiento: · Detalle · Información Adicional · Grupo Facturación
@@ -479,6 +479,7 @@ Artículo: nombre · Porcentaje de Descuento
 ```
 
 Las dos últimas columnas son solo de exportación: el importador las ignora.
+También se acepta el encabezado viejo `Contacto: nombre` para archivos existentes.
 
 Reglas de importación:
 
@@ -672,7 +673,7 @@ En la pestaña **Facturador**, el botón **Importar planilla** abre un modal con
 caminos:
 
 - **Descargar modelo**: descarga `MULTIFACTURACION MENSUAL - modelo.xlsx` con las
-  **17 columnas** del modelo real (hoja `VARIABLES PENDIENTE`): Contacto: nombre,
+  **17 columnas** del modelo real (hoja `VARIABLES PENDIENTE`): Contacto: nombre / Mostrar como,
   Fecha, Serie, Número, Moneda, Tipo de comprobante, Tipo de precio,
   Artículo: código, Artículo: comentario, Cantidad, Importe unitario (x1),
   Comentario, ID Cliente, EFactura: ID Compra, UTE fecha vencimiento:,

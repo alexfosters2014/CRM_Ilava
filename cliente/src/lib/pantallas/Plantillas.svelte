@@ -1961,7 +1961,7 @@
 				</button>
 			</div>
 			<p class="importar-nota">
-				La primera hoja debe tener los encabezados del modelo. <strong>Contacto: nombre</strong> y
+				La primera hoja debe tener los encabezados del modelo. <strong>Contacto: nombre / Mostrar como</strong> y
 				<strong>Artículo: código</strong> son obligatorios; <strong>Número</strong> agrupa las líneas
 				de una misma factura. Para actualizar plantillas existentes, exportá las seleccionadas con
 				<strong>Exportar seleccionadas</strong> y después usá

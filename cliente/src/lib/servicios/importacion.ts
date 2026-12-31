@@ -104,6 +104,7 @@ export function claveExclusionCobranza(fila: {
 /** Encabezados del Excel de plantillas (normalizados) → campo del payload. */
 const CAMPOS_PLANTILLA: Record<string, keyof FilaImportacion> = {
 	'contacto: nombre': 'contacto',
+	'contacto: nombre / mostrar como': 'contacto',
 	'contacto': 'contacto',
 	'fecha': 'fecha',
 	'serie': 'serie',
@@ -163,6 +164,7 @@ export const TIPOS_NUMERACION_SERVICIO = ['RUT', 'CEDULA', 'OTROS'] as const;
 /** Encabezados del Excel de servicios (normalizados) → campo del payload. */
 const CAMPOS_SERVICIO: Record<string, keyof FilaServicio> = {
 	'contacto: nombre': 'contacto',
+	'contacto: nombre / mostrar como': 'contacto',
 	'contacto': 'contacto',
 	'rut/ci': 'numeracion',
 	'rut / ci': 'numeracion',
@@ -202,6 +204,7 @@ const CAMPOS_SERVICIO: Record<string, keyof FilaServicio> = {
 
 const CAMPOS_COBRANZA: Record<string, keyof FilaCobranza> = {
 	'contacto: nombre': 'contacto',
+	'contacto: nombre / mostrar como': 'contacto',
 	'contacto': 'contacto',
 	'servicio': 'contacto',
 	'cliente': 'contacto',
@@ -360,7 +363,7 @@ export async function leerPlantillasDesdeExcel(archivo: File): Promise<FilaImpor
 
 	if (filas.length === 0) {
 		throw new Error(
-			'No se encontraron filas válidas. Verificá que el archivo tenga las columnas "Contacto: nombre" y "Artículo: código".'
+			'No se encontraron filas válidas. Verificá que el archivo tenga las columnas "Contacto: nombre / Mostrar como" y "Artículo: código".'
 		);
 	}
 
@@ -415,7 +418,7 @@ const CAMPOS_ACTUALIZACION: Record<string, string> = {
 
 const COLUMNAS_REQUERIDAS_ACTUALIZACION: { campo: string; etiqueta: string }[] = [
 	{ campo: 'id', etiqueta: 'ID' },
-	{ campo: 'contacto', etiqueta: 'Contacto: nombre' },
+	{ campo: 'contacto', etiqueta: 'Contacto: nombre / Mostrar como' },
 	{ campo: 'agrupador', etiqueta: 'Número' },
 	{ campo: 'articuloCodigo', etiqueta: 'Artículo: código' },
 	{ campo: 'cantidad', etiqueta: 'Cantidad' },

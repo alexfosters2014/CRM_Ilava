@@ -91,7 +91,7 @@ describe('exportación de plantillas seleccionadas con ID', () => {
 	it('antepone la columna ID a los 20 encabezados de la planilla', () => {
 		expect(ENCABEZADOS_ACTUALIZACION_PLANTILLAS).toHaveLength(21);
 		expect(ENCABEZADOS_ACTUALIZACION_PLANTILLAS[0]).toBe('ID');
-		expect(ENCABEZADOS_ACTUALIZACION_PLANTILLAS[1]).toBe('Contacto: nombre');
+		expect(ENCABEZADOS_ACTUALIZACION_PLANTILLAS[1]).toBe('Contacto: nombre / Mostrar como');
 		expect(ENCABEZADOS_ACTUALIZACION_PLANTILLAS[20]).toBe('Porcentaje de Descuento');
 	});
 
@@ -172,7 +172,7 @@ describe('lector de actualización masiva', () => {
 			libro,
 			XLSX.utils.json_to_sheet([
 				{
-					'Contacto: nombre': 'SERVICIO UNO',
+					'Contacto: nombre / Mostrar como': 'SERVICIO UNO',
 					Número: '1',
 					'Artículo: código': '1001',
 					Cantidad: 1,
@@ -193,7 +193,7 @@ describe('lector de actualización masiva', () => {
 			XLSX.utils.json_to_sheet([
 				{
 					ID: 'abc',
-					'Contacto: nombre': 'SERVICIO UNO',
+					'Contacto: nombre / Mostrar como': 'SERVICIO UNO',
 					Número: '1',
 					'Artículo: código': '1001',
 					Cantidad: 1,
@@ -201,7 +201,7 @@ describe('lector de actualización masiva', () => {
 				},
 				{
 					ID: 7,
-					'Contacto: nombre': 'SERVICIO UNO',
+					'Contacto: nombre / Mostrar como': 'SERVICIO UNO',
 					Número: '1',
 					Fecha: 'no-es-fecha',
 					'Artículo: código': '1001',
@@ -210,7 +210,7 @@ describe('lector de actualización masiva', () => {
 				},
 				{
 					ID: 7,
-					'Contacto: nombre': 'SERVICIO UNO',
+					'Contacto: nombre / Mostrar como': 'SERVICIO UNO',
 					Número: '1',
 					'Artículo: código': '1001',
 					Cantidad: 'mucho',
@@ -219,7 +219,7 @@ describe('lector de actualización masiva', () => {
 				},
 				{
 					ID: 7,
-					'Contacto: nombre': 'SERVICIO UNO',
+					'Contacto: nombre / Mostrar como': 'SERVICIO UNO',
 					Número: '1',
 					'Artículo: código': '1001',
 					Cantidad: 2,
@@ -240,5 +240,30 @@ describe('lector de actualización masiva', () => {
 			'ID Cliente',
 			'Cantidad'
 		]);
+	});
+
+	it('sigue aceptando el encabezado viejo Contacto: nombre', async () => {
+		const libro = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(
+			libro,
+			XLSX.utils.json_to_sheet([
+				{
+					ID: 7,
+					'Contacto: nombre': 'SERVICIO UNO',
+					Número: '1',
+					'Artículo: código': '1001',
+					Cantidad: 1,
+					'Importe unitario (x1)': 10
+				}
+			]),
+			'Hoja1'
+		);
+		const lectura = await leerActualizacionPlantillasDesdeExcel(archivoDe(libro));
+		expect(lectura.errores).toEqual([]);
+		expect(lectura.filas[0]).toMatchObject({
+			id: 7,
+			contacto: 'SERVICIO UNO',
+			articuloCodigo: '1001'
+		});
 	});
 });

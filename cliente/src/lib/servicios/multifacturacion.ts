@@ -21,7 +21,7 @@ export const HOJA_MULTIFACTURACION = 'VARIABLES PENDIENTE';
  * al principio. El importador acepta el modelo de 17 o el exportado de 20.
  */
 export const ENCABEZADOS_MODELO_MULTIFACTURACION = [
-	'Contacto: nombre',
+	'Contacto: nombre / Mostrar como',
 	'Fecha',
 	'Serie',
 	'Número',
@@ -42,7 +42,7 @@ export const ENCABEZADOS_MODELO_MULTIFACTURACION = [
 
 /** Encabezados en el orden exacto de la planilla modelo. */
 export const ENCABEZADOS_MULTIFACTURACION = [
-	'Contacto: nombre',
+	'Contacto: nombre / Mostrar como',
 	'Fecha',
 	'Serie',
 	'Número',

@@ -8,6 +8,7 @@ import {
 	FILAS_EJEMPLO_PLANTILLA,
 	HOJA_MULTIFACTURACION,
 	construirFilas,
+	construirLibro,
 	construirLibroModelo,
 	construirLibroPlantilla
 } from '../../src/lib/servicios/multifacturacion.ts';
@@ -70,7 +71,7 @@ const linea = (id: number, codigo: string, detalle: string | null) => ({
 describe('construirFilas', () => {
 	it('usa los 20 encabezados del modelo con las dos columnas nuevas al final', () => {
 		expect(ENCABEZADOS_MULTIFACTURACION).toHaveLength(20);
-		expect(ENCABEZADOS_MULTIFACTURACION[0]).toBe('Contacto: nombre');
+		expect(ENCABEZADOS_MULTIFACTURACION[0]).toBe('Contacto: nombre / Mostrar como');
 		expect(ENCABEZADOS_MULTIFACTURACION[16]).toBe('Información Adicional');
 		expect(ENCABEZADOS_MULTIFACTURACION[17]).toBe('Grupo Facturación');
 		expect(ENCABEZADOS_MULTIFACTURACION[18]).toBe('Artículo: nombre');
@@ -176,6 +177,7 @@ describe('modelo real de 17 columnas', () => {
 		const filas = XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1, defval: '' });
 		expect(filas[0]).toEqual([...ENCABEZADOS_MODELO_MULTIFACTURACION]);
 		expect(ENCABEZADOS_MODELO_MULTIFACTURACION).toHaveLength(17);
+		expect(ENCABEZADOS_MODELO_MULTIFACTURACION[0]).toBe('Contacto: nombre / Mostrar como');
 		expect(filas).toHaveLength(4);
 		expect(filas.slice(1).map((fila) => fila[3])).toEqual([1, 1, 2]);
 		expect(FILAS_EJEMPLO_MODELO_MULTIFACTURACION.flat()).toEqual(
@@ -235,5 +237,29 @@ describe('plantilla de importación', () => {
 		expect(filas[3].idCompra).toBe('OC-123');
 		expect(filas[3].vencimiento).toBe('2026-12-15');
 		expect(filas[3].informacionAdicional).toBe('Información adicional de la factura');
+	});
+});
+
+describe('export de la planilla (Bandeja)', () => {
+	it('usa el encabezado nuevo y se puede reimportar', async () => {
+		const libro = construirLibro(
+			construirFilas([factura({ id: 10, lineas: [linea(1, '1001', 'UNO')] })], { serie: 'A' })
+		);
+		const crudas = XLSX.utils.sheet_to_json<unknown[]>(libro.Sheets[HOJA_MULTIFACTURACION], {
+			header: 1,
+			defval: ''
+		});
+		expect(crudas[0]).toEqual([...ENCABEZADOS_MULTIFACTURACION]);
+		expect(crudas[0][0]).toBe('Contacto: nombre / Mostrar como');
+
+		const contenido = XLSX.write(libro, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+		const archivo = new Blob([contenido], {
+			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		}) as unknown as File;
+		const leidas = await leerPlantillasDesdeExcel(archivo);
+		expect(leidas).toHaveLength(1);
+		expect(leidas[0].contacto).toBe('CONSTRUCTORA EJEMPLO S.A.');
+		expect(leidas[0].articuloCodigo).toBe('1001');
+		expect(leidas[0].grupoFacturacion).toBe('FIJOS');
 	});
 });

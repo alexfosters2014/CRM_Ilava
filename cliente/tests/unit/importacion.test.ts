@@ -211,6 +211,27 @@ describe('leerPlantillasDesdeExcel', () => {
 		const filas = await leerFixture();
 		expect(filas[2].idCliente).toBeNull();
 	});
+
+	it('sigue aceptando el encabezado viejo Contacto: nombre', async () => {
+		const libro = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(
+			libro,
+			XLSX.utils.aoa_to_sheet([
+				[
+					'Contacto: nombre',
+					'Artículo: código',
+					'Artículo: comentario',
+					'Cantidad',
+					'Importe unitario (x1)'
+				],
+				['SERVICIO UNO', '1001', 'Abono', 1, 100]
+			]),
+			'Hoja1'
+		);
+		const filas = await leerPlantillasDesdeExcel(archivoDesdeLibro(libro));
+		expect(filas).toHaveLength(1);
+		expect(filas[0].contacto).toBe('SERVICIO UNO');
+	});
 });
 
 describe('plantilla de cartera', () => {
@@ -248,6 +269,33 @@ describe('plantilla de cartera', () => {
 		});
 		expect(filas[2]).toMatchObject({ tipoComprobante: 'RC', serie: null, numero: '4754' });
 		expect(filas[3].moneda).toBe('USD');
+	});
+
+	it('reconoce el encabezado Contacto: nombre / Mostrar como', async () => {
+		const libro = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(
+			libro,
+			XLSX.utils.aoa_to_sheet([
+				['Créditos pendientes de cobro'],
+				[],
+				[],
+				[],
+				[
+					'Contacto: nombre / Mostrar como',
+					'Comp.',
+					'Fecha doc.',
+					'Vence',
+					'Moneda',
+					'Importe',
+					'Saldo pendiente'
+				],
+				['SERVICIO UNO', 'VCre A-100', '01/11/2026', '30/11/2026', '$', 1000, 600]
+			]),
+			'Hoja1'
+		);
+		const filas = await leerCobranzaDesdeExcel(archivoDesdeLibro(libro));
+		expect(filas).toHaveLength(1);
+		expect(filas[0].contacto).toBe('SERVICIO UNO');
 	});
 });
 
@@ -353,5 +401,22 @@ describe('plantilla de servicios', () => {
 
 		expect(filas).toHaveLength(1);
 		expect(filas[0].contacto).toBe('SERVICIO UNO');
+	});
+
+	it('reconoce el encabezado Contacto: nombre / Mostrar como', async () => {
+		const encabezados = ENCABEZADOS_SERVICIOS.map((encabezado, indice) =>
+			indice === 0 ? 'Contacto: nombre / Mostrar como' : encabezado
+		);
+		const libro = XLSX.utils.book_new();
+		const hoja = XLSX.utils.aoa_to_sheet([
+			encabezados,
+			['SERVICIO NUEVO', '123', 'RUT', 'VARIABLES', 'NORMAL', 'EMPRESA', 'TRANSFERENCIA', 'NORMAL']
+		]);
+		XLSX.utils.book_append_sheet(libro, hoja, HOJA_SERVICIOS_IMPORTAR);
+
+		const filas = await leerServiciosDesdeExcel(archivoDesdeLibro(libro));
+
+		expect(filas).toHaveLength(1);
+		expect(filas[0].contacto).toBe('SERVICIO NUEVO');
 	});
 });
