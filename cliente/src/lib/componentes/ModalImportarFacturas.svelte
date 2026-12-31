@@ -172,7 +172,7 @@
 		<header class="cab">
 			<div class="tit">
 				<h2>Importar multifactura desde Excel</h2>
-				<p>Solo se muestran las diferencias entre la factura del Facturador y la planilla. Lo que no cambia no aparece.</p>
+				<p>Se muestran todos los campos de la factura; lo que cambia va en rojo.</p>
 			</div>
 			<div class="archivo" title="Archivo importado">
 				<span class="xls">XLSX</span>
@@ -433,6 +433,7 @@
 		background: var(--modal-fondo);
 		box-shadow: var(--sombra-modal);
 		overflow: hidden;
+		min-height: 0;
 	}
 
 	.cab {
@@ -471,11 +472,12 @@
 	.barra-sel .sep { width: 1px; height: 18px; background: var(--borde); }
 	.error-msg { color: var(--alerta-texto); font-weight: 600; }
 
-	.cuerpo { display: grid; grid-template-columns: 310px 1fr; min-height: 0; }
+	.cuerpo { display: grid; grid-template-columns: 310px 1fr; min-height: 0; overflow: hidden; }
 
 	.lista {
 		border-right: 1px solid var(--borde-suave);
-		overflow: auto; padding: 0.6rem; display: grid; gap: 0.5rem; align-content: start;
+		overflow-y: auto; overflow-x: hidden; padding: 0.6rem; display: grid; gap: 0.5rem; align-content: start;
+		min-height: 0;
 	}
 	.tarjeta {
 		display: flex; align-items: center; gap: 0.55rem;
@@ -497,7 +499,7 @@
 	.alta-servicio { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap; }
 	.alta-servicio select { min-width: 16rem; }
 
-	.dif { overflow: auto; padding: 0.9rem 1rem 1.4rem; display: grid; gap: 0.9rem; align-content: start; }
+	.dif { overflow-y: auto; overflow-x: auto; padding: 0.9rem 1rem 1.4rem; display: grid; gap: 0.9rem; align-content: start; min-height: 0; }
 
 	.aviso {
 		padding: 0.6rem 0.9rem; border-radius: 0.6rem; border: 1px solid var(--borde);

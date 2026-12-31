@@ -230,6 +230,7 @@ export function calcularDiferencias(importada: FacturaImportada, original: Factu
 	}
 
 	// Auxiliares: se pisan con lo que traiga la planilla, incluso vacío (regla de piso).
+	// Se muestran siempre los cuatro, cambien o no.
 	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '');
 	agregar(auxiliares, 'UTE fecha vencimiento', formatearFechaCorta(original.uteVencimiento), formatearFechaCorta(importada.vencimiento));
 	agregar(auxiliares, 'Detalle', original.detalleAuxiliar ?? '', importada.detalleAuxiliar ?? '');

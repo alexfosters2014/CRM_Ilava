@@ -313,6 +313,8 @@ export function calcularDiferencias(
 		cambiado: normalizarTexto(adendaAntes) !== normalizarTexto(adendaDespues)
 	};
 
+	// Auxiliares: se muestran siempre los cuatro (cambien o no); la regla de piso
+	// es que se pisan aunque la planilla venga vacía.
 	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '');
 	agregar(auxiliares, 'UTE fecha vencimiento', fecha(original.uteVencimiento), fecha(importada.vencimiento));
 	agregar(auxiliares, 'Detalle', original.detalleAuxiliar ?? '', importada.detalleAuxiliar ?? '');
