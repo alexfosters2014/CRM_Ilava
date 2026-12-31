@@ -4,6 +4,7 @@ import {
 	calcularDiferencias,
 	compararFacturas,
 	puntuarSimilitud,
+	resolverGrupoFacturacion,
 	type FacturaComparada,
 	type FilaPlanillaImportada
 } from './importar-facturas.ts';
@@ -183,6 +184,26 @@ describe('importar-facturas (servidor)', () => {
 		expect(d.auxiliares.find((c) => c.campo === 'UTE fecha vencimiento')?.cambiado).toBe(false);
 	});
 
+	it('marca el cambio de Grupo Facturación cuando la planilla trae otro grupo', () => {
+		const orig = original({ id: 10, grupoNombre: 'INSTITUCIONES', lineas: [linea(1, '101', 'Abono', '1.000', '100.00')] });
+		const imp = agruparEnFacturas([
+			fila({ articuloCodigo: '101', detalle: 'Abono', cantidad: 1, importeUnitario: 100, grupoFacturacion: 'FIJOS' })
+		])[0];
+		const d = calcularDiferencias(imp, orig);
+		const grupo = d.general.find((c) => c.campo === 'Grupo Facturación')!;
+		expect(grupo).toMatchObject({ antes: 'INSTITUCIONES', despues: 'FIJOS', cambiado: true });
+	});
+
+	it('un Grupo Facturación vacío en la planilla no cuenta como cambio (no se pisa)', () => {
+		const orig = original({ id: 10, grupoNombre: 'INSTITUCIONES', lineas: [linea(1, '101', 'Abono', '1.000', '100.00')] });
+		const imp = agruparEnFacturas([
+			fila({ articuloCodigo: '101', detalle: 'Abono', cantidad: 1, importeUnitario: 100, grupoFacturacion: null })
+		])[0];
+		const d = calcularDiferencias(imp, orig);
+		const grupo = d.general.find((c) => c.campo === 'Grupo Facturación')!;
+		expect(grupo.cambiado).toBe(false);
+	});
+
 	it('calcula solo las diferencias: cantidad, precio y adenda', () => {
 		const orig = original({
 			id: 10,
@@ -223,5 +244,25 @@ describe('importar-facturas (servidor)', () => {
 		])[0];
 		const orig = original({ id: 10, lineas: [linea(1, '101', 'Abono monitoreo', '1.000', '12382.00')] });
 		expect(puntuarSimilitud(imp, orig)).toBeGreaterThan(80);
+	});
+});
+
+describe('resolverGrupoFacturacion', () => {
+	const grupos = [
+		{ id: 1, nombre: 'FIJOS', activo: true },
+		{ id: 2, nombre: 'Instituciones', activo: true },
+		{ id: 3, nombre: 'Viejos', activo: false }
+	];
+
+	it('resuelve el grupo por nombre normalizado entre los activos', () => {
+		expect(resolverGrupoFacturacion('fijos', grupos)).toEqual({ id: 1, nombre: 'FIJOS' });
+		expect(resolverGrupoFacturacion(' INSTITUCIONES ', grupos)).toEqual({ id: 2, nombre: 'Instituciones' });
+	});
+
+	it('devuelve null si el grupo no existe, está inactivo o viene vacío', () => {
+		expect(resolverGrupoFacturacion('Viejos', grupos)).toBeNull();
+		expect(resolverGrupoFacturacion('No existe', grupos)).toBeNull();
+		expect(resolverGrupoFacturacion('', grupos)).toBeNull();
+		expect(resolverGrupoFacturacion(null, grupos)).toBeNull();
 	});
 });

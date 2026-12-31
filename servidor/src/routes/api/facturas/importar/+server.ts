@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { facturasRepositorio } from '#lib/server/repositorios/index.ts';
+import { catalogosRepositorio, facturasRepositorio } from '#lib/server/repositorios/index.ts';
+import { resolverGrupoFacturacion } from '#lib/server/servicios/importar-facturas.ts';
 import type { RequestHandler } from './$types';
 
 /** Factura importada (agrupada) que viaja desde el modal. */
@@ -153,6 +154,21 @@ async function sustituir(facturaId: number, importada: FacturaImportadaPayload):
 		throw new Error('La planilla no trae líneas para esta factura');
 	}
 
+	// 0) Validar el Grupo Facturación ANTES de tocar nada: la planilla lo trae
+	//    por nombre (exportador de 20 columnas). Se resuelve contra el catálogo
+	//    vigente; si no existe o está desactivado no se adivina y no se aplica
+	//    un cambio a medias.
+	const grupoNombre = (importada.grupoFacturacion ?? '').trim();
+	let grupoId: number | undefined;
+	if (grupoNombre) {
+		const catalogos = await catalogosRepositorio.listarCatalogos();
+		const grupo = resolverGrupoFacturacion(grupoNombre, catalogos.grupos);
+		if (!grupo) {
+			throw new Error(`El grupo de facturación "${grupoNombre}" no existe o está desactivado`);
+		}
+		grupoId = grupo.id;
+	}
+
 	// 1) Líneas primero (la factura nunca queda vacía):
 	//    a) emparejar por código y actualizar;
 	//    b) las importadas sin par se agregan como nuevas;
@@ -202,5 +218,6 @@ async function sustituir(facturaId: number, importada: FacturaImportadaPayload):
 	if (importada.idCliente && /^\d+$/.test(importada.idCliente)) {
 		cabecera.idCliente = Number(importada.idCliente);
 	}
+	if (grupoId != null) cabecera.grupoId = grupoId;
 	await facturasRepositorio.actualizarFactura(facturaId, cabecera);
 }

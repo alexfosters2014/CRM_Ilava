@@ -696,7 +696,10 @@ caminos:
     que ya no están y pisa la cabecera (`PROCESO` o `PENDIENTE`).
     **Regla de piso**: los campos auxiliares (ID Compra, UTE fecha vencimiento,
     Detalle, Información Adicional) se pisan aunque la planilla venga vacía; el
-    resto de la cabecera solo se pisa si tiene valor.
+    resto de la cabecera solo se pisa si tiene valor. El **Grupo Facturación**
+    se resuelve por nombre contra el catálogo de grupos activos: si la planilla
+    trae uno inexistente o desactivado se informa el error y no se toca la
+    factura.
   - Endpoints: `POST /api/facturas/importar/comparar` y `POST /api/facturas/importar`.
 
 Mockup de referencia: `ejemplos-importar-facturas/index.html`.

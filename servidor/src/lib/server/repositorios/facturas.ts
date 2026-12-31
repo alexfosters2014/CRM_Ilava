@@ -669,6 +669,8 @@ export async function actualizarFactura(
 	id: number,
 	cambios: {
 		contactoFacturacion?: string;
+		/** Grupo de facturación (por id, resuelto contra el catálogo). */
+		grupoId?: number;
 		comentarioGeneral?: string | null;
 		novedad?: string | null;
 		moneda?: '$' | 'USD';

@@ -202,15 +202,23 @@ export function calcularDiferencias(importada: FacturaImportada, original: Factu
 	const auxiliares: CambioCampo[] = [];
 	let anda: CambioCampo | null = null;
 
-	const agregar = (destino: CambioCampo[], campo: string, antes: string, despues: string) => {
+	/**
+	 * `siempre` = el campo se pisa aunque la planilla venga vacía (auxiliares).
+	 * Sin `siempre` (cabecera general): un valor vacío en la planilla NO se
+	 * aplica, así que tampoco cuenta como cambio efectivo.
+	 */
+	const agregar = (
+		destino: CambioCampo[],
+		campo: string,
+		antes: string,
+		despues: string,
+		opciones?: { siempre?: boolean }
+	) => {
 		const a = antes.trim();
 		const d = despues.trim();
-		destino.push({
-			campo,
-			antes: a,
-			despues: d,
-			cambiado: normalizarTexto(a) !== normalizarTexto(d)
-		});
+		const distinto = normalizarTexto(a) !== normalizarTexto(d);
+		const cambiado = opciones?.siempre ? distinto : d !== '' && distinto;
+		destino.push({ campo, antes: a, despues: d, cambiado });
 	};
 
 	agregar(general, 'Contacto', original.contactoFacturacion, importada.contacto);
@@ -231,10 +239,10 @@ export function calcularDiferencias(importada: FacturaImportada, original: Factu
 
 	// Auxiliares: se pisan con lo que traiga la planilla, incluso vacío (regla de piso).
 	// Se muestran siempre los cuatro, cambien o no.
-	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '');
-	agregar(auxiliares, 'UTE fecha vencimiento', formatearFechaCorta(original.uteVencimiento), formatearFechaCorta(importada.vencimiento));
-	agregar(auxiliares, 'Detalle', original.detalleAuxiliar ?? '', importada.detalleAuxiliar ?? '');
-	agregar(auxiliares, 'Información adicional', original.informacionAdicional ?? '', importada.informacionAdicional ?? '');
+	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '', { siempre: true });
+	agregar(auxiliares, 'UTE fecha vencimiento', formatearFechaCorta(original.uteVencimiento), formatearFechaCorta(importada.vencimiento), { siempre: true });
+	agregar(auxiliares, 'Detalle', original.detalleAuxiliar ?? '', importada.detalleAuxiliar ?? '', { siempre: true });
+	agregar(auxiliares, 'Información adicional', original.informacionAdicional ?? '', importada.informacionAdicional ?? '', { siempre: true });
 
 	const usadasOrig = new Set<number>();
 	const usadasImp = new Set<number>();
@@ -357,6 +365,29 @@ function nivelDe(puntaje: number): { nivel: FacturaComparada['nivel']; aplicable
 	if (puntaje >= 70) return { nivel: 'media', aplicable: true };
 	if (puntaje >= 50) return { nivel: 'revisar', aplicable: true };
 	return { nivel: 'baja', aplicable: false };
+}
+
+/** Grupo de facturación del catálogo (para resolver el nombre de la planilla). */
+export interface GrupoCandidato {
+	id: number;
+	nombre: string;
+	activo: boolean;
+}
+
+/**
+ * Resuelve el grupo de facturación de la planilla contra el catálogo: match
+ * exacto normalizado (sin tildes, minúsculas) solo entre grupos activos. Los
+ * catálogos no se auto-crean: si no existe se devuelve `null` y el endpoint
+ * avisa en vez de adivinar.
+ */
+export function resolverGrupoFacturacion(
+	nombre: string | null | undefined,
+	grupos: GrupoCandidato[]
+): { id: number; nombre: string } | null {
+	const objetivo = normalizarTexto(nombre);
+	if (!objetivo) return null;
+	const encontrado = grupos.find((g) => g.activo && normalizarTexto(g.nombre) === objetivo);
+	return encontrado ? { id: encontrado.id, nombre: encontrado.nombre } : null;
 }
 
 /** Servicio del catálogo que se sugiere para un alta (match exacto por nombre). */

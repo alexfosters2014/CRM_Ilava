@@ -286,11 +286,21 @@ export function calcularDiferencias(
 	let anda: CambioCampo | null = null;
 
 	// TODOS los campos se devuelven (cambien o no): la UI muestra el set completo
-	// y pinta en rojo solo los que cambian efectivamente.
-	const agregar = (destino: CambioCampo[], campo: string, antes: string, despues: string) => {
+	// y pinta en rojo solo los que cambian efectivamente. Un valor vacío en la
+	// planilla de cabecera (General) no se pisa, así que no cuenta como cambio;
+	// los auxiliares sí se pisan aunque vengan vacíos (`siempre`).
+	const agregar = (
+		destino: CambioCampo[],
+		campo: string,
+		antes: string,
+		despues: string,
+		opciones?: { siempre?: boolean }
+	) => {
 		const a = antes.trim();
 		const d = despues.trim();
-		destino.push({ campo, antes: a, despues: d, cambiado: normalizarTexto(a) !== normalizarTexto(d) });
+		const distinto = normalizarTexto(a) !== normalizarTexto(d);
+		const cambiado = opciones?.siempre ? distinto : d !== '' && distinto;
+		destino.push({ campo, antes: a, despues: d, cambiado });
 	};
 
 	const fecha = (iso: string | null | undefined) => formatearFechaCorta(iso);
@@ -315,10 +325,10 @@ export function calcularDiferencias(
 
 	// Auxiliares: se muestran siempre los cuatro (cambien o no); la regla de piso
 	// es que se pisan aunque la planilla venga vacía.
-	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '');
-	agregar(auxiliares, 'UTE fecha vencimiento', fecha(original.uteVencimiento), fecha(importada.vencimiento));
-	agregar(auxiliares, 'Detalle', original.detalleAuxiliar ?? '', importada.detalleAuxiliar ?? '');
-	agregar(auxiliares, 'Información adicional', original.informacionAdicional ?? '', importada.informacionAdicional ?? '');
+	agregar(auxiliares, 'EFactura: ID Compra', original.idCompra ?? '', importada.idCompra ?? '', { siempre: true });
+	agregar(auxiliares, 'UTE fecha vencimiento', fecha(original.uteVencimiento), fecha(importada.vencimiento), { siempre: true });
+	agregar(auxiliares, 'Detalle', original.detalleAuxiliar ?? '', importada.detalleAuxiliar ?? '', { siempre: true });
+	agregar(auxiliares, 'Información adicional', original.informacionAdicional ?? '', importada.informacionAdicional ?? '', { siempre: true });
 
 	/* Líneas: emparejar por código exacto, luego por mejor puntaje, luego por orden. */
 	const usadasOrig = new Set<number>();
