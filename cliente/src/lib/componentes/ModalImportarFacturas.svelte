@@ -1,0 +1,560 @@
+<script lang="ts">
+	/**
+	 * Componente: ModalImportarFacturas.
+	 *
+	 * Modal 95vw x 95vh para la importación "a la inversa" de multifactura:
+	 * - izquierda: solo el nombre del servicio de cada factura a sustituir, con
+	 *   su check individual y el check general;
+	 * - derecha: SOLO las diferencias entre la factura del Facturador (original)
+	 *   y la que trae la planilla, con las columnas "Nuevo valor" en ámbar.
+	 */
+	import type {
+		CambioImportacionFactura,
+		FacturaComparadaImport,
+		LineaImportadaFactura
+	} from '#lib/servicios-datos-api/index.ts';
+	import { cerrarAlClicFondo } from './cerrar-fondo.ts';
+
+	export interface ServicioOpcion {
+		id: number;
+		contactoFacturacion: string;
+	}
+
+	interface Props {
+		comparadas: FacturaComparadaImport[];
+		servicios: ServicioOpcion[];
+		nombreArchivo: string;
+		onCerrar: () => void;
+		onAplicar: (cambios: CambioImportacionFactura[]) => Promise<void> | void;
+	}
+
+	let { comparadas, servicios, nombreArchivo, onCerrar, onAplicar }: Props = $props();
+
+	let activa = $state(0);
+	let marcadas = $state<Set<string>>(new Set());
+	/** Servicio elegido a mano para las altas sin servicio sugerido (por clave). */
+	let servicioManual = $state<Record<string, number>>({});
+	let aplicando = $state(false);
+	let error = $state<string | null>(null);
+
+	/* Al cargar: preseleccionar las viables (el check general arranca activo). */
+	$effect(() => {
+		if (marcadas.size === 0 && comparadas.length > 0) {
+			marcadas = new Set(comparadas.filter((c) => esViable(c)).map((c) => c.importada.clave));
+		}
+	});
+
+	function servicioDe(comp: FacturaComparadaImport): number | null {
+		if (comp.servicioSugerido) return comp.servicioSugerido.id;
+		return servicioManual[comp.importada.clave] ?? null;
+	}
+
+	/** ¿Se puede marcar la factura? Sustituir o alta con servicio resuelto. */
+	function esViable(comp: FacturaComparadaImport): boolean {
+		if (comp.accion === 'SUSTITUIR') return comp.aplicable && !!comp.original;
+		if (comp.accion === 'ALTA') return servicioDe(comp) !== null;
+		return false;
+	}
+
+	const activaComparada = $derived(comparadas[activa] ?? comparadas[0] ?? null);
+	const viables = $derived(comparadas.filter((c) => esViable(c)));
+	const altasMarcadas = $derived(
+		comparadas.filter((c) => c.accion === 'ALTA' && marcadas.has(c.importada.clave)).length
+	);
+	const totalDiferencias = $derived(
+		activaComparada
+			? activaComparada.diferencias.general.length +
+				(activaComparada.diferencias.anda ? 1 : 0) +
+				activaComparada.diferencias.auxiliares.length +
+				activaComparada.diferencias.lineas.filter((l) => l.tipo !== 'igual').length
+			: 0
+	);
+
+	function alternar(clave: string) {
+		const comp = comparadas.find((c) => c.importada.clave === clave);
+		if (!comp || !esViable(comp)) return;
+		const siguiente = new Set(marcadas);
+		if (siguiente.has(clave)) siguiente.delete(clave);
+		else siguiente.add(clave);
+		marcadas = siguiente;
+	}
+
+	function alternarTodas() {
+		const todas = viables.length > 0 && viables.every((c) => marcadas.has(c.importada.clave));
+		marcadas = todas ? new Set() : new Set(viables.map((c) => c.importada.clave));
+	}
+
+	function elegirServicio(clave: string, id: string) {
+		const servicioId = Number(id);
+		servicioManual = { ...servicioManual, [clave]: servicioId || 0 };
+		// Al resolver el servicio, un alta deja de estar bloqueada.
+		const comp = comparadas.find((c) => c.importada.clave === clave);
+		if (comp && servicioId > 0 && comp.accion === 'ALTA') {
+			const siguiente = new Set(marcadas);
+			siguiente.add(clave);
+			marcadas = siguiente;
+		}
+	}
+
+	async function aplicar() {
+		if (aplicando) return;
+		const seleccion = comparadas.filter((c) => esViable(c) && marcadas.has(c.importada.clave));
+		if (seleccion.length === 0) return;
+		error = null;
+		aplicando = true;
+		try {
+			const cambios: CambioImportacionFactura[] = seleccion.map((c) =>
+				c.accion === 'ALTA'
+					? { accion: 'ALTA', servicioId: servicioDe(c)!, importada: c.importada }
+					: { accion: 'SUSTITUIR', facturaId: c.original!.id, importada: c.importada }
+			);
+			await onAplicar(cambios);
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'No se pudieron aplicar los cambios';
+		} finally {
+			aplicando = false;
+		}
+	}
+
+	function fmtNum(valor: number | string | null | undefined): string {
+		const n = Number(valor ?? 0);
+		return Number.isFinite(n)
+			? n.toLocaleString('es-UY', { maximumFractionDigits: 2 })
+			: String(valor ?? '');
+	}
+
+	const COLUMNAS: Array<{ key: keyof LineaImportadaFactura; label: string; num?: boolean }> = [
+		{ key: 'codigo', label: 'Cód.' },
+		{ key: 'detalle', label: 'Detalle' },
+		{ key: 'cantidad', label: 'Cant.', num: true },
+		{ key: 'importeUnitario', label: 'Precio', num: true }
+	];
+
+	function valor(linea: LineaImportadaFactura | null, campo: keyof LineaImportadaFactura): string {
+		if (!linea) return '—';
+		const v = linea[campo];
+		if (campo === 'cantidad' || campo === 'importeUnitario') return fmtNum(v);
+		return String(v ?? '').trim() || '—';
+	}
+
+	function nombreCorto(comp: FacturaComparadaImport): string {
+		return comp.original?.contactoFacturacion ?? comp.importada.contacto;
+	}
+</script>
+
+<svelte:window
+	onkeydown={(evento) => {
+		if (evento.key === 'Escape' && !aplicando) {
+			evento.preventDefault();
+			onCerrar();
+		}
+	}}
+/>
+
+<div
+	class="fondo"
+	role="presentation"
+	use:cerrarAlClicFondo={onCerrar}
+	onclick={(evento) => evento.stopPropagation()}
+	onkeydown={(evento) => evento.stopPropagation()}
+>
+	<div
+		class="panel"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Importar multifactura desde Excel"
+		tabindex="-1"
+		onclick={(evento) => evento.stopPropagation()}
+		onkeydown={(evento) => evento.stopPropagation()}
+	>
+		<!-- cabecera -->
+		<header class="cab">
+			<div class="tit">
+				<h2>Importar multifactura desde Excel</h2>
+				<p>Solo se muestran las diferencias entre la factura del Facturador y la planilla. Lo que no cambia no aparece.</p>
+			</div>
+			<div class="archivo" title="Archivo importado">
+				<span class="xls">XLSX</span>
+				<span>{nombreArchivo}</span>
+			</div>
+			<div class="metricas">
+				<span><small>Planilla</small><strong>{comparadas.length}</strong></span>
+				<span class="ok"><small>Listas</small><strong>{viables.length}</strong></span>
+				<span class="rev"><small>Revisar</small><strong>{comparadas.length - viables.length}</strong></span>
+			</div>
+			<button class="cerrar" type="button" onclick={onCerrar} aria-label="Cerrar" disabled={aplicando}>×</button>
+		</header>
+
+		<!-- barra de selección -->
+		<div class="barra-sel">
+			<label>
+				<input type="checkbox" checked={marcadas.size > 0 && marcadas.size === viables.length} onchange={alternarTodas} />
+				<span>Seleccionar todas las viables</span>
+			</label>
+			<span class="sep"></span>
+			<span>{marcadas.size} de {comparadas.length} marcadas</span>
+			{#if error}<span class="error-msg">{error}</span>{/if}
+		</div>
+
+		<!-- cuerpo: lista | diferencias -->
+		<main class="cuerpo">
+			<aside class="lista" aria-label="Facturas a sustituir">
+				{#each comparadas as comp, i (comp.importada.clave)}
+					{@const disponible = esViable(comp)}
+					<div
+						class="tarjeta"
+						class:activa={i === activa}
+						class:resuelta={!disponible}
+						role="button"
+						tabindex="0"
+						onclick={() => (activa = i)}
+						onkeydown={(e) => {
+							if (e.key === 'Enter' || e.key === ' ') activa = i;
+						}}
+						title={comp.motivo ?? comp.nivel}
+					>
+						<input
+							type="checkbox"
+							disabled={!disponible}
+							checked={marcadas.has(comp.importada.clave)}
+							onclick={(e) => e.stopPropagation()}
+							onchange={() => alternar(comp.importada.clave)}
+							aria-label={`Sustituir ${nombreCorto(comp)}`}
+						/>
+						<span class="nombre">{nombreCorto(comp)}</span>
+						{#if comp.accion === 'ALTA'}
+							<span class="pill-alta">Alta</span>
+						{/if}
+					</div>
+				{/each}
+			</aside>
+
+			<section class="dif" aria-live="polite">
+				{#if activaComparada}
+					{@const comp = activaComparada}
+					{#if comp.accion === 'ALTA'}
+						<div class="aviso naranja">
+							Alta nueva: no hay factura parecida en el Facturador, se propone crearla con los valores de la planilla.
+							{#if comp.servicioSugerido}
+								<b>Servicio sugerido: {comp.servicioSugerido.nombre}</b>
+							{:else}
+								<div class="alta-servicio">
+									<span>Elegí el servicio:</span>
+									<select
+										value={servicioManual[comp.importada.clave] ?? 0}
+										onchange={(e) => elegirServicio(comp.importada.clave, e.currentTarget.value)}
+									>
+										<option value={0}>— elegir servicio —</option>
+										{#each servicios as s (s.id)}
+											<option value={s.id}>{s.contactoFacturacion}</option>
+										{/each}
+									</select>
+								</div>
+							{/if}
+						</div>
+					{:else if comp.nivel === 'revisar' || (comp.accion === 'REVISAR')}
+						<div class="aviso naranja">Revisar antes de sustituir: <b>{comp.motivo ?? 'coincidencia parcial'}</b></div>
+					{:else if totalDiferencias === 0}
+						<div class="aviso verde">La planilla es idéntica a la factura del Facturador: no hay diferencias para aplicar.</div>
+					{:else}
+						<div class="aviso verde">
+							Se encontraron <b>{totalDiferencias} diferencia{totalDiferencias === 1 ? '' : 's'}</b>.
+							Lo que no aparece es porque no cambia.
+						</div>
+					{/if}
+
+					{#if comp.diferencias.general.length > 0}
+						<div class="bloque-dif">
+							<h3>General <span class="hint">— solo campos cambiados</span><span class="cuantos">{comp.diferencias.general.length}</span></h3>
+							<table class="dif-tabla">
+								<thead>
+									<tr>
+										<th>Campo</th><th>Original</th><th></th>
+										<th class="col-nuevo-cab">Nuevo valor</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each comp.diferencias.general as c (c.campo)}
+										<tr>
+											<td class="nombre">{c.campo}</td>
+											<td class="antes">{c.antes || '—'}</td>
+											<td class="flecha">→</td>
+											<td class="col-nuevo">{c.despues || '—'}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/if}
+
+					{#if comp.diferencias.lineas.length > 0}
+						<div class="bloque-dif">
+							<h3>
+								Líneas de facturación <span class="hint">— antes tachado / nuevo valor en ámbar</span>
+								{#if comp.diferencias.lineas.some((l) => l.tipo !== 'igual')}
+									<span class="cuantos">{comp.diferencias.lineas.filter((l) => l.tipo !== 'igual').length} con cambios</span>
+								{/if}
+							</h3>
+							<table class="dif-lineas">
+								<colgroup>
+									<col class="c-orden" />
+									{#each COLUMNAS as col (col.key)}<col class={col.num ? 'c-num' : ''} />{/each}
+									{#each COLUMNAS as col (col.key)}<col class={col.num ? 'c-num' : ''} />{/each}
+								</colgroup>
+								<thead>
+									<tr>
+										<th></th>
+										<th class="grupo antes-g" colspan=4>Original · Facturador</th>
+										<th class="grupo ahora-g" colspan=4>Nuevo valor · Planilla</th>
+									</tr>
+									<tr>
+										<th></th>
+										{#each COLUMNAS as col (col.key)}<th class:num={col.num}>{col.label}</th>{/each}
+										{#each COLUMNAS as col (col.key)}<th class:num={col.num} class="col-nuevo-cab">{col.label}</th>{/each}
+									</tr>
+								</thead>
+								<tbody>
+									{#each comp.diferencias.lineas as linea, idx (linea.lineaOriginalId ?? `nueva-${idx}`)}
+										<tr>
+											<td class="idx">
+												{linea.tipo === 'nueva' ? '+' : linea.tipo === 'falta' ? '−' : idx + 1}
+											</td>
+											{#each COLUMNAS as col (col.key)}
+												<td class="antes" class:num={col.num}>
+													{linea.tipo === 'nueva' ? '' : valor(linea.antes, col.key)}
+												</td>
+											{/each}
+											{#each COLUMNAS as col (col.key)}
+												{@const cambio = linea.cambios.includes(col.key as never)}
+												<td class="col-nuevo" class:num={col.num} class:ahora={cambio}>{valor(linea.despues, col.key)}</td>
+											{/each}
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/if}
+
+					{#if comp.diferencias.anda}
+						<div class="bloque-dif">
+							<h3>Adenda <span class="hint">— cambiada</span><span class="cuantos">1</span></h3>
+							<table class="dif-tabla">
+								<thead>
+									<tr><th>Original</th><th></th><th class="col-nuevo-cab">Nuevo valor</th></tr>
+								</thead>
+								<tbody>
+									<tr>
+										<td class="antes">{comp.diferencias.anda.antes || '—'}</td>
+										<td class="flecha">→</td>
+										<td class="col-nuevo">{comp.diferencias.anda.despues || '—'}</td>
+									</tr>
+								</tbody>
+							</table>
+						</div>
+					{/if}
+
+					{#if comp.diferencias.auxiliares.length > 0}
+						<div class="bloque-dif">
+							<h3>Campos auxiliares <span class="hint">— solo campos cambiados</span><span class="cuantos">{comp.diferencias.auxiliares.length}</span></h3>
+							<table class="dif-tabla">
+								<thead>
+									<tr>
+										<th>Campo</th><th>Original</th><th></th>
+										<th class="col-nuevo-cab">Nuevo valor</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each comp.diferencias.auxiliares as c (c.campo)}
+										<tr>
+											<td class="nombre">{c.campo}</td>
+											<td class="antes">{c.antes || '—'}</td>
+											<td class="flecha">→</td>
+											<td class="col-nuevo">{c.despues || '—'}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/if}
+				{/if}
+			</section>
+		</main>
+
+		<!-- pie -->
+		<footer class="pie">
+			<div class="resumen">
+				<b>{marcadas.size}</b> marcada{marcadas.size === 1 ? '' : 's'} para aplicar
+				{#if marcadas.size > 0}
+					(<b>{marcadas.size - altasMarcadas}</b> sustituir{altasMarcadas > 0 ? `, ${altasMarcadas} de alta` : ''})
+				{/if}
+				{#if comparadas.length - viables.length > 0}
+					· <b>{comparadas.length - viables.length}</b> sin marcar
+				{/if}
+			</div>
+			<div class="aviso-pie">Las facturas sin confirmar no se tocan.</div>
+			<div class="der">
+				<button class="btn" type="button" onclick={onCerrar} disabled={aplicando}>Cancelar</button>
+				<button class="btn primario" type="button" onclick={aplicar} disabled={marcadas.size === 0 || aplicando}>
+					{aplicando ? 'Aplicando…' : `Aplicar ${marcadas.size} factura${marcadas.size === 1 ? '' : 's'}`}
+				</button>
+			</div>
+		</footer>
+	</div>
+</div>
+
+<style>
+	.fondo {
+		position: fixed;
+		inset: 0;
+		z-index: 95;
+		display: grid;
+		place-items: center;
+		background: var(--velo-modal);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
+	}
+
+	.panel {
+		width: 95vw;
+		height: 95vh;
+		display: grid;
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		border-radius: 1rem;
+		background: var(--modal-fondo);
+		box-shadow: var(--sombra-modal);
+		overflow: hidden;
+	}
+
+	.cab {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		padding: 0.9rem 1.2rem;
+		border-bottom: 1px solid var(--borde-suave);
+		background: var(--modal-cabecera-fondo);
+	}
+	.tit h2 { margin: 0; font-size: 1.15rem; }
+	.tit p { margin: 0.15rem 0 0; color: var(--texto-suave); font-size: 0.76rem; }
+	.archivo {
+		display: flex; align-items: center; gap: 0.5rem;
+		padding: 0.35rem 0.65rem; border: 1px solid var(--borde); border-radius: 0.55rem;
+		background: var(--superficie-suave); font-size: 0.76rem;
+	}
+	.archivo .xls { color: var(--exito-texto); font-weight: 700; }
+	.metricas { display: flex; gap: 1.2rem; margin-left: auto; }
+	.metricas span { display: grid; gap: 1px; }
+	.metricas small { font-size: 0.62rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-tenue); }
+	.metricas strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+	.metricas .ok strong { color: var(--exito-texto); }
+	.metricas .rev strong { color: var(--alerta-texto); }
+	.cerrar {
+		width: 30px; height: 30px; border-radius: 0.5rem; border: 1px solid var(--borde);
+		background: var(--superficie-suave); color: var(--texto-suave); cursor: pointer; font-size: 16px;
+	}
+
+	.barra-sel {
+		display: flex; align-items: center; gap: 0.9rem;
+		padding: 0.5rem 1.2rem; border-bottom: 1px solid var(--borde-suave);
+		background: var(--superficie-suave); font-size: 0.78rem; color: var(--texto-suave);
+	}
+	.barra-sel label { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--texto); }
+	.barra-sel .sep { width: 1px; height: 18px; background: var(--borde); }
+	.error-msg { color: var(--alerta-texto); font-weight: 600; }
+
+	.cuerpo { display: grid; grid-template-columns: 310px 1fr; min-height: 0; }
+
+	.lista {
+		border-right: 1px solid var(--borde-suave);
+		overflow: auto; padding: 0.6rem; display: grid; gap: 0.5rem; align-content: start;
+	}
+	.tarjeta {
+		display: flex; align-items: center; gap: 0.55rem;
+		border: 1px solid var(--borde); border-radius: 0.6rem; padding: 0.6rem 0.75rem;
+		background: var(--superficie-alta); cursor: pointer;
+	}
+	.tarjeta.activa { border-color: var(--primario); }
+	.tarjeta.resuelta { opacity: 0.55; }
+	.tarjeta .nombre {
+		font-size: 0.84rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+		flex: 1; min-width: 0;
+	}
+	.pill-alta {
+		font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+		padding: 0.1rem 0.45rem; border-radius: 999px;
+		background: var(--alerta-tenue); color: var(--alerta-texto); border: 1px solid var(--alerta-borde);
+		white-space: nowrap;
+	}
+	.alta-servicio { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap; }
+	.alta-servicio select { min-width: 16rem; }
+
+	.dif { overflow: auto; padding: 0.9rem 1rem 1.4rem; display: grid; gap: 0.9rem; align-content: start; }
+
+	.aviso {
+		padding: 0.6rem 0.9rem; border-radius: 0.6rem; border: 1px solid var(--borde);
+		background: var(--superficie-suave); font-size: 0.78rem; color: var(--texto-suave);
+	}
+	.aviso.verde { border-color: var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }
+	.aviso.naranja { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
+	.aviso b { color: var(--texto); }
+
+	.bloque-dif { border: 1px solid var(--borde); border-radius: 0.75rem; overflow: hidden; background: var(--superficie-suave); }
+	.bloque-dif > h3 {
+		margin: 0; padding: 0.5rem 0.9rem; background: var(--superficie-alta);
+		font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-tenue);
+		display: flex; align-items: center; gap: 0.6rem; border-bottom: 1px solid var(--borde);
+	}
+	.bloque-dif > h3 .hint { font-weight: 500; letter-spacing: 0; text-transform: none; }
+	.bloque-dif > h3 .cuantos { margin-left: auto; font-size: 0.64rem; color: var(--alerta-texto); }
+
+	table.dif-tabla { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+	table.dif-tabla th {
+		text-align: left; padding: 0.45rem 0.9rem; font-size: 0.63rem; font-weight: 800; letter-spacing: 0.1em;
+		text-transform: uppercase; color: var(--texto-tenue); border-bottom: 1px solid var(--borde);
+	}
+	table.dif-tabla td { padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--borde); vertical-align: top; }
+	table.dif-tabla tr:last-child td { border-bottom: 0; }
+	table.dif-tabla .nombre { color: var(--texto); font-weight: 600; width: 190px; }
+	table.dif-tabla .antes { color: var(--texto-tenue); text-decoration: line-through; text-decoration-color: rgba(107, 122, 148, 0.6); width: 220px; }
+	table.dif-tabla .flecha { color: var(--texto-tenue); width: 28px; text-align: center; padding-left: 0; padding-right: 0; }
+
+	.col-nuevo-cab { background: #f59e0b !important; color: #1a1203 !important; }
+	table.dif-tabla td.col-nuevo {
+		background: rgba(245, 158, 11, 0.18);
+		border-left: 1px solid #b45309;
+		color: var(--texto);
+		font-weight: 700;
+	}
+
+	table.dif-lineas { width: 100%; border-collapse: collapse; font-size: 0.8rem; table-layout: fixed; }
+	table.dif-lineas col.c-orden { width: 34px; }
+	table.dif-lineas col.c-num { width: 104px; }
+	table.dif-lineas th {
+		text-align: left; padding: 0.35rem 0.6rem; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.1em;
+		text-transform: uppercase; color: var(--texto-tenue); border-bottom: 1px solid var(--borde);
+	}
+	table.dif-lineas th.num, table.dif-lineas td.num { text-align: right; font-variant-numeric: tabular-nums; }
+	table.dif-lineas th.grupo { text-align: center; letter-spacing: 0.08em; border-left: 1px solid var(--borde); }
+	table.dif-lineas th.grupo.ahora-g { color: #1a1203; background: #f59e0b; border-bottom-color: #b45309; }
+	table.dif-lineas td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--borde); }
+	table.dif-lineas td.antes { color: var(--texto-tenue); text-decoration: line-through; text-decoration-color: rgba(107, 122, 148, 0.5); }
+	table.dif-lineas td.col-nuevo { background: rgba(245, 158, 11, 0.16); border-left: 1px solid #b45309; color: var(--texto); }
+	table.dif-lineas td.col-nuevo.ahora { color: var(--alerta-texto); font-weight: 700; }
+	table.dif-lineas .idx { color: var(--texto-tenue); font-size: 0.7rem; font-weight: 700; }
+
+	.pie {
+		display: flex; align-items: center; gap: 1rem;
+		padding: 0.75rem 1.2rem; border-top: 1px solid var(--borde-suave); background: var(--superficie-suave);
+	}
+	.pie .resumen { color: var(--texto-suave); font-size: 0.8rem; }
+	.pie .resumen b { color: var(--texto); }
+	.pie .aviso-pie { color: var(--alerta-texto); font-size: 0.76rem; }
+	.pie .der { margin-left: auto; display: flex; gap: 0.6rem; }
+
+	.btn {
+		display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+		padding: 0.5rem 0.75rem; border-radius: 0.55rem; border: 1px solid var(--borde);
+		background: var(--superficie-alta); cursor: pointer; font-size: 0.8rem;
+	}
+	.btn.primario { background: var(--primario); border-color: transparent; color: #fff; font-weight: 600; }
+	.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+</style>

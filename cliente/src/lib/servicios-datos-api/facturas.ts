@@ -167,6 +167,147 @@ export async function copiarFactura(id: number): Promise<FacturaListado> {
 	return res.json();
 }
 
+/**
+ * Importación "a la inversa" de multifactura desde Excel.
+ *
+ * El `.xlsx` se lee en el navegador con `leerPlantillasDesdeExcel` (mismo
+ * formato que plantillas) y esas filas se mandan acá para comparar / sustituir.
+ */
+export interface FilaPlanillaFactura {
+	contacto: string;
+	agrupador: string;
+	fecha?: string | null;
+	serie?: string | null;
+	moneda?: string | null;
+	tipoComprobante?: string | null;
+	tipoPrecio?: string | null;
+	articuloCodigo: string;
+	cantidad?: number | null;
+	importeUnitario?: number | null;
+	comentario?: string | null;
+	detalle?: string | null;
+	informacionAdicional?: string | null;
+	idCompra?: string | null;
+	vencimiento?: string | null;
+	idCliente?: string | null;
+	grupoFacturacion?: string | null;
+}
+
+export interface FacturaImportadaComparada {
+	clave: string;
+	contacto: string;
+	agrupador: string;
+	fecha: string | null;
+	serie: string | null;
+	numero: string | null;
+	moneda: string | null;
+	tipoComprobante: string | null;
+	tipoPrecio: string | null;
+	comentario: string | null;
+	detalleAuxiliar: string | null;
+	informacionAdicional: string | null;
+	idCompra: string | null;
+	vencimiento: string | null;
+	idCliente: string | null;
+	grupoFacturacion: string | null;
+	lineas: LineaImportadaFactura[];
+}
+
+export interface LineaImportadaFactura {
+	codigo: string;
+	detalle: string;
+	cantidad: number;
+	importeUnitario: number;
+}
+
+export interface FacturaComparadaImport {
+	importada: FacturaImportadaComparada;
+	/** Acción sugerida: sustituir la original, dar de alta una nueva o revisar. */
+	accion: 'SUSTITUIR' | 'ALTA' | 'REVISAR';
+	/** Servicio del catálogo sugerido para un alta (si el contacto coincide). */
+	servicioSugerido: { id: number; nombre: string; grupoId: number } | null;
+	original: {
+		id: number;
+		contactoFacturacion: string;
+		grupoNombre: string;
+		tipoComprobante: string | null;
+		moneda: string;
+		tipoPrecio: string | null;
+		fecha: string | null;
+		serie: string | null;
+		comentarioGeneral: string | null;
+	} | null;
+	puntaje: number;
+	nivel: 'alta' | 'media' | 'revisar' | 'baja';
+	motivo: string | null;
+	diferencias: DiferenciasFacturaImport;
+	aplicable: boolean;
+}
+
+export interface CambioCampoImport {
+	campo: string;
+	antes: string;
+	despues: string;
+}
+
+export interface LineaComparadaImport {
+	tipo: 'igual' | 'cambio' | 'nueva' | 'falta';
+	cambios: Array<'codigo' | 'detalle' | 'cantidad' | 'precio'>;
+	antes: LineaImportadaFactura | null;
+	despues: LineaImportadaFactura | null;
+	lineaOriginalId: number | null;
+}
+
+export interface DiferenciasFacturaImport {
+	general: CambioCampoImport[];
+	anda: CambioCampoImport | null;
+	auxiliares: CambioCampoImport[];
+	lineas: LineaComparadaImport[];
+}
+
+/** Compara la planilla (filas ya leídas del Excel) contra las facturas del Facturador. */
+export async function compararImportacionFacturas(
+	filas: FilaPlanillaFactura[]
+): Promise<FacturaComparadaImport[]> {
+	const res = await fetch('/api/facturas/importar/comparar', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ filas })
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo comparar la planilla'));
+	const datos = (await res.json()) as { comparadas: FacturaComparadaImport[] };
+	return datos.comparadas;
+}
+
+export type CambioImportacionFactura =
+	| { accion: 'SUSTITUIR'; facturaId: number; importada: FacturaImportadaComparada }
+	| { accion: 'ALTA'; servicioId: number; importada: FacturaImportadaComparada };
+
+export interface ResultadoSustitucion {
+	sustituidas: number;
+	creadas: number;
+	resultados: Array<{
+		accion: 'SUSTITUIR' | 'ALTA';
+		clave: string;
+		ok: boolean;
+		facturaId?: number;
+		error?: string;
+	}>;
+}
+
+/** Aplica las facturas marcadas: sustituye originales y da de alta las nuevas. */
+export async function sustituirFacturasImportadas(
+	cambios: CambioImportacionFactura[]
+): Promise<ResultadoSustitucion> {
+	const res = await fetch('/api/facturas/importar', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ cambios })
+	});
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudieron aplicar los cambios'));
+	return res.json();
+}
+
 /** Edita la cabecera de una factura. */
 export async function actualizarFactura(
 	id: number,

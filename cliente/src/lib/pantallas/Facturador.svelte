@@ -50,6 +50,15 @@
 	import ModalDocumentosFactura from '#lib/componentes/ModalDocumentosFactura.svelte';
 	import ModalDetallesAutomaticos from '#lib/componentes/ModalDetallesAutomaticos.svelte';
 	import ModalEnviadosFacturar from '#lib/componentes/ModalEnviadosFacturar.svelte';
+	import ModalImportarFacturas from '#lib/componentes/ModalImportarFacturas.svelte';
+	import { leerPlantillasDesdeExcel } from '#lib/servicios/importacion.ts';
+	import { descargarModeloMultifacturacion } from '#lib/servicios/multifacturacion.ts';
+	import {
+		compararImportacionFacturas,
+		sustituirFacturasImportadas,
+		type CambioImportacionFactura,
+		type FacturaComparadaImport
+	} from '#lib/servicios-datos-api/index.ts';
 	import ModalPanel from '#lib/componentes/ModalPanel.svelte';
 	import type {
 		CambiosLineaDocumento,
@@ -152,9 +161,74 @@
 	let errorVariable = $state<string | null>(null);
 	let errorEnvio = $state<string | null>(null);
 
+	// Importar multifactura desde Excel (a la inversa): planilla → facturas del Facturador.
+	let inputImportar: HTMLInputElement | undefined = $state();
+	let importandoPlanilla = $state(false);
+	let errorImportacion = $state<string | null>(null);
+	let modalImportar = $state(false);
+	let importacion = $state<{ nombreArchivo: string; comparadas: FacturaComparadaImport[] } | null>(null);
+
+	/* Catálogo de servicios para resolver el servicio de un alta sugerida. */
+	$effect(() => {
+		if (modalImportar && !serviciosCargados) {
+			void cargarServiciosParaModal();
+		}
+	});
+
 	onMount(() => {
 		void cargar();
 	});
+
+	/** El modal ofrece dos caminos: descargar el modelo de 17 columnas o importar cambios. */
+	function abrirImportacion() {
+		modalImportar = true;
+	}
+
+	function descargarModeloPlanilla() {
+		try {
+			descargarModeloMultifacturacion();
+			modalImportar = false;
+			errorImportacion = null;
+		} catch (e) {
+			errorImportacion = e instanceof Error ? e.message : 'No se pudo descargar el modelo';
+		}
+	}
+
+	function elegirArchivoImportar() {
+		modalImportar = false;
+		inputImportar?.click();
+	}
+
+	async function alElegirPlanilla(evento: Event) {
+		const el = evento.currentTarget as HTMLInputElement;
+		const archivo = el.files?.[0];
+		el.value = '';
+		if (!archivo || importandoPlanilla) return;
+		errorImportacion = null;
+		importandoPlanilla = true;
+		try {
+			const filas = await leerPlantillasDesdeExcel(archivo);
+			const comparadas = await compararImportacionFacturas(filas);
+			importacion = { nombreArchivo: archivo.name, comparadas };
+		} catch (e) {
+			errorImportacion = e instanceof Error ? e.message : 'No se pudo leer la planilla';
+		} finally {
+			importandoPlanilla = false;
+		}
+	}
+
+	async function sustituirImportadas(cambios: CambioImportacionFactura[]) {
+		const respuesta = await sustituirFacturasImportadas(cambios);
+		importacion = null;
+		await cargar(true);
+		const fallidas = respuesta.resultados.filter((r) => !r.ok);
+		const partes: string[] = [];
+		if (respuesta.sustituidas > 0) partes.push(`se sustituyeron ${respuesta.sustituidas} factura(s)`);
+		if (respuesta.creadas > 0) partes.push(`se dieron de alta ${respuesta.creadas} factura(s)`);
+		aviso = fallidas.length > 0
+			? `${partes.join(' y ') || 'Sin cambios'}; ${fallidas.length} no se pudieron aplicar: ${fallidas[0].error ?? ''}`
+			: `${partes.join(' y ')} con los valores de la planilla.`;
+	}
 
 	/**
 	 * Carga las facturas. `silencioso` evita desmontar la tabla al refrescar
@@ -1792,6 +1866,24 @@
 				{#if variablesSucias}<span class="punto-cambios" title="Cambios sin guardar"></span>{/if}
 			</button>
 		{/if}
+		{#if vista === 'facturador'}
+			<button
+				type="button"
+				class="btn-suave"
+				disabled={importandoPlanilla}
+				title="Descargar el modelo de planilla o importar cambios desde una planilla de multifactura"
+				onclick={abrirImportacion}
+			>
+				{importandoPlanilla ? 'Leyendo planilla…' : 'Importar planilla'}
+			</button>
+			<input
+				bind:this={inputImportar}
+				type="file"
+				accept=".xlsx,.xls"
+				hidden
+				onchange={alElegirPlanilla}
+			/>
+		{/if}
 		{#if vista === 'bandeja'}
 			<button type="button" class="btn-suave" onclick={() => (modalEnviados = true)}>
 				Ver Enviados a facturar
@@ -1799,6 +1891,10 @@
 		{/if}
 	</div>
 </div>
+
+{#if errorImportacion}
+	<p class="mensaje error-mensaje" role="alert">{errorImportacion}</p>
+{/if}
 
 {#if error}
 	<p class="mensaje error-mensaje" role="alert">{error}</p>
@@ -2370,6 +2466,54 @@
 	</BarraLotes>
 {/if}
 
+<!-- Importar multifactura desde Excel: descargar modelo o importar cambios -->
+{#if modalImportar}
+	<div
+		class="fondo-importar"
+		role="presentation"
+		use:cerrarAlClicFondo={() => (modalImportar = false)}
+		onclick={(evento) => evento.stopPropagation()}
+		onkeydown={(evento) => evento.stopPropagation()}
+	>
+		<div class="modal-importar" role="dialog" aria-modal="true" tabindex="-1" aria-label="Importar planilla de facturación" onclick={(evento) => evento.stopPropagation()} onkeydown={(evento) => evento.stopPropagation()}>
+			<header class="modal-importar-cab">
+				<div>
+					<span class="modal-importar-etq">MULTIFACTURACIÓN</span>
+					<h2>Importar planilla de facturación</h2>
+					<p>Descargá el modelo con ejemplos o subí tu planilla mensual.</p>
+				</div>
+				<button type="button" class="modal-importar-cerrar" aria-label="Cerrar" onclick={() => (modalImportar = false)}>×</button>
+			</header>
+			<div class="modal-importar-opciones">
+				<button type="button" class="modal-importar-opcion" onclick={descargarModeloPlanilla}>
+					<strong>Descargar modelo</strong>
+					<small>Los 17 encabezados del modelo y 4 filas de ejemplo para completar.</small>
+				</button>
+				<button type="button" class="modal-importar-opcion" disabled={importandoPlanilla} onclick={elegirArchivoImportar}>
+					<strong>Importar cambios</strong>
+					<small>Seleccioná un archivo .xlsx o .xls de tu equipo. Se comparan las facturas y solo se aplican las diferencias.</small>
+				</button>
+			</div>
+			<p class="modal-importar-nota">
+				La primera hoja debe tener los encabezados del modelo (17 columnas). <strong>Contacto: nombre</strong> y
+				<strong>Artículo: código</strong> son obligatorios; <strong>Número</strong> agrupa las líneas de una misma
+				factura. Si una factura de la planilla no tiene parecida en el Facturador se propone darla de alta.
+			</p>
+		</div>
+	</div>
+{/if}
+
+<!-- Importar multifactura desde Excel: comparación y sustitución/alta -->
+{#if importacion}
+	<ModalImportarFacturas
+		comparadas={importacion.comparadas}
+		servicios={servicios.map((s) => ({ id: s.id, contactoFacturacion: s.contactoFacturacion }))}
+		nombreArchivo={importacion.nombreArchivo}
+		onCerrar={() => (importacion = null)}
+		onAplicar={sustituirImportadas}
+	/>
+{/if}
+
 <!-- Histórico de envíos a facturar (solo Bandeja) -->
 {#if modalEnviados}
 	<ModalEnviadosFacturar onCerrar={() => (modalEnviados = false)} />
@@ -2744,6 +2888,22 @@
 	.selector .etiqueta { color: var(--texto-suave); font-size: .6rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 	.selector select { width: 100%; min-height: 2.5rem; appearance: none; padding: .5rem 2rem .5rem .7rem; border: 1px solid var(--borde); border-radius: .7rem; background-color: var(--superficie); background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right .7rem center; background-size: .65rem; color: var(--texto); font: inherit; font-size: .72rem; cursor: pointer; }
 	.btn-suave { border: 1px solid var(--borde); border-radius: .7rem; padding: .62rem .85rem; background: var(--superficie-alta); color: var(--texto-suave); font: inherit; font-size: .7rem; font-weight: 700; cursor: pointer; }
+	/* Modal chico de importar multifactura: descargar modelo o importar cambios. */
+	.fondo-importar { position: fixed; inset: 0; z-index: 94; display: grid; place-items: center; padding: 1rem; background: var(--velo-modal); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+	.modal-importar { width: min(560px, 100%); display: grid; gap: .9rem; padding: 1.1rem 1.2rem 1rem; border-radius: 1rem; background: var(--modal-fondo); box-shadow: var(--sombra-modal); }
+	.modal-importar-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+	.modal-importar-etq { font-size: .6rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--primario-texto); }
+	.modal-importar-cab h2 { margin: .15rem 0 0; font-size: 1.15rem; }
+	.modal-importar-cab p { margin: .2rem 0 0; color: var(--texto-suave); font-size: .78rem; }
+	.modal-importar-cerrar { width: 1.9rem; height: 1.9rem; border-radius: .55rem; border: 1px solid var(--borde); background: var(--superficie-suave); color: var(--texto-suave); cursor: pointer; font-size: 1.1rem; }
+	.modal-importar-opciones { display: grid; gap: .6rem; }
+	.modal-importar-opcion { display: grid; gap: .15rem; text-align: left; padding: .75rem .9rem; border: 1px solid var(--borde); border-radius: .75rem; background: var(--superficie-alta); cursor: pointer; }
+	.modal-importar-opcion:hover { border-color: var(--primario); }
+	.modal-importar-opcion:disabled { opacity: .5; cursor: default; }
+	.modal-importar-opcion strong { font-size: .86rem; color: var(--texto); }
+	.modal-importar-opcion small { font-size: .74rem; color: var(--texto-suave); }
+	.modal-importar-nota { margin: 0; font-size: .74rem; line-height: 1.45; color: var(--texto-suave); }
+	.modal-importar-nota strong { color: var(--texto); }
 	.mensaje { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: .7rem; font-size: .74rem; }
 	.error-mensaje { border: 1px solid var(--peligro-borde); background: var(--peligro-tenue); color: var(--peligro-texto); }
 	.ok-mensaje { border: 1px solid var(--exito-borde); background: var(--exito-tenue); color: var(--exito-texto); }

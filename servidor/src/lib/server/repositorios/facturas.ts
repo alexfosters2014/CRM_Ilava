@@ -668,6 +668,7 @@ export async function crearFacturaManual(datos: DatosFacturaManual): Promise<Fac
 export async function actualizarFactura(
 	id: number,
 	cambios: {
+		contactoFacturacion?: string;
 		comentarioGeneral?: string | null;
 		novedad?: string | null;
 		moneda?: '$' | 'USD';
@@ -858,7 +859,11 @@ export async function agregarLinea(
  * Elimina una línea de la factura de forma DEFINITIVA. La factura no puede
  * quedar sin líneas.
  */
-export async function eliminarLineaDefinitivo(facturaId: number, lineaId: number): Promise<void> {
+export async function eliminarLineaDefinitivo(
+	facturaId: number,
+	lineaId: number,
+	opciones?: { permitirUltima?: boolean }
+): Promise<void> {
 	await facturaEditable(facturaId);
 
 	const lineas = await db
@@ -866,7 +871,7 @@ export async function eliminarLineaDefinitivo(facturaId: number, lineaId: number
 		.from(facturaLineas)
 		.where(eq(facturaLineas.facturaId, facturaId));
 
-	if (lineas.length <= 1) {
+	if (lineas.length <= 1 && !opciones?.permitirUltima) {
 		throw new ErrorFactura('La factura tiene que tener al menos una línea');
 	}
 

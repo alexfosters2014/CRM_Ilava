@@ -183,6 +183,8 @@ recreaciones.
 | `GET` | `/api/plantillas` | Plantillas agrupadas por grupo de facturación |
 | `POST` | `/api/plantillas/eliminar` | Borrado lógico por lote (`{ ids: number[] }`) |
 | `POST` | `/api/plantillas/importar` | Importa filas de una planilla mensual |
+| `POST` | `/api/facturas/importar/comparar` | Compara una planilla con las facturas del Facturador: diferencias, similitud y acción sugerida (sustituir/alta/revisar) |
+| `POST` | `/api/facturas/importar` | Aplica los cambios: sustituye originales y da de alta facturas nuevas |
 | `GET` | `/api/clientes` | Lista de clientes |
 | `POST` | `/api/clientes` | Crea un cliente (`{nombre, email, telefono?}`) |
 | `GET` | `/api/clientes/:id` | Cliente por id |
@@ -662,6 +664,42 @@ casilla **Enviar por mail**, tildada por defecto. Al subir, ese valor se guarda
 en `documentos.enviar_por_correo`: si queda tildada, el adjunto se incluye en el
 envío por mail de la factura; si el usuario la destilda, el archivo se sube
 igual a Drive pero con la bandera en `false`.
+
+### Importar multifactura desde Excel (a la inversa)
+
+En la pestaña **Facturador**, el botón **Importar planilla** abre un modal con dos
+caminos:
+
+- **Descargar modelo**: descarga `MULTIFACTURACION MENSUAL - modelo.xlsx` con las
+  **17 columnas** del modelo real (hoja `VARIABLES PENDIENTE`): Contacto: nombre,
+  Fecha, Serie, Número, Moneda, Tipo de comprobante, Tipo de precio,
+  Artículo: código, Artículo: comentario, Cantidad, Importe unitario (x1),
+  Comentario, ID Cliente, EFactura: ID Compra, UTE fecha vencimiento:,
+  Detalle, Información Adicional, más 4 filas de ejemplo.
+- **Importar cambios**: lee el `.xlsx` con el lector de plantillas
+  (`leerPlantillasDesdeExcel`), agrupa las filas por contacto + número agrupador,
+  empareja cada factura con la más parecida del Facturador y abre el modal
+  `ModalImportarFacturas` (95vw x 95vh):
+  - **Izquierda**: solo el nombre del servicio de cada factura, con check
+    individual y check general (solo las viables).
+  - **Derecha**: **solo las diferencias** entre la original y la planilla, en
+    bloques General, Líneas de facturación, Adenda y Campos auxiliares. Las
+    columnas **Nuevo valor** tienen fondo ámbar; lo que no cambia no aparece.
+  - El emparejamiento puntúa comprobante, moneda, cantidad de líneas y, por
+    línea, código, descripción, cantidad y precio.
+  - Si una factura de la planilla **no tiene parecida** en el Facturador (o el
+    parecido es de baja confianza y no sirve para sustituir), se propone **darla
+    de alta** (`ALTA`); el servicio se sugiere si el contacto coincide exacto
+    con un servicio habilitado y si no se elige a mano. `REVISAR` queda para
+    cuando hay match pero el resultado no se puede aplicar.
+  - **Sustituir**: actualiza las líneas por código, agrega las nuevas, quita las
+    que ya no están y pisa la cabecera (`PROCESO` o `PENDIENTE`).
+    **Regla de piso**: los campos auxiliares (ID Compra, UTE fecha vencimiento,
+    Detalle, Información Adicional) se pisan aunque la planilla venga vacía; el
+    resto de la cabecera solo se pisa si tiene valor.
+  - Endpoints: `POST /api/facturas/importar/comparar` y `POST /api/facturas/importar`.
+
+Mockup de referencia: `ejemplos-importar-facturas/index.html`.
 
 ### Modal de documento
 
