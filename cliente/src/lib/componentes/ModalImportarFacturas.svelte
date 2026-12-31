@@ -510,7 +510,20 @@
 	.alta-servicio { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; flex-wrap: wrap; }
 	.alta-servicio select { min-width: 16rem; }
 
-	.dif { overflow-y: auto; overflow-x: auto; padding: 0.9rem 1rem 1.4rem; display: grid; gap: 0.9rem; align-content: start; min-height: 0; }
+	/*
+	 * El grupo derecho scrollea entero (vertical y horizontal). Se usa flex en
+	 * columna con hijos que NO se encogen (`flex: 0 0 auto`): con grid de altura
+	 * fija los bloques se comprimían al alto del modal y `overflow: hidden`
+	 * tapaba filas (p. ej. "Tipo de comprobante"). Cada recuadro debe medir lo
+	 * que su contenido pide.
+	 */
+	.dif {
+		overflow-y: auto; overflow-x: auto;
+		padding: 0.9rem 1rem 1.4rem;
+		display: flex; flex-direction: column; gap: 0.9rem;
+		min-height: 0;
+	}
+	.dif > * { flex: 0 0 auto; }
 
 	.aviso {
 		padding: 0.6rem 0.9rem; border-radius: 0.6rem; border: 1px solid var(--borde);
@@ -520,7 +533,7 @@
 	.aviso.naranja { border-color: var(--alerta-borde); background: var(--alerta-tenue); color: var(--alerta-texto); }
 	.aviso b { color: var(--texto); }
 
-	.bloque-dif { border: 1px solid var(--borde); border-radius: 0.75rem; overflow: hidden; background: var(--superficie-suave); min-width: 0; }
+	.bloque-dif { border: 1px solid var(--borde); border-radius: 0.75rem; overflow: hidden; background: var(--superficie-suave); }
 	.bloque-dif > h3 {
 		margin: 0; padding: 0.5rem 0.9rem; background: var(--superficie-alta);
 		font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-tenue);
