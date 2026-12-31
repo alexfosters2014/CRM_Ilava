@@ -226,7 +226,8 @@ export {
 	listarFacturas,
 	listarVariables,
 	marcarEnviosVistos,
-	marcarFacturadas
+	marcarFacturadas,
+	sincronizarFacturaConPlantilla
 } from './facturas.ts';
 
 export {

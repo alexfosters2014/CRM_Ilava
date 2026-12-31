@@ -168,6 +168,22 @@ export async function copiarFactura(id: number): Promise<FacturaListado> {
 }
 
 /**
+ * Sincroniza la factura con su plantilla de origen: actualiza cabecera,
+ * snapshot del servicio y líneas con lo que la plantilla tiene hoy.
+ */
+export async function sincronizarFacturaConPlantilla(id: number): Promise<FacturaListado> {
+	const res = await fetch(`/api/facturas/${id}/sincronizar-plantilla`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: '{}'
+	});
+
+	if (!res.ok) throw new Error(await leerError(res, 'No se pudo sincronizar la factura con la plantilla'));
+	const datos = (await res.json()) as { ok: boolean; factura: FacturaListado };
+	return datos.factura;
+}
+
+/**
  * Importación "a la inversa" de multifactura desde Excel.
  *
  * El `.xlsx` se lee en el navegador con `leerPlantillasDesdeExcel` (mismo

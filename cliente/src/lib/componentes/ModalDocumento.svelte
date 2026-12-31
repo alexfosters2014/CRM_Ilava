@@ -79,6 +79,12 @@
 		onMarcarPendiente?: () => void;
 		onFacturadoManual?: () => Promise<void> | void;
 		onEliminarDocumento?: () => void;
+		/**
+		 * Sincroniza la factura con su plantilla de origen (solo Facturador).
+		 * Devuelve `true` si aplicó la sincronización; `false` si se canceló o falló.
+		 */
+		onSincronizarPlantilla?: () => boolean | Promise<boolean>;
+		sincronizandoPlantilla?: boolean;
 		/** Muestra el título tachado (factura facturada manualmente). */
 		tituloTachado?: boolean;
 		/**
@@ -138,6 +144,8 @@
 		onMarcarPendiente,
 		onFacturadoManual,
 		onEliminarDocumento,
+		onSincronizarPlantilla,
+		sincronizandoPlantilla = false,
 		tituloTachado = false,
 		documentosEntidad,
 		modoCreacion = false,
@@ -283,6 +291,21 @@
 	let modalFacturadoManual = $state(false);
 	let errorFacturadoManual = $state<string | null>(null);
 	let procesandoFacturadoManual = $state(false);
+
+	/** Pide al padre sincronizar la factura y descarta borradores solo si aplicó. */
+	async function sincronizarPlantilla() {
+		if (!onSincronizarPlantilla || ocupado || sincronizandoPlantilla || cerrando) return;
+		errorAlta = null;
+		try {
+			const aplicada = await onSincronizarPlantilla();
+			if (aplicada) {
+				borradores = [];
+				huboCambios = false;
+			}
+		} catch (e) {
+			errorAlta = (e as Error).message || 'No se pudo sincronizar la factura con la plantilla';
+		}
+	}
 
 	/** Marca que el documento cambió y delega el guardado granular al padre. */
 	function aplicarCabecera(campo: CampoDocumento, valor: string | number | null) {
@@ -933,7 +956,20 @@
 					<p class="subtitulo">{documento.subtitulo}</p>
 				</div>
 			{/if}
-			<button type="button" class="btn-cerrar" aria-label="Cerrar" onclick={() => void intentarCerrar()}>×</button>
+			<div class="cabecera-acciones">
+				{#if onSincronizarPlantilla}
+					<button
+						type="button"
+						class="btn-sincronizar-plantilla"
+						disabled={ocupado || sincronizandoPlantilla || cerrando}
+						onmousedown={(evento) => evento.preventDefault()}
+						onclick={() => void sincronizarPlantilla()}
+					>
+						{sincronizandoPlantilla ? 'Sincronizando…' : 'Sincronizar plantilla'}
+					</button>
+				{/if}
+				<button type="button" class="btn-cerrar" aria-label="Cerrar" onclick={() => void intentarCerrar()}>×</button>
+			</div>
 		</header>
 
 		<div class="modal-cuerpo">
@@ -1639,6 +1675,35 @@
 
 	.modal-cabecera.creacion {
 		align-items: flex-start;
+	}
+
+	.cabecera-acciones {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-shrink: 0;
+	}
+
+	.btn-sincronizar-plantilla {
+		padding: 0.42rem 0.7rem;
+		border: 1px solid var(--primario-borde);
+		border-radius: 0.5rem;
+		background: var(--primario-tenue);
+		color: var(--primario-texto);
+		font: inherit;
+		font-size: 0.7rem;
+		font-weight: 700;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.btn-sincronizar-plantilla:hover:not(:disabled) {
+		border-color: var(--primario);
+	}
+
+	.btn-sincronizar-plantilla:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	.cabecera-creacion {

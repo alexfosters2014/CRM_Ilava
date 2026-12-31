@@ -3,6 +3,7 @@
 	import { cerrarAlClicFondo } from '#lib/componentes/cerrar-fondo.ts';
 	import { iconos } from '#lib/componentes/iconos.ts';
 	import { confirmar } from '#lib/componentes/confirmacion.svelte.ts';
+	import { notificar } from '#lib/componentes/notificaciones.svelte.ts';
 	import {
 		actualizarFactura,
 		actualizarLineaFactura,
@@ -24,6 +25,7 @@
 		listarVariables,
 		marcarFacturadas,
 		obtenerConfiguracionFacturacion,
+		sincronizarFacturaConPlantilla,
 		type Catalogos,
 		type ConteoDocumentos,
 		type EstadoFactura,
@@ -106,6 +108,7 @@
 	let fechaGeneralFacturacion = $state<string | null>(null);
 	let cargando = $state(true);
 	let ocupado = $state(false);
+	let sincronizandoPlantilla = $state(false);
 	let copiandoId = $state<number | null>(null);
 	let error = $state<string | null>(null);
 	let aviso = $state<string | null>(null);
@@ -1590,6 +1593,38 @@
 		modalFactura = facturas.find((factura) => factura.id === modalFactura?.id) ?? null;
 	}
 
+	/**
+	 * Sincroniza la factura abierta con su plantilla de origen: pide confirmación
+	 * (pisa ediciones manuales) y recarga el modal con el resultado.
+	 */
+	async function sincronizarPlantillaDocumento(): Promise<boolean> {
+		if (!modalFactura || vista !== 'facturador') return false;
+		const facturaId = modalFactura.id;
+		const confirmado = await confirmar({
+			titulo: 'Sincronizar con la plantilla',
+			mensaje:
+				'Se reemplazan la cabecera y las líneas de la factura con los datos actuales de su plantilla de origen. Se pierden los cambios hechos a mano en esta factura.',
+			etiquetaConfirmar: 'Sincronizar'
+		});
+		if (!confirmado) return false;
+
+		sincronizandoPlantilla = true;
+		ocupado = true;
+		error = null;
+		try {
+			await sincronizarFacturaConPlantilla(facturaId);
+			await sincronizarModal();
+			notificar('Factura sincronizada con la plantilla', 'exito');
+			return true;
+		} catch (e) {
+			error = (e as Error).message || 'No se pudo sincronizar la factura con la plantilla';
+			return false;
+		} finally {
+			sincronizandoPlantilla = false;
+			ocupado = false;
+		}
+	}
+
 	async function guardarCabeceraDocumento(campo: CampoDocumento, valor: string | number | null) {
 		if (!modalFactura || vista !== 'facturador') return;
 		const id = modalFactura.id;
@@ -2565,6 +2600,10 @@
 			: undefined}
 		onFacturadoManual={vista === 'facturador' ? marcarFacturadoManual : undefined}
 		onEliminarDocumento={vista === 'facturador' ? eliminarDesdeModal : undefined}
+		onSincronizarPlantilla={vista === 'facturador' && modalFactura?.plantillaId != null
+			? sincronizarPlantillaDocumento
+			: undefined}
+		{sincronizandoPlantilla}
 		tituloTachado={modalFactura?.facturadoManual === true}
 	/>
 {/if}

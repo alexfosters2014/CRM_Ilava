@@ -390,6 +390,156 @@ export async function crearDesdePlantillas(
 }
 
 /**
+ * Sincroniza una factura con su plantilla de origen: pisa la cabecera, el
+ * snapshot del servicio y las líneas con lo que la plantilla tiene hoy,
+ * espejando el mismo mapeo que `crearDesdePlantillas`.
+ *
+ * Solo se permite en facturas editables (PROCESO/PENDIENTE) que vengan de una
+ * plantilla viva y con líneas. No toca lo propio de la factura: período,
+ * fecha, estado, número, origen, datos de captura ni marcas de facturación.
+ */
+export async function sincronizarFacturaConPlantilla(facturaId: number): Promise<FacturaListado> {
+	await db.transaction(async (tx) => {
+		const [factura] = await tx
+			.select({
+				id: facturas.id,
+				plantillaId: facturas.plantillaId,
+				estado: facturas.estado
+			})
+			.from(facturas)
+			.where(and(eq(facturas.id, facturaId), isNull(facturas.eliminadoEn)))
+			.limit(1);
+
+		if (!factura) throw new ErrorFactura('La factura no existe');
+		if (!ESTADOS_EDITABLES.has(factura.estado)) {
+			throw new ErrorFactura('La factura ya no es editable');
+		}
+		if (factura.plantillaId == null) {
+			throw new ErrorFactura('La factura no viene de una plantilla');
+		}
+
+		const [cabecera] = await tx
+			.select({
+				id: plantillas.id,
+				grupoId: sql<number>`coalesce(${plantillas.grupoId}, ${servicios.grupoId})`,
+				servicioId: plantillas.servicioId,
+				contactoFacturacion: servicios.contactoFacturacion,
+				nombreFantasia: servicios.nombreFantasia,
+				numeracion: servicios.numeracion,
+				tipoNumeracion: servicios.tipoNumeracion,
+				tipoGestion: tiposGestion.nombre,
+				tipoCliente: tiposCliente.nombre,
+				modalidadCobranza: modalidadesCobranza.nombre,
+				tipoGestionFacturacion: tiposGestionFacturacion.nombre,
+				comentarioGestionFacturacion: servicios.comentarioGestionFacturacion,
+				moneda: monedas.codigo,
+				tipoComprobante: tiposComprobantes.nombre,
+				tipoPrecio: tiposPrecios.nombre,
+				idCliente: plantillas.idCliente,
+				serie: plantillas.serie,
+				llevaAdjuntos: plantillas.llevaAdjuntos,
+				etiquetaEnvio: plantillas.etiquetaEnvio,
+				etiquetaId: plantillas.etiquetaId,
+				correoEnvio: plantillas.correoEnvio,
+				envioFactura: plantillas.envioFactura,
+				comentarioGeneral: plantillas.comentarioGeneral,
+				novedad: plantillas.novedad,
+				idCompra: plantillas.idCompra,
+				detalleAuxiliar: plantillas.detalleAuxiliar,
+				uteVencimiento: plantillas.uteVencimiento,
+				informacionAdicional: plantillas.informacionAdicional
+			})
+			.from(plantillas)
+			.innerJoin(servicios, eq(plantillas.servicioId, servicios.id))
+			.leftJoin(tiposGestion, eq(servicios.tipoGestionId, tiposGestion.id))
+			.leftJoin(tiposCliente, eq(servicios.tipoClienteId, tiposCliente.id))
+			.leftJoin(modalidadesCobranza, eq(servicios.modalidadCobranzaId, modalidadesCobranza.id))
+			.leftJoin(
+				tiposGestionFacturacion,
+				eq(servicios.tipoGestionFacturacionId, tiposGestionFacturacion.id)
+			)
+			.leftJoin(monedas, eq(plantillas.monedaId, monedas.id))
+			.leftJoin(tiposComprobantes, eq(plantillas.tipoComprobanteId, tiposComprobantes.id))
+			.leftJoin(tiposPrecios, eq(plantillas.tipoPrecioId, tiposPrecios.id))
+			.where(and(eq(plantillas.id, factura.plantillaId), isNull(plantillas.eliminadoEn)))
+			.limit(1);
+
+		if (!cabecera) throw new ErrorFactura('La plantilla de origen ya no existe');
+
+		const lineas = await tx
+			.select({
+				articuloId: plantillasLineas.articuloId,
+				codigo: articulos.codigo,
+				descripcion: articulos.descripcion,
+				cantidad: plantillasLineas.cantidad,
+				importeUnitario: plantillasLineas.importeUnitario,
+				detalle: plantillasLineas.detalle,
+				comentario: plantillasLineas.comentario
+			})
+			.from(plantillasLineas)
+			.innerJoin(articulos, eq(plantillasLineas.articuloId, articulos.id))
+			.where(eq(plantillasLineas.plantillaId, cabecera.id))
+			.orderBy(asc(plantillasLineas.id));
+
+		if (lineas.length === 0) {
+			throw new ErrorFactura('La plantilla no tiene líneas para sincronizar');
+		}
+
+		await tx
+			.update(facturas)
+			.set({
+				grupoId: cabecera.grupoId,
+				servicioId: cabecera.servicioId,
+				contactoFacturacion: cabecera.contactoFacturacion,
+				nombreFantasia: cabecera.nombreFantasia,
+				numeracion: cabecera.numeracion,
+				tipoNumeracion: cabecera.tipoNumeracion ?? 'SIN_NUMERACION',
+				tipoGestion: cabecera.tipoGestion ?? 'NORMAL',
+				tipoCliente: cabecera.tipoCliente ?? 'EMPRESA',
+				modalidadCobranza: cabecera.modalidadCobranza ?? 'TRANSFERENCIA',
+				tipoGestionFacturacion: cabecera.tipoGestionFacturacion ?? 'NORMAL',
+				comentarioGestionFacturacion: cabecera.comentarioGestionFacturacion,
+				moneda: cabecera.moneda ?? '$',
+				tipoComprobante: cabecera.tipoComprobante,
+				tipoPrecio: cabecera.tipoPrecio,
+				idCliente: cabecera.idCliente,
+				serie: cabecera.serie,
+				llevaAdjuntos: cabecera.llevaAdjuntos,
+				etiquetaEnvio: cabecera.etiquetaEnvio,
+				etiquetaId: cabecera.etiquetaId,
+				correoEnvio: cabecera.correoEnvio,
+				envioFactura: cabecera.envioFactura ?? 'SIEMPRE',
+				comentarioGeneral: cabecera.comentarioGeneral,
+				novedad: cabecera.novedad,
+				idCompra: cabecera.idCompra,
+				detalleAuxiliar: cabecera.detalleAuxiliar,
+				uteVencimiento: cabecera.uteVencimiento,
+				informacionAdicional: cabecera.informacionAdicional,
+				actualizadoEn: new Date()
+			})
+			.where(eq(facturas.id, facturaId));
+
+		await tx.delete(facturaLineas).where(eq(facturaLineas.facturaId, facturaId));
+		await tx.insert(facturaLineas).values(
+			lineas.map((linea) => ({
+				facturaId,
+				articuloId: linea.articuloId,
+				codigo: linea.codigo,
+				descripcion: linea.descripcion,
+				cantidad: linea.cantidad,
+				importeUnitario: linea.importeUnitario,
+				detalle: linea.detalle,
+				comentario: linea.comentario
+			}))
+		);
+	});
+
+	const sincronizada = (await listarFacturas()).find((factura) => factura.id === facturaId);
+	if (!sincronizada) throw new ErrorFactura('No se pudo leer la factura sincronizada');
+	return sincronizada;
+}
+
+/**
  * Copia una factura del Facturador: cabecera y líneas, con la misma plantilla
  * y período. No copia documentos/adjuntos (viven en `documentos` por entidad).
  * La copia nace en PROCESO para poder editarse antes de enviarla a Bandeja.

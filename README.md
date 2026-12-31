@@ -185,6 +185,7 @@ recreaciones.
 | `POST` | `/api/plantillas/importar` | Importa filas de una planilla mensual |
 | `POST` | `/api/facturas/importar/comparar` | Compara una planilla con las facturas del Facturador: diferencias, similitud y acción sugerida (sustituir/alta/revisar) |
 | `POST` | `/api/facturas/importar` | Aplica los cambios: sustituye originales y da de alta facturas nuevas |
+| `POST` | `/api/facturas/:id/sincronizar-plantilla` | Sincroniza una factura editable con su plantilla de origen: cabecera, snapshot del servicio y líneas |
 | `GET` | `/api/clientes` | Lista de clientes |
 | `POST` | `/api/clientes` | Crea un cliente (`{nombre, email, telefono?}`) |
 | `GET` | `/api/clientes/:id` | Cliente por id |
@@ -722,6 +723,14 @@ elige de un panel con **F2** / `Ctrl+K`, que muestra el nombre debajo del códig
 La copia desde Plantillas es un **snapshot**: agregar, editar o borrar líneas en
 una factura no toca la plantilla, y editar o reimportar la plantilla no toca las
 facturas ya creadas.
+
+En el Facturador, una factura editable (`PROCESO` o `PENDIENTE`) que venga de una
+plantilla muestra el botón **Sincronizar plantilla** en la cabecera del modal
+(esquina superior derecha, junto a la ×). Pide confirmación y reemplaza la
+cabecera, el snapshot del servicio y las líneas por lo que la plantilla tiene
+hoy; no toca período, fecha, estado, número ni marcas de la factura. Si la
+plantilla fue eliminada, no tiene líneas o la factura ya no es editable, muestra
+el error y no modifica nada (`POST /api/facturas/:id/sincronizar-plantilla`).
 
 ### Bandeja: cola de trabajo
 
