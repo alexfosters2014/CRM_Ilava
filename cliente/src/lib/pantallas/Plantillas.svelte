@@ -1301,6 +1301,7 @@
 												<button
 													type="button"
 													class="chip chip-cliente"
+													class:sin-id={plantilla.idCliente === null}
 													onclick={() => empezarIdCliente(plantilla)}
 													title="Editar ID de cliente"
 												>
@@ -2146,8 +2147,9 @@
 		line-height: 1.2;
 		cursor: pointer;
 	}
-	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
-	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
+	.chip-cliente { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
+	.chip-cliente.sin-id { border-style: dashed; border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-tenue); }
+	.chip-destino { border-color: var(--marron-borde); background: var(--marron-tenue); color: var(--marron-texto); cursor: default; }
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.lista-omitidos { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow: auto; }
 	.lista-omitidos li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem .55rem; border: var(--lista-linea-grosor, 1px) solid var(--lista-linea-color, var(--borde-suave)); border-radius: .55rem; font-size: .72rem; }

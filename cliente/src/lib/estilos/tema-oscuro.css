@@ -103,6 +103,9 @@
 	--rosa-texto: #f9a8d4;
 	--rosa-tenue: #4a1030;
 	--rosa-borde: #9d174d;
+	--marron-texto: #e6c8a8;
+	--marron-tenue: #3a2417;
+	--marron-borde: #8a5a36;
 
 	/* Bloques del modal de documento (claro + oscuro). */
 	--bloque-datos-fondo: rgba(45, 212, 191, 0.09);

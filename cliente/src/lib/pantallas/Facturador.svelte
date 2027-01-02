@@ -2130,6 +2130,7 @@
 										<button
 											type="button"
 											class="chip chip-cliente"
+											class:sin-id={factura.idCliente === null}
 											disabled={vista !== 'facturador'}
 											onclick={() => empezarIdClienteFactura(factura)}
 											title="Editar ID de cliente"
@@ -2993,8 +2994,9 @@
 		cursor: pointer;
 	}
 	.chip:disabled { opacity: .75; cursor: default; }
-	.chip-cliente { border-color: var(--rosa-borde); background: var(--rosa-tenue); color: var(--rosa-texto); }
-	.chip-destino { border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-suave); cursor: default; }
+	.chip-cliente { border-color: var(--primario-borde); background: var(--primario-tenue); color: var(--primario-texto); }
+	.chip-cliente.sin-id { border-style: dashed; border-color: var(--borde); background: var(--superficie-alta); color: var(--texto-tenue); }
+	.chip-destino { border-color: var(--marron-borde); background: var(--marron-tenue); color: var(--marron-texto); cursor: default; }
 
 	.chip.entrada-id { width: 4.2rem; text-align: center; }
 	.meta { display: block; color: var(--texto-suave); font-size: .62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
