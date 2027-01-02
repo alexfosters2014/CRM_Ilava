@@ -1,24 +1,22 @@
 import * as XLSX from 'xlsx';
 import type { FacturaListado } from '#lib/servicios-datos-api/index.ts';
-import { formatearFecha } from './fechas.ts';
 
 /**
  * Capa: Servicios (frontend) — planilla de multifacturación.
  *
- * Genera el mismo `.xlsx` que se importa (20 columnas, una fila por línea) para
+ * Genera el `.xlsx` que emite Bandeja (19 columnas, una fila por línea) para
  * alimentar al facturador externo. Los datos que son del documento —contacto,
  * fecha, serie, número, moneda, comprobante, precio, adenda, ID cliente y los
- * cuatro auxiliares— se repiten en cada línea de la factura. Las dos últimas
- * columnas son de exportación: `Artículo: nombre` repite el texto de
- * `Artículo: comentario` y `Porcentaje de Descuento` queda vacía.
+ * cuatro auxiliares— se repiten en cada línea de la factura. `Porcentaje de
+ * Descuento` y `Artículo: nombre` quedan siempre vacías.
  */
 
 export const HOJA_MULTIFACTURACION = 'VARIABLES PENDIENTE';
 
 /**
- * Encabezados del modelo real que se entrega para completar (`MULTIFACTURACION
- * MENSUAL - modelo.xlsx`): 17 columnas, las mismas que el exportador escribe
- * al principio. El importador acepta el modelo de 17 o el exportado de 20.
+ * Encabezados del modelo real de 17 columnas que se entrega para completar
+ * (`MULTIFACTURACION MENSUAL - modelo.xlsx`, botón "Descargar modelo" del
+ * Facturador). El importador acepta el modelo de 17 o el exportado de 19/20.
  */
 export const ENCABEZADOS_MODELO_MULTIFACTURACION = [
 	'Contacto: nombre / Mostrar como',
@@ -40,7 +38,37 @@ export const ENCABEZADOS_MODELO_MULTIFACTURACION = [
 	'Información Adicional'
 ] as const;
 
-/** Encabezados en el orden exacto de la planilla modelo. */
+/**
+ * Encabezados exactos de la planilla que emite Bandeja (19 columnas): sin
+ * `Grupo Facturación`, con `Información Adicional` después de `Detalle` y las
+ * dos columnas vacías al final (`Porcentaje de Descuento`, `Artículo: nombre`).
+ */
+export const ENCABEZADOS_BANDEJA = [
+	'Contacto: nombre / Mostrar como',
+	'Fecha',
+	'Serie',
+	'Número',
+	'Moneda',
+	'Tipo de comprobante',
+	'Tipo de precio',
+	'Artículo: código',
+	'Artículo: comentario',
+	'Cantidad',
+	'Importe unitario (x1)',
+	'Comentario',
+	'EFactura: ID Compra',
+	'UTE fecha vencimiento:',
+	'Detalle',
+	'Información Adicional',
+	'ID Cliente',
+	'Porcentaje de Descuento',
+	'Artículo: nombre'
+] as const;
+
+/**
+ * Encabezados de la planilla modelo de Plantillas y de la exportación para
+ * actualización masiva (20 columnas, incluye `Grupo Facturación`).
+ */
 export const ENCABEZADOS_MULTIFACTURACION = [
 	'Contacto: nombre / Mostrar como',
 	'Fecha',
@@ -64,7 +92,7 @@ export const ENCABEZADOS_MULTIFACTURACION = [
 	'Porcentaje de Descuento'
 ] as const;
 
-export type CeldaMultifacturacion = string | number;
+export type CeldaMultifacturacion = string | number | Date | undefined | null;
 
 export interface OpcionesMultifacturacion {
 	/** Serie configurada en Configuración → Facturación. */
@@ -80,6 +108,25 @@ function numero(valor: string): number {
 
 function texto(valor: string | null | undefined): string {
 	return (valor ?? '').trim();
+}
+
+/** Fecha ISO (YYYY-MM-DD) como fecha real de Excel (serial con formato fecha). */
+function fechaExcel(valor: string | null | undefined): Date | undefined {
+	const coincidencia = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto(valor));
+	if (!coincidencia) return undefined;
+	const anio = Number(coincidencia[1]);
+	const mes = Number(coincidencia[2]);
+	const dia = Number(coincidencia[3]);
+	if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return undefined;
+	return new Date(anio, mes - 1, dia);
+}
+
+/** Código de artículo como entero; si no es numérico se conserva el texto. */
+function enteroCodigo(valor: string): number | string | undefined {
+	const limpio = texto(valor);
+	if (!limpio) return undefined;
+	if (/^-?\d+$/.test(limpio)) return Number.parseInt(limpio, 10);
+	return limpio;
 }
 
 /**
@@ -102,20 +149,18 @@ export function construirFilas(
 
 		const filaBase = {
 			contacto: texto(factura.contactoFacturacion),
-			fecha: formatearFecha(factura.fecha),
+			fecha: fechaExcel(factura.fecha),
 			serie,
 			numero: numeroFactura,
 			moneda: texto(factura.moneda),
 			tipoComprobante: texto(factura.tipoComprobante),
 			tipoPrecio: texto(factura.tipoPrecio),
 			comentario: texto(factura.comentarioGeneral),
-			idCliente: factura.idCliente ?? '',
-			idCompra: texto(factura.idCompra),
-			vencimiento: formatearFecha(factura.uteVencimiento),
-			detalleAuxiliar: texto(factura.detalleAuxiliar),
-			informacionAdicional: texto(factura.informacionAdicional),
-			// Grupo al que pertenece la factura: se usa al reimportar la planilla.
-			grupoFacturacion: texto(factura.grupoNombre)
+			idCliente: factura.idCliente ?? undefined,
+			idCompra: texto(factura.idCompra) || undefined,
+			vencimiento: fechaExcel(factura.uteVencimiento),
+			detalleAuxiliar: texto(factura.detalleAuxiliar) || undefined,
+			informacionAdicional: texto(factura.informacionAdicional) || undefined
 		};
 
 		for (const linea of factura.lineas) {
@@ -128,19 +173,18 @@ export function construirFilas(
 				filaBase.moneda,
 				filaBase.tipoComprobante,
 				filaBase.tipoPrecio,
-				texto(linea.codigo),
+				enteroCodigo(linea.codigo),
 				articuloComentario,
 				numero(linea.cantidad),
 				numero(linea.importeUnitario),
 				filaBase.comentario,
-				filaBase.idCliente,
 				filaBase.idCompra,
 				filaBase.vencimiento,
 				filaBase.detalleAuxiliar,
 				filaBase.informacionAdicional,
-				filaBase.grupoFacturacion,
-				articuloComentario,
-				''
+				filaBase.idCliente,
+				undefined,
+				undefined
 			]);
 		}
 
@@ -150,9 +194,9 @@ export function construirFilas(
 	return filas;
 }
 
-/** Libro de Excel con la hoja y los anchos de la planilla modelo. */
+/** Libro de Excel con la hoja y los anchos de la planilla que emite Bandeja. */
 export function construirLibro(filas: CeldaMultifacturacion[][]): XLSX.WorkBook {
-	const hoja = XLSX.utils.aoa_to_sheet([[...ENCABEZADOS_MULTIFACTURACION], ...filas]);
+	const hoja = XLSX.utils.aoa_to_sheet([[...ENCABEZADOS_BANDEJA], ...filas]);
 	hoja['!cols'] = [
 		{ wch: 34 },
 		{ wch: 11 },
@@ -166,14 +210,13 @@ export function construirLibro(filas: CeldaMultifacturacion[][]): XLSX.WorkBook 
 		{ wch: 10 },
 		{ wch: 18 },
 		{ wch: 60 },
-		{ wch: 11 },
 		{ wch: 18 },
 		{ wch: 20 },
 		{ wch: 26 },
 		{ wch: 26 },
-		{ wch: 16 },
-		{ wch: 38 },
-		{ wch: 24 }
+		{ wch: 11 },
+		{ wch: 24 },
+		{ wch: 38 }
 	];
 
 	const libro = XLSX.utils.book_new();
@@ -378,9 +421,37 @@ export function descargarModeloMultifacturacion(archivo = ARCHIVO_MODELO): void 
 	descargarLibro(construirLibroModelo(), archivo);
 }
 
-/** Libro de plantilla: los 20 encabezados y cuatro filas de ejemplo. */
+/** Libro de plantilla de Plantillas: los 20 encabezados y cuatro filas de ejemplo. */
 export function construirLibroPlantilla(): XLSX.WorkBook {
-	return construirLibro(FILAS_EJEMPLO_PLANTILLA);
+	const hoja = XLSX.utils.aoa_to_sheet([
+		[...ENCABEZADOS_MULTIFACTURACION],
+		...FILAS_EJEMPLO_PLANTILLA
+	]);
+	hoja['!cols'] = [
+		{ wch: 34 },
+		{ wch: 11 },
+		{ wch: 7 },
+		{ wch: 9 },
+		{ wch: 8 },
+		{ wch: 20 },
+		{ wch: 16 },
+		{ wch: 14 },
+		{ wch: 38 },
+		{ wch: 10 },
+		{ wch: 18 },
+		{ wch: 60 },
+		{ wch: 11 },
+		{ wch: 18 },
+		{ wch: 20 },
+		{ wch: 26 },
+		{ wch: 26 },
+		{ wch: 16 },
+		{ wch: 38 },
+		{ wch: 24 }
+	];
+	const libro = XLSX.utils.book_new();
+	XLSX.utils.book_append_sheet(libro, hoja, HOJA_MULTIFACTURACION);
+	return libro;
 }
 
 /** Descarga un libro en el navegador. */

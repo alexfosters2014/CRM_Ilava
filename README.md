@@ -788,15 +788,24 @@ La fecha y la vía se sellan al pasar a `FACTURADO` (`facturado_en`,
 
 #### Planilla de multifacturación
 
-Mismas 18 columnas y mismo orden que la planilla que se importa, más dos
-columnas al final, una fila por línea. `Artículo: nombre` repite el texto de
-`Artículo: comentario` y `Porcentaje de Descuento` queda vacía; ambas se derivan
-al exportar y no se persisten. La **serie** sale de Configuración → Facturación
-(por defecto `A`, seed) y el **Número** es simbólico: arranca en 1 y suma de a uno
-por factura, agrupando todas sus líneas. Los datos del documento (contacto, fecha,
-ID cliente, adenda, serie/número, los 4 auxiliares y el grupo de facturación) se
-repiten en cada línea. El archivo se puede reimportar: el número funciona como
-agrupador de la plantilla y `Grupo Facturación` asigna el grupo al reimportarla.
+La planilla que emite Bandeja tiene **19 columnas exactas**, una fila por línea:
+`Contacto: nombre / Mostrar como`, `Fecha`, `Serie`, `Número`, `Moneda`,
+`Tipo de comprobante`, `Tipo de precio`, `Artículo: código`,
+`Artículo: comentario`, `Cantidad`, `Importe unitario (x1)`, `Comentario`,
+`EFactura: ID Compra`, `UTE fecha vencimiento:`, `Detalle`,
+`Información Adicional`, `ID Cliente`, `Porcentaje de Descuento` y
+`Artículo: nombre`. No incluye `Grupo Facturación`.
+
+Formatos: `Fecha` (y `UTE fecha vencimiento:` cuando tiene valor) salen como
+fecha real de Excel; `Número` y `Artículo: código` como enteros numéricos;
+`Cantidad` e `Importe unitario (x1)` como números decimales.
+`Porcentaje de Descuento` y `Artículo: nombre` quedan siempre vacías. La
+**serie** sale de Configuración → Facturación (por defecto `A`, seed) y el
+**Número** es simbólico: arranca en 1 y suma de a uno por factura, agrupando
+todas sus líneas. Los datos del documento se repiten en cada línea. El archivo
+se puede reimportar (el número funciona como agrupador); como no trae
+`Grupo Facturación`, al reimportar la plantilla conserva o hereda el grupo según
+corresponda.
 
 ### Variables
 
