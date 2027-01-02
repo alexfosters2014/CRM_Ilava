@@ -842,6 +842,7 @@ export async function actualizarFactura(
 		etiquetaEnvio?: string | null;
 		informacionAdicional?: string | null;
 		envioFactura?: 'SIEMPRE' | 'NUNCA';
+		llevaAdjuntos?: boolean;
 	}
 ): Promise<number | undefined> {
 	const cambiosFinales = { ...cambios };

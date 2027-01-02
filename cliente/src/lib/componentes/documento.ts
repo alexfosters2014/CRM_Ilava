@@ -42,6 +42,8 @@ export interface DocumentoEditable {
 	etiquetaId: number | null;
 	/** ¿Se envía por mail? Propia de la plantilla o de la factura. */
 	envioFactura: 'SIEMPRE' | 'NUNCA';
+	/** La factura exige al menos un adjunto manual marcado para enviar. */
+	llevaAdjuntos?: boolean;
 	lineas: LineaDocumento[];
 }
 
@@ -60,7 +62,8 @@ export type CampoDocumento =
 	| 'uteVencimiento'
 	| 'informacionAdicional'
 	| 'etiquetaId'
-	| 'envioFactura';
+	| 'envioFactura'
+	| 'llevaAdjuntos';
 
 /** Cambios posibles sobre una línea. */
 export interface CambiosLineaDocumento {

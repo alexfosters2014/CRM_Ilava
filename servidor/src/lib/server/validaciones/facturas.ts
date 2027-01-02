@@ -96,7 +96,9 @@ export const actualizarFacturaSchema = z
 		/** Etiqueta de destino del envío. Sin etiqueta = mails generales. */
 		etiquetaId: z.number().int().positive().nullish(),
 		/** Envío por mail solo para esta factura. */
-		envioFactura: z.enum(['SIEMPRE', 'NUNCA']).optional()
+		envioFactura: z.enum(['SIEMPRE', 'NUNCA']).optional(),
+		/** Exige al menos un adjunto manual marcado para enviar (como la plantilla). */
+		llevaAdjuntos: z.boolean().optional()
 	})
 	.refine((datos) => Object.keys(datos).length > 0, 'No hay cambios para aplicar');
 

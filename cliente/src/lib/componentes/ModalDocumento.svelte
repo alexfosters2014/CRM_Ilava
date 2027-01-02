@@ -87,6 +87,8 @@
 		sincronizandoPlantilla?: boolean;
 		/** Muestra el título tachado (factura facturada manualmente). */
 		tituloTachado?: boolean;
+		/** Muestra el switch "Adjunto obligatorio" (solo en facturas). */
+		mostrarAdjuntoObligatorio?: boolean;
 		/**
 		 * Modo alta desde cero (factura manual): el título se reemplaza por un
 		 * buscador de servicios y el pie muestra "Crear factura".
@@ -147,6 +149,7 @@
 		onSincronizarPlantilla,
 		sincronizandoPlantilla = false,
 		tituloTachado = false,
+		mostrarAdjuntoObligatorio = false,
 		documentosEntidad,
 		modoCreacion = false,
 		servicios = [],
@@ -1052,6 +1055,33 @@
 							</strong>
 						</label>
 					</div>
+
+					{#if mostrarAdjuntoObligatorio}
+						<div class="campo">
+							<span>Adjunto obligatorio</span>
+							<label class="toggle-envio">
+								<span class="interruptor">
+									<input
+										type="checkbox"
+										checked={documento.llevaAdjuntos === true}
+										disabled={soloLectura}
+										onchange={(evento) =>
+											aplicarCabecera(
+												'llevaAdjuntos',
+												evento.currentTarget.checked ? 'SI' : 'NO'
+											)}
+										aria-label="Adjunto obligatorio"
+									/>
+									<span class="pista"></span>
+								</span>
+								<strong class="texto-switch">
+									{documento.llevaAdjuntos === true
+										? 'Adjunto obligatorio'
+										: 'Sin adjunto obligatorio'}
+								</strong>
+							</label>
+						</div>
+					{/if}
 
 					{#if mostrarFecha}
 						<label class="campo">

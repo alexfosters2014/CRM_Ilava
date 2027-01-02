@@ -384,6 +384,7 @@ export async function actualizarFactura(
 		informacionAdicional?: string | null;
 		etiquetaId?: number | null;
 		envioFactura?: 'SIEMPRE' | 'NUNCA';
+		llevaAdjuntos?: boolean;
 	}
 ): Promise<void> {
 	const res = await fetch(`/api/facturas/${id}`, {

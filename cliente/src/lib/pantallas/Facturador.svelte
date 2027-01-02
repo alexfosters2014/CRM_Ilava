@@ -1567,6 +1567,7 @@
 			informacionAdicional: factura.informacionAdicional,
 			etiquetaId: nombreDestinoFactura(factura) ? factura.etiquetaId : null,
 			envioFactura: factura.envioFactura,
+			llevaAdjuntos: factura.llevaAdjuntos,
 			lineas: factura.lineas.map((linea) => ({
 				id: linea.id,
 				codigo: linea.codigo,
@@ -1675,6 +1676,9 @@
 					break;
 				case 'envioFactura':
 					cambios.envioFactura = valor === 'NUNCA' ? 'NUNCA' : 'SIEMPRE';
+					break;
+				case 'llevaAdjuntos':
+					cambios.llevaAdjuntos = valor === 'SI';
 					break;
 			}
 
@@ -2604,6 +2608,7 @@
 			? sincronizarPlantillaDocumento
 			: undefined}
 		{sincronizandoPlantilla}
+		mostrarAdjuntoObligatorio={true}
 		tituloTachado={modalFactura?.facturadoManual === true}
 	/>
 {/if}

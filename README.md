@@ -732,6 +732,11 @@ La copia desde Plantillas es un **snapshot**: agregar, editar o borrar líneas e
 una factura no toca la plantilla, y editar o reimportar la plantilla no toca las
 facturas ya creadas.
 
+En el modal de la factura (Facturador/Bandeja), el bloque **Datos de facturación**
+incluye el switch **Adjunto obligatorio** (`PATCH /api/facturas/:id` con
+`llevaAdjuntos`): exige al menos un archivo manual marcado para enviar, igual que
+cuando el flag viene de la plantilla. Cambia solo esa factura, no la plantilla.
+
 En el Facturador, una factura editable (`PROCESO` o `PENDIENTE`) que venga de una
 plantilla muestra el botón **Sincronizar plantilla** en la cabecera del modal
 (esquina superior derecha, junto a la ×). Pide confirmación y reemplaza la
